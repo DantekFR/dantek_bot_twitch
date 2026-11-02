@@ -1,0 +1,300 @@
+import asyncio
+import logging
+import time
+from typing import Any
+
+import aiohttp
+from twitchio import eventsub
+from twitchio.ext import commands
+
+from dantek_bot_twitch.auth.token_store import TokenStore, refresh_twitch_token, validate_twitch_token
+from dantek_bot_twitch.config import Config
+from dantek_bot_twitch.modules.commands import ChatCommands
+from dantek_bot_twitch.modules.storage import Database
+
+LOGGER = logging.getLogger("Bot")
+
+
+def _already_exists(err) -> bool:
+    s = str(err)
+    if "already exists" in s or "409" in s:
+        return True
+    inner = getattr(err, "error", None)
+    if inner is not None:
+        si = str(inner)
+        if "already exists" in si or "409" in si:
+            return True
+    return False
+
+
+class Bot(commands.AutoBot):
+    def __init__(self, config: Config) -> None:
+        super().__init__(
+            client_id=config.twitch_client_id,
+            client_secret=config.twitch_client_secret,
+            bot_id=config.bot_id,
+            owner_id=config.owner_id,
+            prefix="!",
+            force_subscribe=True,
+        )
+        self.config = config
+        self.bot_chat_token = None
+        self.token_store = TokenStore(config.data_dir / "tokens.json")
+        self._streamer_restored = False
+        self._refresh_task = None
+        self._stream_context_task = None
+        self._oauth_required: set[str] = set()
+        self._token_fail_cooldown: dict[str, int] = {}
+
+        self.storage = None
+        try:
+            self.storage = Database(config.data_dir / "dantek_bot.db")
+            LOGGER.info("Mémoire activée : %s", self.storage.path)
+        except Exception as e:
+            LOGGER.warning("Init storage échouée (%s), mémoire désactivée.", e)
+
+    async def setup_hook(self) -> None:
+        await self._restore_saved_tokens()
+        await self.add_component(ChatCommands(self))
+        if self._streamer_restored:
+            await self._subscribe_chat(self.config.owner_id)
+        self._refresh_task = asyncio.create_task(self._token_refresh_loop())
+        self._stream_context_task = asyncio.create_task(self._stream_context_loop())
+
+    async def close(self, **options: Any) -> None:
+        for task in (self._refresh_task, self._stream_context_task):
+            if task is not None:
+                task.cancel()
+        if self.storage is not None:
+            self.storage.close()
+        await super().close(**options)
+
+    def _mark_oauth_required(self, role: str, reason: str) -> None:
+        self._oauth_required.add(role)
+        self._token_fail_cooldown[role] = int(time.time())
+        if role == "bot":
+            self.bot_chat_token = None
+        LOGGER.error("OAuth requise pour %s : %s", role, reason)
+
+    async def _inject(self, role: str, access_token: str, refresh_token: str) -> bool:
+        try:
+            await self.add_token(access_token, refresh_token)
+        except Exception as e:
+            self._mark_oauth_required(role, f"add_token échoué : {e}")
+            return False
+
+        if role == "bot":
+            self.bot_chat_token = access_token
+        else:
+            self._streamer_restored = True
+
+        self._oauth_required.discard(role)
+        self._token_fail_cooldown.pop(role, None)
+        return True
+
+    async def _do_refresh(self, role: str, entry: dict, source: str) -> None:
+        refresh_token = entry.get("refresh_token")
+        if not refresh_token:
+            self._mark_oauth_required(role, f"{source} : refresh absent")
+            return
+
+        try:
+            new = await refresh_twitch_token(
+                self.config.twitch_client_id,
+                self.config.twitch_client_secret,
+                str(refresh_token),
+            )
+        except Exception as e:
+            self._mark_oauth_required(role, f"{source} échoué : {e}")
+            return
+
+        new_access = new.get("access_token")
+        new_refresh = new.get("refresh_token", refresh_token)
+        if not new_access:
+            self._mark_oauth_required(role, f"{source} sans access_token")
+            return
+
+        self.token_store.set_token(
+            role=role,
+            access_token=new_access,
+            refresh_token=new_refresh,
+            expires_in=new.get("expires_in"),
+            scopes=new.get("scope") or new.get("scopes"),
+            user_id=entry.get("user_id"),
+        )
+        await self._inject(role, new_access, new_refresh)
+        LOGGER.info("Token %s rafraichi (%s).", role, source)
+
+    async def force_refresh_now(self, role: str) -> None:
+        entry = self.token_store.get(role)
+        if not entry:
+            self._mark_oauth_required(role, "force_refresh : pas de token stocké")
+            return
+        await self._do_refresh(role, entry, "force_refresh")
+
+    async def _restore_saved_tokens(self) -> None:
+        for role in ("bot", "streamer"):
+            entry = self.token_store.get(role)
+            if not entry:
+                self._mark_oauth_required(role, "aucun token stocké")
+                continue
+            access_token = entry.get("access_token")
+            refresh_token = entry.get("refresh_token")
+            if not access_token or not refresh_token:
+                self._mark_oauth_required(role, "access_token ou refresh absent dans le fichier")
+                continue
+
+            if await self._inject(role, access_token, refresh_token):
+                LOGGER.info("Token %s injecté.", role)
+
+    async def _token_refresh_loop(self) -> None:
+        LOGGER.info("Loop de refresh proactif démarrée.")
+        first_tick = True
+        while True:
+            if not first_tick:
+                await asyncio.sleep(60)
+            first_tick = False
+            now = int(time.time())
+            for role in ("bot", "streamer"):
+                if role in self._oauth_required:
+                    if now - self._token_fail_cooldown.get(role, 0) < 900:
+                        continue
+                    self._oauth_required.discard(role)
+
+                entry = self.token_store.get(role)
+                if not entry:
+                    continue
+
+                access_token = entry.get("access_token")
+                refresh_token = entry.get("refresh_token")
+                if not access_token:
+                    self._mark_oauth_required(role, "access_token absent dans la loop")
+                    continue
+
+                expires_at = entry.get("expires_at")
+                try:
+                    remaining = int(expires_at) - now if expires_at else -1
+                except Exception:
+                    remaining = -1
+                if remaining > 600:
+                    continue
+
+                state, data = await validate_twitch_token(access_token)
+                data = data or {}
+                if state == "valid" and int(data.get("expires_in") or 0) > 600:
+                    self.token_store.set_token(
+                        role=role,
+                        access_token=access_token,
+                        refresh_token=refresh_token,
+                        expires_in=data.get("expires_in"),
+                        scopes=data.get("scopes"),
+                        user_id=data.get("user_id"),
+                    )
+                    await self._inject(role, access_token, refresh_token or "")
+                    LOGGER.info("Token %s validé (loop), expires_at recalculé.", role)
+                    continue
+                if state == "error" and remaining > 0:
+                    LOGGER.warning("Token %s : validate en erreur réseau, on attend le prochain tick.", role)
+                    continue
+
+                if state == "error":
+                    LOGGER.warning("Token %s : validate muet et accès expiré (horloge locale) -> refresh tenté malgré tout.", role)
+
+                await self._do_refresh(role, entry, "loop refresh")
+
+    async def _refresh_stream_context(self) -> None:
+        if self.storage is None:
+            return
+
+        token = self.bot_chat_token
+        if not token:
+            return
+
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    "https://api.twitch.tv/helix/channels",
+                    params={"broadcaster_id": self.config.owner_id},
+                    headers={
+                        "Authorization": f"Bearer {token}",
+                        "Client-Id": self.config.twitch_client_id,
+                    },
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as resp:
+                    if resp.status != 200:
+                        LOGGER.warning("Helix channels HTTP %s (token bot pas encore frais ?)", resp.status)
+                        return
+                    data = await resp.json()
+                    info = (data.get("data") or [{}])[0]
+                    game_name = (info.get("game_name") or "").strip()
+                    title = (info.get("title") or "").strip()
+        except Exception as e:
+            LOGGER.warning("Helix channels exception : %s", e)
+            return
+
+        if game_name:
+            self.storage.upsert_fact("jeu_courant", game_name)
+        if title:
+            self.storage.upsert_fact("titre_stream", title)
+        LOGGER.info("Contexte stream rafraichi : jeu=%s", game_name or "?")
+
+    async def _stream_context_loop(self) -> None:
+        LOGGER.info("Loop contexte stream démarrée.")
+        await asyncio.sleep(5)
+        while True:
+            await self._refresh_stream_context()
+            await asyncio.sleep(300)
+
+    async def _subscribe_chat(self, broadcaster_id: str) -> None:
+        bot_id = str(getattr(self, "bot_id", "") or "")
+        if not broadcaster_id or not bot_id:
+            LOGGER.warning("Subscription impossible : owner_id ou bot_id manquant.")
+            return
+        subs = [eventsub.ChatMessageSubscription(broadcaster_user_id=broadcaster_id, user_id=bot_id)]
+        try:
+            resp = await self.multi_subscribe(subs)
+            errors = getattr(resp, "errors", None)
+            if not errors:
+                LOGGER.info("Abonné au chat de %s", broadcaster_id)
+                return
+            if any(_already_exists(e) for e in errors):
+                LOGGER.info("Souscription chat déjà active (409), rien à faire.")
+            else:
+                LOGGER.warning("Echec souscription chat : %s", errors)
+        except Exception as e:
+            if _already_exists(e):
+                LOGGER.info("Souscription chat déjà active (409), rien à faire.")
+            else:
+                LOGGER.warning("Exception souscription chat : %s", e)
+
+    async def event_oauth_authorized(self, payload) -> None:
+        payload_user_id = str(getattr(payload, "user_id", "") or "")
+        if not payload_user_id:
+            LOGGER.error("OAuth reçue sans user_id : token ignoré, refaire l'autorisation.")
+            return
+
+        bot_id = str(getattr(self, "bot_id", "") or "")
+        is_bot = payload_user_id == bot_id
+        role = "bot" if is_bot else "streamer"
+
+        self.token_store.set_token(
+            role=role,
+            access_token=payload.access_token,
+            refresh_token=payload.refresh_token,
+            expires_in=getattr(payload, "expires_in", None),
+            scopes=getattr(payload, "scopes", None),
+            user_id=payload_user_id,
+        )
+
+        if not await self._inject(role, payload.access_token, payload.refresh_token):
+            LOGGER.error("add_token %s échoué malgré OAuth.", role)
+
+        if is_bot:
+            LOGGER.info("Token du bot ajouté et persisté.")
+            return
+
+        LOGGER.info("Token streamer ajouté et persisté.")
+        await self._subscribe_chat(payload_user_id)
+
+    async def event_ready(self) -> None:
+        LOGGER.info("[OK] AutoBot prêt.")

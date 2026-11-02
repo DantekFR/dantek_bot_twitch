@@ -1,26 +1,19 @@
-from __future__ import annotations
-try:
-    import logging
-    import json
-    import os
-    import time
-    from pathlib import Path
-    from typing import Any
-    import aiohttp
-except ModuleNotFoundError as e:
-    print(f"[ERREUR] Le module est introuvable : {e}")
-    raise RuntimeError(
-        "Impossible de démarrer l'application."
-    )
+import json
+import logging
+import os
+import time
+from pathlib import Path
+from typing import Any
+
+import aiohttp
 
 LOGGER = logging.getLogger("TokenStore")
-ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_TOKEN_PATH = ROOT / "data" / "tokens.json"
+
 
 class TokenStore:
-    def __init__(self, path: str | Path | None = None) -> None:
-        self.path = Path(path) if path is not None else DEFAULT_TOKEN_PATH
-        self.data : dict[str, dict[str, Any]] = {}
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        self.data: dict[str, dict[str, Any]] = {}
         self.load()
 
     def load(self) -> None:
@@ -36,7 +29,7 @@ class TokenStore:
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(self.path.name + ".tmp")
-        tmp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf_8")
+        tmp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf-8")
         try:
             os.chmod(tmp, 0o600)
         except Exception:
@@ -86,7 +79,7 @@ class TokenStore:
         self.data[role] = entry
         self.save()
 
-def _scrub(body:dict) -> dict:
+def _scrub(body: dict) -> dict:
     out = dict(body)
     for k in ("access_token", "refresh_token", "client_secret"):
         if k in out:
@@ -101,7 +94,7 @@ async def refresh_twitch_token(client_id: str, client_secret: str, refresh_token
         async with session.post(
             "https://id.twitch.tv/oauth2/token",
             data={
-                "client_id" : client_id,
+                "client_id": client_id,
                 "client_secret": client_secret,
                 "grant_type": "refresh_token",
                 "refresh_token": refresh_token,

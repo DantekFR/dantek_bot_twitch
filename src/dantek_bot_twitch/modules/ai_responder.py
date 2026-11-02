@@ -1,10 +1,9 @@
 import logging
 import re
+
 import aiohttp
 
 LOGGER = logging.getLogger("AI")
-OLLAMA_URL = "http://localhost:11434/api/chat"
-MODEL = "qwen3.5:9b"
 
 BASE_SYSTEM = """Tu es dantekos_bot, un membre de la communauté de la chaine Twitch DanTekFR.
 Tu parles en français, naturellement, comme un viewer qui connait bien le streamer.
@@ -26,11 +25,20 @@ CONVERSATION RECENTE AVEC CE VIEWER :
 
 _THINK_RE = re.compile(r"<\s*/?\s*think\s*>", re.IGNORECASE)
 
-async def ask_ai(question: str, facts: str, memory: str, history: list) -> str:
+
+async def ask_ai(
+    question: str,
+    facts: str,
+    memory: str,
+    history: list,
+    *,
+    url: str,
+    model: str,
+) -> str:
     question = (question or "").strip()[:300]
     if not question:
         return "..."
-    
+
     facts = (facts or "(aucun fait renseigné)").strip()[:1200]
     memory = (memory or "(je ne te connais pas encore)").strip()[:1200]
 
@@ -52,27 +60,27 @@ async def ask_ai(question: str, facts: str, memory: str, history: list) -> str:
     )
 
     payload = {
-        "model": MODEL,
+        "model": model,
         "stream": False,
         "think": False,
         "messages": [
-                        {"role": "system", "content" : system},
-                        {"role": "user", "content": question},
-                    ],
+            {"role": "system", "content": system},
+            {"role": "user", "content": question},
+        ],
         "options": {
             "temperature": 0.55,
             "num_predict": 150,
             "num_ctx": 4096,
-        }
+        },
     }
 
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(
-                OLLAMA_URL,
-                json= payload,
+                f"{url.rstrip('/')}/api/chat",
+                json=payload,
                 timeout=aiohttp.ClientTimeout(total=40),
-            )as resp:
+            ) as resp:
                 if resp.status != 200:
                     LOGGER.error("Ollama HTTP %s", resp.status)
                     return "Je suis en pause café, reviens plus tard"
@@ -80,8 +88,6 @@ async def ask_ai(question: str, facts: str, memory: str, history: list) -> str:
                 msg = data.get("message") or {}
                 raw = (
                     msg.get("content")
-                    or msg.get("thinking")
-                    or msg.get("reasoning_content")
                     or data.get("response")
                     or ""
                 )

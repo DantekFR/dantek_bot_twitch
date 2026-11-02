@@ -17,7 +17,7 @@ La modération humaine reste prioritaire : le bot n’est pas conçu comme un mo
 
 ## État actuel
 
-Dernière mise à jour : **2026-10-23**
+Dernière mise à jour : **2026-11-02**
 
 ### Fonctionnel
 
@@ -38,7 +38,7 @@ Dernière mise à jour : **2026-10-23**
 ### À valider / à consolider
 
 - La mémoire SQLite est implémentée, mais doit être validée en conditions de live.
-- La boucle proactive de refresh des tokens OAuth est prévue pour éviter que twitchio ne rotate un refresh token sans le persister.
+- La boucle proactive de refresh des tokens OAuth tourne toutes les minutes et rafraîchit un token quand il lui reste moins de 10 minutes.
 - Les faits viewer automatisés et les résumés de session sont prévus dans un second temps.
 - La purge automatique des vieux messages du chat n’est pas encore branchée en tâche de fond.
 
@@ -226,6 +226,8 @@ Il faut lancer :
 OLLAMA_IGPU_ENABLE=1 nohup ~/.local/bin/ollama serve > ~/ollama.log 2>&1 &
 ```
 
+`./scripts/start.sh` le fait automatiquement (voir « Lancer le bot »).
+
 Vérifier que le serveur répond :
 
 ```bash
@@ -270,7 +272,6 @@ TWITCH_CLIENT_ID=...
 TWITCH_CLIENT_SECRET=...
 BOT_ID=...
 OWNER_ID=...
-TWITCH_CHANNEL=...
 ```
 
 Optionnel :
@@ -278,9 +279,10 @@ Optionnel :
 ```dotenv
 OLLAMA_URL=http://localhost:11434
 OLLAMA_MODEL=qwen3.5:9b
+DATA_DIR=/chemin/vers/data
 ```
 
-Actuellement, le modèle peut encore être forcé en dur dans `ai_responder.py`. L’harmonisation complète via `.env` est une dette technique.
+`DATA_DIR` vaut par défaut le dossier `data/` à la racine du projet.
 
 ---
 
@@ -289,14 +291,29 @@ Actuellement, le modèle peut encore être forcé en dur dans `ai_responder.py`.
 Depuis la racine du projet :
 
 ```bash
-uv run python -m dantek_bot_twitch.main
+./scripts/start.sh
+```
+
+Le script :
+
+- réutilise Ollama s'il répond déjà sur `http://localhost:11434` ;
+- sinon le démarre avec `OLLAMA_IGPU_ENABLE=1` (logs dans `~/ollama.log`), attend qu'il réponde, et prévient s'il tourne en CPU ;
+- lance le bot ;
+- arrête Ollama à la fermeture du bot, uniquement s'il l'a lui-même démarré.
+
+Variables surchargeables : `OLLAMA_BIN`, `OLLAMA_URL`, `OLLAMA_LOG`, `OLLAMA_TIMEOUT` (secondes, 30 par défaut).
+
+Pour lancer le bot seul, sans gérer Ollama :
+
+```bash
+uv run dantek-bot-twitch
 ```
 
 Il est recommandé de lancer le bot dans `tmux` pendant un live :
 
 ```bash
 tmux new -s bot
-uv run python -m dantek_bot_twitch.main
+./scripts/start.sh
 ```
 
 Pour détacher la session :
@@ -315,35 +332,26 @@ tmux attach -t bot
 
 ## Check-list avant live
 
-1. Vérifier Ollama :
+1. Lancer le bot (démarre Ollama si besoin) :
 
 ```bash
-curl -s http://localhost:11434/api/version
+./scripts/start.sh
 ```
 
-2. Vérifier que le GPU est actif :
+2. Vérifier qu'aucun avertissement `Ollama tourne en CPU` n'apparaît.
 
-```bash
-grep -E 'dropping integrated GPU|loaded Vulkan backend' ~/ollama.log | tail -n 10
-```
-
-3. Lancer le bot :
-
-```bash
-uv run python -m dantek_bot_twitch.main
-```
-
-4. Vérifier dans les logs :
+3. Vérifier dans les logs :
 
 ```text
+[start] Ollama prêt.
 Mémoire activée : .../data/dantek_bot.db
-Token bot restauré depuis data/tokens.json.
-Token streamer restauré depuis data/tokens.json.
+Token bot injecté.
+Token streamer injecté.
 Souscription chat déjà active (409), rien à faire.
 [OK] AutoBot prêt.
 ```
 
-5. Tester dans le chat :
+4. Tester dans le chat :
 
 ```text
 @dantekos_bot salut
@@ -389,9 +397,7 @@ Solution immédiate :
 2. refaire l’OAuth compte bot ;
 3. refaire l’OAuth compte streamer.
 
-Solution durable :
-
-- mettre en place une boucle proactive de refresh qui persiste les nouveaux refresh tokens avant que twitchio ne les consomme en interne.
+La boucle proactive de refresh limite ce cas en renouvelant les tokens avant leur expiration et en persistant immédiatement le nouveau refresh token.
 
 ---
 
@@ -475,17 +481,22 @@ Le dossier `data/` doit être ignoré par Git.
 dantek_bot_twitch/
 ├── data/                  # base SQLite + tokens OAuth, ignoré par Git
 ├── docs/                  # architecture et décisions techniques
-├── scripts/               # scripts utilitaires
+├── scripts/
+│   └── start.sh           # lancement du bot
 ├── src/
 │   └── dantek_bot_twitch/
-│       ├── configs/
-│       │   └── config_twitch.py
+│       ├── auth/
+│       │   └── token_store.py # persistance + refresh/validate des tokens OAuth
 │       ├── modules/
-│       │   ├── ai_responder.py
-│       │   ├── commandes.py
-│       │   ├── storage.py
-│       │   └── token_store.py
-│       └── main.py
+│       │   ├── ai_responder.py # appel Ollama
+│       │   ├── commands.py     # commandes ! et mentions @dantekos_bot
+│       │   ├── storage.py      # mémoire SQLite
+│       │   └── vram.py         # TODO : points de chaîne
+│       ├── utils/
+│       │   └── ratelimit.py    # TODO : limites d'utilisation
+│       ├── bot.py              # classe Bot (AutoBot twitchio)
+│       ├── config.py           # lecture du .env
+│       └── main.py             # point d'entrée
 ├── .env.example
 ├── .gitignore
 ├── pyproject.toml
@@ -496,9 +507,7 @@ dantek_bot_twitch/
 
 ## Dettes techniques connues
 
-- Harmoniser le modèle Ollama entre `config_twitch.py` et `ai_responder.py`.
-- Corriger `RunTimeError` en `RuntimeError` dans `config_twitch.py`.
-- Mettre en place la boucle proactive de refresh des tokens OAuth.
+- Ajouter une limite d'utilisation de l'IA par viewer (`utils/ratelimit.py`).
 - Automatiser la purge des vieux messages du chat.
 - Ajouter des résumés automatiques de session.
 - Ajouter des profils viewer plus structurés.

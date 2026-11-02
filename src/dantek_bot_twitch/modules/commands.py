@@ -1,21 +1,16 @@
-try:
-    import logging
-    import re
-    import os
-    import aiohttp
+import asyncio
+import logging
+import re
 
-    import twitchio
-    from twitchio.ext import commands
-    from dantek_bot_twitch.modules.ai_responder import ask_ai
-except ModuleNotFoundError as e:
-    print(f"[ERREUR] Le module est introuvable : {e}")
-    raise RuntimeError(
-        "Impossible de démarrer l'application."
-    )
+import aiohttp
+import twitchio
+from twitchio.ext import commands
+
+from dantek_bot_twitch.modules.ai_responder import ask_ai
 
 LOGGER = logging.getLogger("Commands")
 
-BOT_LOGIN = 'dantekos_bot'
+BOT_LOGIN = "dantekos_bot"
 _MENTION_RE = re.compile(rf"@{re.escape(BOT_LOGIN)}\b", re.IGNORECASE)
 
 def extract_mention_question(text: str) -> str | None:
@@ -23,10 +18,12 @@ def extract_mention_question(text: str) -> str | None:
         return None
     return _MENTION_RE.sub("", text).strip()
 
+
 class ChatCommands(commands.Component):
     def __init__(self, bot: commands.AutoBot) -> None:
         self.bot = bot
-    
+        self._pending: set[asyncio.Task] = set()
+
     def _storage_call(self, name, default, *args):
         storage = getattr(self.bot, "storage", None)
         if storage is None:
@@ -110,8 +107,9 @@ class ChatCommands(commands.Component):
                         LOGGER.error("Helix 401 : token mort, refresh immédiat déclenché.")
                         force_fn = getattr(self.bot, "force_refresh_now", None)
                         if force_fn is not None:
-                            import asyncio
-                            asyncio.create_task(force_fn("bot"))
+                            task = asyncio.create_task(force_fn("bot"))
+                            self._pending.add(task)
+                            task.add_done_callback(self._pending.discard)
                     else:
                         LOGGER.error("Helix HTTP %s : %s", resp.status, raw[:300])
 
@@ -127,7 +125,7 @@ class ChatCommands(commands.Component):
         if name.lower() == BOT_LOGIN:
             return
         text = payload.text or ""
-        print(f"[CHAT] {chatter.name}: {text}")
+        LOGGER.info("[CHAT] %s: %s", name, text)
 
         vid = str(getattr(chatter, "id", "") or "")
         channel_id = self._resolve_broadcaster_id(payload) or ""
@@ -136,7 +134,6 @@ class ChatCommands(commands.Component):
         question = extract_mention_question(text)
         if question is not None:
             await self._handle_ai_mention(payload, question)
-            return
 
     async def _handle_ai_mention(self, payload, question: str) -> None:
         question = " ".join((question or "").split())[:300]
@@ -157,7 +154,7 @@ class ChatCommands(commands.Component):
 
         facts = self._storage_call("facts_text", "")
         viewer_facts = self._storage_call("get_viewer_facts", "", vid)
-        recent = self._storage_call("recent_exchanges", [], vid)
+        recent = self._storage_call("recent_exchanges", [], vid, 8)
         ambiance = self._storage_call("recent_chat_text", "", broadcaster_id, 10)
         memory = viewer_facts or ""
         if ambiance:
@@ -167,8 +164,16 @@ class ChatCommands(commands.Component):
                 + ambiance
             ).strip()
 
+        cfg = self.bot.config
         try:
-            answer = await ask_ai(question, facts, memory, recent)
+            answer = await ask_ai(
+                question,
+                facts,
+                memory,
+                recent,
+                url=cfg.ollama_url,
+                model=cfg.ollama_model,
+            )
         except Exception as exc:
             LOGGER.error("ask_ai en erreur : %s", exc)
             answer = "J'ai bugué, réessaie."

@@ -1,23 +1,12 @@
-from __future__ import annotations
+import sqlite3
+import threading
+import time
+from pathlib import Path
 
-try:
-    import sqlite3
-    import threading
-    import time
-    from pathlib import Path
-
-except ModuleNotFoundError as e:
-    print(f"[ERREUR] Le module est introuvable : {e}")
-    raise RuntimeError(
-        "Impossible de démarrer l'application."
-    )
-
-ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_DB = ROOT / "data" / "dantek_bot.db"
 
 class Database:
-    def __init__(self, db_path: str | Path | None = None) -> None:
-        self.path = Path(db_path) if db_path is not None else DEFAULT_DB
+    def __init__(self, db_path: str | Path) -> None:
+        self.path = Path(db_path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         self.conn = sqlite3.connect(str(self.path), check_same_thread=False)
@@ -120,7 +109,7 @@ class Database:
         with self._lock:
             rows = self.conn.execute(
                 "SELECT viewer, text FROM chat_messages "
-                "WHERE channel_id=? AND viewer != 'dantekos_bot' "
+                "WHERE channel_id=? "
                 "ORDER BY id DESC LIMIT ?",
                 (str(channel_id or ""), limit),
             ).fetchall()
@@ -140,14 +129,14 @@ class Database:
         with self._lock:
             rows = self.conn.execute(
                 "SELECT viewer, text FROM chat_messages "
-                "WHERE text LIKE ? ODER BY id DESC LIMIT ?",
+                "WHERE text LIKE ? ORDER BY id DESC LIMIT ?",
                 (f"%{query}%", limit),
             ).fetchall()
         return [f"{(r['viewer'] or 'viewer')}: {(r['text'] or '')[:160]}" for r in rows]
 
     def log_exchange(self, viewer_id: str, viewer: str, question: str, answer: str) -> None:
-        question = (question or '').strip()[:500]
-        answer = (answer or '').strip()[:500]
+        question = (question or "").strip()[:500]
+        answer = (answer or "").strip()[:500]
         now = int(time.time())
         with self._lock:
             self.conn.execute(
@@ -165,7 +154,7 @@ class Database:
                 "WHERE viewer_id=? ORDER BY created_at DESC LIMIT ?",
                 (str(viewer_id), limit),
             ).fetchall()
-        return [ f"{r['viewer']} a demandé : {r['question']} -> {r['answer']}" for r in reversed(rows)]
+        return [f"{r['viewer']} a demandé : {r['question']} -> {r['answer']}" for r in reversed(rows)]
 
     def close(self) -> None:
         try:

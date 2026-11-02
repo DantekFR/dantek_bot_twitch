@@ -28,7 +28,26 @@ messages du bot distinguables, future modération possible.
 AutoBot sans base : ré-autorisation via :4343 à chaque restart.
 Accepté pour la démo ; persistance SQLite = épisode suivant.
 
+## Persistance des tokens en JSON plutôt qu'en SQLite
+Deux entrées seulement (bot, streamer), lues au démarrage et réécrites à chaque
+refresh. Un fichier data/tokens.json en 0600, écrit de façon atomique (fichier
+.tmp puis replace), suffit. Conséquence : les secrets restent séparés de la
+mémoire du chat.
+
+## Refresh proactif des tokens
+twitchio peut faire tourner un refresh token sans qu'on le persiste. Une boucle
+toutes les 60 s rafraîchit tout token à moins de 10 min d'expiration et
+l'enregistre aussitôt. Conséquence : plus de ré-autorisation après un restart.
+
+## Contexte du live via Helix /channels
+Toutes les 5 min, le jeu et le titre du live sont écrits dans channel_facts.
+Conséquence : l'IA connaît le jeu en cours sans saisie manuelle.
+
+## Découpage main.py / bot.py
+main.py ne fait que démarrer ; la classe Bot vit dans bot.py. Les chemins de
+data/ sont centralisés dans config.py (DATA_DIR) et injectés dans Database et
+TokenStore.
+
 ## À trancher (prochains épisodes)
-- Persistance des tokens (SQLite)
 - Récompenses VRAM → commandes custom forgées en live (file d'attente)
 - Modération auto · Mémo (Ollama) · overlay maison

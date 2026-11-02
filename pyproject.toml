@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.scripts]
-dantek-bot-twitch = "dantek_bot_twitch:main"
+dantek-bot-twitch = "dantek_bot_twitch.main:main"
 
 [build-system]
 requires = ["uv_build>=0.12.24,<0.13.0"]
