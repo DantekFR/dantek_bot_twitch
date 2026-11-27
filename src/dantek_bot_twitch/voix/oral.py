@@ -1,0 +1,137 @@
+"""Le streamer parle au bot à l'oral : micro (VBAN) -> prise -> STT -> IA (prompt v1) -> chat et/ou TTS -> VBAN.
+
+Activé par VOIX=1 dans .env (nécessite IA_PROMPT=v1). Réglages :
+  VOIX_STT=whisper|gemma        WHISPER_URL=http://192.168.1.38:8178   VOIX_GEMMA_MODEL=hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M
+  VOIX_TTS=aucun|http           TTS_URL=http://127.0.0.1:8179          VOIX_TTS_VOIX=<nom de la voix>
+  VOIX_MODE=appui|continu       (appui : le flux n'arrive que pendant l'appui du bouton dans Voicemeeter)
+  VOIX_VBAN_ENTREE=BotMic       VOIX_VBAN_SOURCE=<IP du PC fixe>  (flux du micro reçu)
+  VOIX_VBAN_SORTIE=BotVoix      VOIX_VBAN_DEST=<IP du PC fixe>    (voix du bot renvoyée vers Voicemeeter/OBS)
+  VOIX_CHAT=1                   la réponse est aussi écrite dans le chat
+Chaque échange est chronométré (STT, IA, TTS, total jusqu'au début de la voix) dans le journal.
+"""
+
+import asyncio
+import logging
+import os
+import time
+from dataclasses import dataclass
+
+from dantek_bot_twitch.ia.repondeur import Auteur
+from dantek_bot_twitch.voix import vban
+from dantek_bot_twitch.voix.audio import Prise, from_wav, resample, to_mono, to_wav
+from dantek_bot_twitch.voix.stt import creer_stt
+from dantek_bot_twitch.voix.tts import creer_tts
+
+LOGGER = logging.getLogger("Oral")
+
+
+@dataclass
+class ConfigVoix:
+    stt: str = "whisper"
+    whisper_url: str = "http://192.168.1.38:8178"
+    gemma_model: str = "hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M"
+    tts: str = "aucun"
+    tts_url: str = ""
+    tts_voix: str = ""
+    mode: str = "appui"
+    entree: str = "BotMic"
+    source: str | None = None
+    sortie: str = "BotVoix"
+    dest: str | None = None
+    chat: bool = True
+
+    @classmethod
+    def depuis_env(cls) -> "ConfigVoix":
+        e = os.getenv
+        return cls(stt=e("VOIX_STT", "whisper"), whisper_url=e("WHISPER_URL", cls.whisper_url),
+                   gemma_model=e("VOIX_GEMMA_MODEL", cls.gemma_model), tts=e("VOIX_TTS", "aucun"),
+                   tts_url=e("TTS_URL", ""), tts_voix=e("VOIX_TTS_VOIX", ""), mode=e("VOIX_MODE", "appui"),
+                   entree=e("VOIX_VBAN_ENTREE", "BotMic"), source=e("VOIX_VBAN_SOURCE") or None,
+                   sortie=e("VOIX_VBAN_SORTIE", "BotVoix"), dest=e("VOIX_VBAN_DEST") or None,
+                   chat=e("VOIX_CHAT", "1") == "1")
+
+
+class Oral:
+    def __init__(self, bot, cfg: ConfigVoix):
+        self.bot = bot
+        self.cfg = cfg
+        self.stt = creer_stt(cfg.stt, cfg.whisper_url, bot.config.ollama_url, cfg.gemma_model)
+        self.tts = creer_tts(cfg.tts, cfg.tts_url, cfg.tts_voix)
+        self.prise = Prise(mode=cfg.mode)
+        self.file: asyncio.Queue[tuple[bytes, int]] = asyncio.Queue()
+        self.emetteur = vban.Emetteur(cfg.dest, cfg.sortie) if cfg.dest else None
+        self._transport = None
+        self._tasks: list[asyncio.Task] = []
+
+    async def demarrer(self):
+        self._transport = await vban.ecouter(self.cfg.entree, self._audio, source_ip=self.cfg.source)
+        self._tasks = [asyncio.create_task(self._veille()), asyncio.create_task(self._traiter())]
+        LOGGER.info("Oral prêt : STT %s, TTS %s, mode %s, sortie %s", self.stt.nom, self.tts.nom, self.cfg.mode,
+                    f"{self.cfg.dest} « {self.cfg.sortie} »" if self.emetteur else "aucune")
+
+    def arreter(self):
+        for t in self._tasks:
+            t.cancel()
+        if self._transport:
+            self._transport.close()
+        if self.emetteur:
+            self.emetteur.fermer()
+
+    def _audio(self, pcm16: bytes, rate: int, channels: int):
+        fini = self.prise.ajouter(to_mono(pcm16, channels), rate, time.monotonic())
+        if fini:
+            self.file.put_nowait((fini, self.prise.rate))
+
+    async def _veille(self):
+        while True:
+            await asyncio.sleep(0.1)
+            fini = self.prise.verifier(time.monotonic())
+            if fini:
+                self.file.put_nowait((fini, self.prise.rate))
+
+    async def _traiter(self):
+        while True:
+            pcm, rate = await self.file.get()
+            try:
+                await self.echange(to_wav(resample(pcm, rate, 16000), 16000), len(pcm) / 2 / rate)
+            except Exception as exc:
+                LOGGER.exception("Échange oral en erreur : %s", exc)
+
+    async def echange(self, wav16k: bytes, duree: float) -> dict:
+        """Une demande orale complète ; renvoie les temps mesurés (aussi utilisé par scripts/essai_voix.py)."""
+        t0 = time.time()
+        texte, t_stt = await self.stt.transcrire(wav16k)
+        if not texte:
+            LOGGER.info("Prise de %.1f s : rien compris.", duree)
+            return {"texte": "", "stt_s": t_stt}
+        rep = self.bot.repondeur
+        owner = str(self.bot.config.owner_id)
+        nom = self.bot.storage.display_name(owner) or "DanTek"
+        # le streamer s'adresse au bot : même forme qu'une mention dans le chat (prompt v1, pas encore de bloc oral)
+        message = f"@{rep.chaine.bot_name} {texte}"
+        t1 = time.time()
+        inputs = await rep.build_inputs(Auteur(owner, nom, {"broadcaster"}), message, owner)
+        reponse = await rep.ask(rep.messages(inputs))
+        t_ia = time.time() - t1
+        mesures = {"texte": texte, "reponse": reponse, "duree_s": round(duree, 2), "stt_s": round(t_stt, 2),
+                   "ia_s": round(t_ia, 2)}
+        if not reponse:
+            LOGGER.warning("Oral : pas de réponse de l'IA pour « %s »", texte)
+            return mesures
+        if self.cfg.chat:
+            chat = getattr(self.bot, "commandes", None)
+            if chat is not None:
+                envoi = f"@{nom} {reponse}"
+                if await chat._send_bot_message(envoi, owner):
+                    self.bot.storage.log_chat_message_v1(owner, str(self.bot.config.bot_id), rep.chaine.bot_name,
+                                                         envoi, {"bot"}, 0, True)
+        audio, t_tts = await self.tts.dire(reponse)
+        mesures["tts_s"] = round(t_tts, 2)
+        mesures["avant_voix_s"] = round(time.time() - t0, 2)
+        if audio and self.emetteur:
+            pcm, r, ch = from_wav(audio)
+            await self.emetteur.envoyer(resample(to_mono(pcm, ch), r, 48000), 48000, 1)
+        self.bot.storage.log_exchange(owner, nom, f"[oral] {texte}", reponse)
+        LOGGER.info("Oral : « %s » -> « %s » | STT %.1f s, IA %.1f s, TTS %.1f s, avant la voix %.1f s",
+                    texte, reponse, t_stt, t_ia, t_tts, mesures["avant_voix_s"])
+        return mesures

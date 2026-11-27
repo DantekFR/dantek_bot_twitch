@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import time
 from typing import Any
 
@@ -73,16 +74,28 @@ class Bot(commands.AutoBot):
 
     async def setup_hook(self) -> None:
         await self._restore_saved_tokens()
-        await self.add_component(ChatCommands(self))
+        self.commandes = ChatCommands(self)
+        await self.add_component(self.commandes)
         if self._streamer_restored:
             await self._subscribe_chat(self.config.owner_id)
         self._refresh_task = asyncio.create_task(self._token_refresh_loop())
         self._stream_context_task = asyncio.create_task(self._stream_context_loop())
+        # Demandes orales du streamer (VOIX=1, nécessite IA_PROMPT=v1)
+        self.oral = None
+        if os.getenv("VOIX") == "1":
+            if self.repondeur is None:
+                LOGGER.warning("VOIX=1 ignoré : il faut IA_PROMPT=v1.")
+            else:
+                from dantek_bot_twitch.voix.oral import ConfigVoix, Oral
+                self.oral = Oral(self, ConfigVoix.depuis_env())
+                await self.oral.demarrer()
 
     async def close(self, **options: Any) -> None:
         for task in (self._refresh_task, self._stream_context_task):
             if task is not None:
                 task.cancel()
+        if getattr(self, "oral", None) is not None:
+            self.oral.arreter()
         if self.storage is not None:
             self.storage.close()
         await super().close(**options)
