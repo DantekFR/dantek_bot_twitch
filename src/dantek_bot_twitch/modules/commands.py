@@ -193,6 +193,13 @@ class ChatCommands(commands.Component):
             if messages:
                 repondeur.journaliser(channel_id, vid, display, "chat", messages, answer)
 
+    @commands.Component.listener()
+    async def event_custom_redemption_add(self, payload) -> None:
+        """Échange de points de chaîne : transmis à la récompense vocale si c'est la sienne."""
+        recompense = getattr(self.bot, "recompense", None)
+        if recompense is not None:
+            recompense.recevoir(payload)
+
     @commands.command(name="corrige")
     async def cmd_corrige(self, ctx: commands.Context, *, texte: str = "") -> None:
         """!corrige <bonne réponse> : corrige la dernière réponse de l'IA (toutes les corrections sont relues par

@@ -108,6 +108,17 @@ class Oral:
             except Exception as exc:
                 LOGGER.exception("Échange oral en erreur : %s", exc)
 
+    async def parler(self, texte: str) -> bool:
+        """Dit un texte avec la voix du bot (OmniVoice -> VBAN -> Voicemeeter -> OBS). False si la voix est absente."""
+        if not self.emetteur:
+            return False
+        audio, _ = await self.tts.dire(texte)
+        if not audio:
+            return False
+        pcm, r, ch = from_wav(audio)
+        await self.emetteur.envoyer(to_stereo(resample(to_mono(pcm, ch), r, 48000)), 48000, 2)
+        return True
+
     async def echange(self, wav16k: bytes, duree: float) -> dict:
         """Une demande orale complète ; renvoie les temps mesurés (aussi utilisé par scripts/essai_voix.py)."""
         t0 = time.time()

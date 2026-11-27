@@ -1,0 +1,113 @@
+"""Récompense de points vocale : tri des échanges, refus remboursé, réponse dite puis validée."""
+
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from dantek_bot_twitch.voix.recompense import RecompenseVoix
+
+
+class FauxPaiement:
+    def __init__(self, texte, reward_id="R1"):
+        self.user_input = texte
+        self.reward = SimpleNamespace(id=reward_id)
+        self.user = SimpleNamespace(id="42", name="moustik", display_name="Moustik")
+        self.etat = None
+
+    async def refund(self, token_for):
+        self.etat = "rembourse"
+
+    async def fulfill(self, token_for):
+        self.etat = "valide"
+
+
+def faux_bot(reponse="Salut Moustik !"):
+    envoyes, journal = [], []
+
+    async def envoyer(t, ch):
+        envoyes.append(t)
+        return True
+
+    async def ask(msgs):
+        return reponse
+
+    async def build_inputs(*a):
+        return "inputs"
+
+    rep = SimpleNamespace(chaine=SimpleNamespace(bot_name="Dantekos_Bot"), url="http://x", model="m", ask=ask,
+                          build_inputs=build_inputs, messages=lambda i: [{"role": "user", "content": "q"}],
+                          journaliser=lambda *a: journal.append(a))
+    bot = SimpleNamespace(config=SimpleNamespace(owner_id="1", bot_id="9", twitch_client_id="c"),
+                          commandes=SimpleNamespace(_send_bot_message=envoyer), repondeur=rep,
+                          storage=SimpleNamespace(last_roles=lambda v: (set(), 0), log_chat_message_v1=lambda *a: None),
+                          token_store=SimpleNamespace(get=lambda r: {}))
+    return bot, envoyes, journal
+
+
+async def traiter_un(rec, paiement):
+    rec.file.put_nowait(paiement)
+    t = asyncio.create_task(rec._traiter())
+    for _ in range(50):
+        await asyncio.sleep(0.01)
+        if paiement.etat:
+            break
+    t.cancel()
+
+
+def test_ignore_les_autres_recompenses():
+    bot, _, _ = faux_bot()
+    rec = RecompenseVoix(bot, SimpleNamespace())
+    rec.reward_id = "R1"
+    rec.recevoir(FauxPaiement("x", reward_id="AUTRE"))
+    assert rec.file.empty()
+    rec.recevoir(FauxPaiement("x"))
+    assert rec.file.qsize() == 1
+
+
+@pytest.mark.asyncio
+async def test_refus_rembourse(monkeypatch):
+    bot, envoyes, _ = faux_bot()
+    rec = RecompenseVoix(bot, SimpleNamespace())
+
+    async def non(texte):
+        return False
+    monkeypatch.setattr(rec, "_acceptable", non)
+    p = FauxPaiement("un truc pas lisible")
+    await traiter_un(rec, p)
+    assert p.etat == "rembourse" and "remboursés" in envoyes[0]
+
+
+@pytest.mark.asyncio
+async def test_reponse_dite_puis_validee(monkeypatch):
+    bot, envoyes, journal = faux_bot()
+    dit = []
+
+    async def parler(t):
+        dit.append(t)
+        return True
+    rec = RecompenseVoix(bot, SimpleNamespace(parler=parler))
+
+    async def oui(texte):
+        return True
+    monkeypatch.setattr(rec, "_acceptable", oui)
+    p = FauxPaiement("c'est quoi le prochain jeu ?")
+    await traiter_un(rec, p)
+    assert p.etat == "valide" and dit == ["Salut Moustik !"] and envoyes == ["@Moustik Salut Moustik !"]
+    assert journal and journal[0][3] == "points"
+
+
+@pytest.mark.asyncio
+async def test_voix_absente_rembourse(monkeypatch):
+    bot, _, _ = faux_bot()
+
+    async def muet(t):
+        return False
+    rec = RecompenseVoix(bot, SimpleNamespace(parler=muet))
+
+    async def oui(texte):
+        return True
+    monkeypatch.setattr(rec, "_acceptable", oui)
+    p = FauxPaiement("salut")
+    await traiter_un(rec, p)
+    assert p.etat == "rembourse"

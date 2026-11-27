@@ -89,11 +89,19 @@ class Bot(commands.AutoBot):
                 from dantek_bot_twitch.voix.oral import ConfigVoix, Oral
                 self.oral = Oral(self, ConfigVoix.depuis_env())
                 await self.oral.demarrer()
+        # Récompense de points « Pose une question à Dantekos » (RECOMPENSE_VOIX=1, nécessite VOIX=1)
+        self.recompense = None
+        if os.getenv("RECOMPENSE_VOIX") == "1" and self.oral is not None:
+            from dantek_bot_twitch.voix.recompense import RecompenseVoix
+            self.recompense = RecompenseVoix(self, self.oral)
+            await self.recompense.demarrer()
 
     async def close(self, **options: Any) -> None:
         for task in (self._refresh_task, self._stream_context_task):
             if task is not None:
                 task.cancel()
+        if getattr(self, "recompense", None) is not None:
+            self.recompense.arreter()
         if getattr(self, "oral", None) is not None:
             self.oral.arreter()
         if self.storage is not None:

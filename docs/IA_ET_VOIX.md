@@ -46,6 +46,30 @@ TTS → VBAN → Voicemeeter → OBS. Chaque échange est chronométré dans le 
 - Tester sans micro : `uv run python scripts/essai_voix.py --stt whisper --stt gemma prise1.wav prise2.wav`.
 - Pas encore fait : serveur OmniVoice (`POST /tts {"text"}` → WAV), bloc oral dédié (prompt v2), TTS des bits.
 
+## Apprentissage au fil des lives
+
+- Chaque réponse de l'IA (chat, oral, points) est gardée avec son **prompt exact** (table `ia_echanges`).
+- `!corrige <bonne réponse>` corrige la dernière réponse de l'IA : streamer, modos, VIP et la personne qui a reçu
+  la réponse. Tout est relu par DanTek après le live.
+- Après le live (bouton « Fin de live » du PC fixe) : `scripts/exporter_echanges.py` → relecture par Gemma 4 26B
+  (`outils/bot/relire_echanges.py` du PC) → page de revue locale → `integrer_revue.py` → exemples privés dans
+  `entrainement_llm_twitch/data/live/` (ignoré par git : messages réels des viewers).
+
+## Récompense de points « Pose une question à Dantekos (vocal) »
+
+```
+RECOMPENSE_VOIX=1            # nécessite IA_PROMPT=v1 et VOIX=1
+RECOMPENSE_COUT=300
+RECOMPENSE_COOLDOWN=60
+RECOMPENSE_MAX_CARACTERES=150
+```
+
+- Le bot crée la récompense **désactivée** au premier démarrage : l'activer dans le tableau de bord Twitch.
+- Token streamer avec `channel:manage:redemptions` :
+  `http://localhost:4343/oauth?scopes=channel:bot%20moderator:read:followers%20channel:manage:redemptions&force_verify=true`
+- Message filtré (longueur, jetons de contrôle, contrôle « lisible en live » par le modèle) ; refusé ou voix éteinte :
+  points remboursés. Réponse dite par OmniVoice et écrite dans le chat. Même circuit prévu pour les bits.
+
 ## Mesures du 27/11 (Deck, extraits réels de 3-4 s)
 
 | Étape | Temps |
