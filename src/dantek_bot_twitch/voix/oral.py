@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 from dantek_bot_twitch.ia.repondeur import Auteur
 from dantek_bot_twitch.voix import vban
-from dantek_bot_twitch.voix.audio import Prise, from_wav, resample, rms, to_mono, to_wav
+from dantek_bot_twitch.voix.audio import Prise, from_wav, resample, rms, to_mono, to_stereo, to_wav
 from dantek_bot_twitch.voix.stt import creer_stt
 from dantek_bot_twitch.voix.tts import creer_tts
 
@@ -146,7 +146,8 @@ class Oral:
         mesures["avant_voix_s"] = round(time.time() - t0, 2)
         if audio and self.emetteur:
             pcm, r, ch = from_wav(audio)
-            await self.emetteur.envoyer(resample(to_mono(pcm, ch), r, 48000), 48000, 1)
+            # stéréo (même voix à gauche et à droite) : un flux mono n'arrive que sur le canal gauche de Voicemeeter
+            await self.emetteur.envoyer(to_stereo(resample(to_mono(pcm, ch), r, 48000)), 48000, 2)
         self.bot.storage.log_exchange(owner, nom, f"[oral] {texte}", reponse)
         LOGGER.info("Oral : « %s » -> « %s » | STT %.1f s, IA %.1f s, TTS %.1f s, avant la voix %.1f s",
                     texte, reponse, t_stt, t_ia, t_tts, mesures["avant_voix_s"])

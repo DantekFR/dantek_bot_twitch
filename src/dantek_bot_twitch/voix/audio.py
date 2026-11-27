@@ -31,6 +31,15 @@ def to_mono(pcm16: bytes, channels: int) -> bytes:
     return array.array("h", (sum(a[i:i + channels]) // channels for i in range(0, len(a), channels))).tobytes()
 
 
+def to_stereo(mono16: bytes) -> bytes:
+    """Duplique un flux mono sur deux canaux entrelacés (gauche = droite)."""
+    a = array.array("h", mono16)
+    out = array.array("h", bytes(4 * len(a)))
+    out[0::2] = a
+    out[1::2] = a
+    return out.tobytes()
+
+
 def resample(pcm16: bytes, src: int, dst: int) -> bytes:
     """Rééchantillonnage linéaire mono (suffisant pour la voix vers Whisper 16 kHz ou Voicemeeter 48 kHz)."""
     if src == dst:

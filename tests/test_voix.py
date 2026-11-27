@@ -77,6 +77,13 @@ def test_prise_trop_courte_ignoree():
     assert p.verifier(1.0) is None
 
 
+def test_stereo_deux_canaux_identiques():
+    from dantek_bot_twitch.voix.audio import to_stereo
+    mono = sinus(100)
+    st = array.array("h", to_stereo(mono))
+    assert len(st) == 200 and st[0::2] == st[1::2] == array.array("h", mono)
+
+
 def test_wav_mono_reechantillonnage():
     st = sinus(4800, channels=2)
     mono = to_mono(st, 2)
