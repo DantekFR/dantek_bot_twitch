@@ -5,149 +5,301 @@
 <title>Overlay Dantekos</title>
 <script src="/overlay/media/gsap.min.js"></script>
 <style>
-  /* Identité 2026, langage du logo : italique 15°, angles coupés, aplats. Fond vert profond, accent selon l'univers :
-     ?univers=gaming (or) | dev (bleu ; sert aussi au gamedev). Fond transparent pour OBS, 1920x1080. */
-  :root { --accent: #e8a317; --fond: #05241b; --fond2: #0a3a2b; --texte: #f4f7f5; --doux: #a9c4b8;
-    --police: Bahnschrift, "Segoe UI", sans-serif; }
-  body.dev { --accent: #2563eb; --doux: #b3c6e6; }
+  /* Sobre : pas de panneaux, juste l'info utile au bon moment. Deux univers : ?univers=gaming (or, codes du jeu vidéo)
+     ou ?univers=dev (bleu, codes du terminal ; sert aussi au gamedev). Fond transparent pour OBS, 1920x1080. */
+  :root { --accent: #e8a317; --vert: #10b981; --or: #e8a317; --bleu: #2563eb; --texte: #f6f8f7;
+    --ombre: 0 2px 10px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,.9);
+    --titre: Bahnschrift, "Segoe UI", sans-serif; --code: "Cascadia Code", "Cascadia Mono", Consolas, monospace; }
+  body.dev { --accent: #3b82f6; }
   html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent;
-    font-family: var(--police); color: var(--texte); }
-  .italique { font-style: italic; font-stretch: semi-condensed; }
+    font-family: var(--titre); color: var(--texte); }
+  canvas { position: absolute; inset: 0; pointer-events: none; }
+  #flash { position: absolute; inset: 0; background: var(--accent); opacity: 0; pointer-events: none; }
+  #voile { position: absolute; inset: 0; opacity: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,0) 35%, rgba(0,0,0,.55) 100%); }
+  #scene { position: absolute; inset: 0; }
 
-  /* --- Alerte : plaque EffectCraft (WebM alpha) + texte animé ici --- */
-  #alerte { position: absolute; left: 460px; top: 24px; width: 1000px; height: 300px; visibility: hidden; }
-  #alerte video { position: absolute; inset: 0; width: 1000px; height: 300px; }
-  #alerte .tag { position: absolute; left: 128px; top: 36px; height: 34px; line-height: 36px; font-size: 22px;
-    font-weight: 700; letter-spacing: .18em; color: var(--fond); font-style: italic; }
-  #alerte .pseudo { position: absolute; left: 150px; top: 92px; width: 740px; font-size: 68px; font-weight: 700;
-    font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: clip; letter-spacing: .01em; }
-  #alerte .detail { position: absolute; left: 136px; top: 186px; width: 720px; font-size: 28px; color: var(--doux);
-    font-style: italic; white-space: nowrap; }
-  #alerte .detail b { color: var(--accent); font-weight: 700; }
+  /* --- Follow : le D et le T du logo qui se réunissent, le pseudo à côté --- */
+  #follow { position: absolute; top: 44px; left: 0; width: 1920px; display: flex; justify-content: center;
+    align-items: center; gap: 22px; visibility: hidden; }
+  #follow svg { width: 118px; height: 82px; overflow: visible; filter: drop-shadow(0 3px 8px rgba(0,0,0,.6)); }
+  #follow .txt { display: flex; flex-direction: column; text-shadow: var(--ombre); }
+  #follow .petit { font-size: 18px; font-weight: 700; font-style: italic; letter-spacing: .2em; color: var(--accent); }
+  #follow .nom { font-size: 40px; font-weight: 700; font-style: italic; line-height: 1.05; }
 
-  /* --- Carte « Dantekos parle » (bas, centrée) --- */
-  #carte { position: absolute; left: 50%; bottom: 64px; width: 1120px; margin-left: -560px; visibility: hidden; }
-  #carte .nom { position: relative; display: inline-block; margin-left: 40px; padding: 5px 30px 5px 22px;
-    background: var(--accent); color: var(--fond); font-weight: 700; font-style: italic; font-size: 24px;
-    letter-spacing: .16em; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
-  #carte .plaque { position: relative; margin-top: 8px; padding: 22px 60px 26px 64px; font-size: 38px; line-height: 1.3;
-    font-style: italic; min-height: 50px; background: linear-gradient(100deg, var(--fond) 0%, var(--fond2) 100%);
-    clip-path: polygon(34px 0, 100% 0, calc(100% - 18px) 62%, calc(100% - 54px) 100%, 0 100%);
-    box-shadow: 0 18px 50px rgba(0,0,0,.45); overflow: hidden; }
-  #carte .plaque::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 46px;
-    background: var(--accent); clip-path: polygon(34px 0, 46px 0, 12px 100%, 0 100%); }
-  #carte .balayage { position: absolute; top: -20%; bottom: -20%; width: 70px; left: -120px; background: #fff;
-    opacity: .12; transform: skewX(-15deg); mix-blend-mode: screen; }
-  #carte .mot { display: inline-block; margin-right: .26em; opacity: 0; }
-  .reperes::after { content: ""; position: absolute; right: -8px; top: 30px; width: 46px; height: 26px;
-    border-top: 3px solid var(--accent); border-right: 3px solid var(--accent); transform: skewX(-15deg); }
-
-  /* --- Panneau « Corrections de la semaine » (haut à droite) --- */
-  #classement { position: absolute; top: 40px; right: 44px; width: 440px; visibility: hidden; }
-  #classement .tete { position: relative; display: flex; align-items: baseline; justify-content: space-between;
-    padding: 12px 26px 10px 30px; background: var(--fond);
-    clip-path: polygon(14px 0, 100% 0, 100% 100%, 0 100%); border-top: 3px solid var(--accent); }
-  #classement .titre { font-size: 19px; font-weight: 700; font-style: italic; letter-spacing: .14em; }
-  #classement .compteur { font-size: 46px; font-weight: 700; font-style: italic; color: var(--accent);
+  /* --- Autres alertes : texte seul, sans fond --- */
+  #alerte { position: absolute; left: 0; width: 1920px; text-align: center; visibility: hidden; text-shadow: var(--ombre); }
+  #alerte .kicker { font-weight: 700; font-style: italic; letter-spacing: .22em; color: var(--accent); }
+  #alerte .pseudo { font-weight: 700; font-style: italic; line-height: 1.05; white-space: nowrap; }
+  #alerte .detail { font-style: italic; color: #dfe7e3; }
+  #alerte .detail b { color: var(--accent); }
+  #alerte .compteur { font-weight: 800; font-style: italic; color: var(--accent); line-height: .9;
     font-variant-numeric: tabular-nums; }
-  #classement ol { list-style: none; margin: 0; padding: 0; }
-  #classement li { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 10px;
-    padding: 10px 26px 10px 30px; background: rgba(5, 36, 27, .9); border-top: 1px solid rgba(255,255,255,.06);
-    font-size: 26px; font-style: italic; }
-  #classement li.change { box-shadow: inset 5px 0 0 var(--accent); background: rgba(10, 58, 43, .96); }
-  #classement .rang { font-weight: 700; color: var(--accent); font-size: 30px; }
-  #classement .pseudo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #classement .votes { color: var(--doux); font-size: 22px; font-variant-numeric: tabular-nums; }
-  #classement .vide { padding: 14px 26px 14px 30px; background: rgba(5, 36, 27, .9); color: var(--doux);
-    font-size: 22px; font-style: italic; }
-  #classement .pied { padding: 8px 26px 9px 30px; background: var(--accent); color: var(--fond); font-size: 20px;
-    font-weight: 700; font-style: italic; clip-path: polygon(0 0, 100% 0, calc(100% - 22px) 100%, 0 100%); }
+  #alerte .barre { position: relative; margin: 10px auto 0; height: 6px; transform: skewX(-15deg);
+    background: rgba(255,255,255,.18); overflow: hidden; }
+  #alerte .barre i { position: absolute; inset: 0; background: var(--accent); transform-origin: left; transform: scaleX(0); }
+  body.dev #alerte .kicker, body.dev #alerte .detail, body.dev #alerte .cmd { font-family: var(--code); font-style: normal; }
+  body.dev #alerte .kicker { letter-spacing: 0; }
+  #alerte .cmd { font-size: 24px; color: #cfe0ff; white-space: pre; }
+  #alerte .cmd .p { color: var(--accent); }
+  #alerte .curseur { display: inline-block; width: .55em; height: 1em; vertical-align: -0.12em; background: var(--accent);
+    animation: clign 1s steps(1) infinite; }
+  #alerte .ok { color: var(--vert); }
+  @keyframes clign { 50% { opacity: 0; } }
+
+  /* --- « Dantekos parle » : texte sous-titré, sans plaque --- */
+  #carte { position: absolute; left: 50%; bottom: 70px; width: 1240px; margin-left: -620px; text-align: center;
+    visibility: hidden; text-shadow: var(--ombre); }
+  #carte .nom { font-size: 20px; font-weight: 700; font-style: italic; letter-spacing: .24em; color: var(--accent); }
+  body.dev #carte .nom { font-family: var(--code); letter-spacing: 0; font-style: normal; }
+  #carte .texte { margin-top: 6px; font-size: 40px; line-height: 1.28; font-weight: 600; font-style: italic; }
+  #carte .mot { display: inline-block; margin-right: .26em; opacity: 0; }
+
+  /* --- Classement : trois lignes, sans blocs --- */
+  #classement { position: absolute; top: 44px; right: 52px; width: 380px; text-align: right; visibility: hidden;
+    text-shadow: var(--ombre); }
+  #classement .titre { font-size: 16px; font-weight: 700; font-style: italic; letter-spacing: .2em; color: var(--accent); }
+  #classement .compteur { font-size: 15px; letter-spacing: .1em; opacity: .85; }
+  #classement ol { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 2px solid var(--accent); }
+  #classement li { font-size: 24px; font-style: italic; line-height: 1.45; white-space: nowrap; }
+  #classement li .rang { color: var(--accent); font-weight: 700; margin-right: 8px; }
+  #classement li .votes { font-size: 17px; opacity: .8; margin-left: 8px; }
+  #classement .pied { margin-top: 6px; font-size: 17px; font-style: italic; color: var(--accent); }
+  body.dev #classement .titre, body.dev #classement .pied { font-family: var(--code); font-style: normal; letter-spacing: 0; }
 </style>
 </head>
 <body>
-<div id="alerte"><video id="plaque" muted playsinline preload="auto"></video>
-  <div class="tag" id="a-tag"></div><div class="pseudo" id="a-pseudo"></div><div class="detail" id="a-detail"></div></div>
-
-<div id="carte" class="reperes"><div class="nom">DANTEKOS</div>
-  <div class="plaque"><div class="balayage"></div><span id="texte"></span></div></div>
-
+<canvas id="eclats" width="1920" height="1080"></canvas>
+<div id="voile"></div>
+<div id="flash"></div>
+<div id="scene">
+  <div id="follow">
+    <!-- logo actuel (identite/export/logo/dantek_symbole.svg) : D or, T bleu, zone commune verte -->
+    <svg viewBox="-20 -10 502 340" aria-hidden="true">
+      <g id="f-T"><polygon points="196.284,0 462.284,0 435.772,39.2 341.972,39.2 296.056,299.6 253.4,319.2 302.772,39.2 189.372,39.2" fill="#2563eb"/></g>
+      <g id="f-D"><path d="M56.284 0 L260.402 0 L333.282 88.481 L308.202 230.719 L204.119 319.2 L0 319.2 Z M88.572 39.2 L46.112 280 L194.793 280 L271.865 214.481 L291.219 104.719 L237.253 39.2 Z" fill="#e8a317"/></g>
+      <g id="f-V"><path d="M189.372 39.2 L196.284 0 L260.402 0 L292.69 39.2 L237.253 39.2 Z M291.219 104.719 L300.994 49.281 L333.282 88.481 L308.202 230.719 L262.09 269.919 L271.865 214.481 Z" fill="#10b981"/></g>
+    </svg>
+    <div class="txt"><span class="petit">NOUVEAU FOLLOW</span><span class="nom" id="f-nom"></span></div>
+  </div>
+  <div id="alerte"></div>
+</div>
+<div id="carte"><div class="nom" id="c-nom">DANTEKOS</div><div class="texte" id="texte"></div></div>
 <div id="classement">
-  <div class="tete"><span class="titre">CORRECTIONS DE LA SEMAINE</span><span class="compteur" id="compteur">0</span></div>
+  <div class="titre">CORRECTIONS DE LA SEMAINE</div>
+  <div class="compteur"><span id="compteur">0</span> corrections</div>
   <ol id="top"></ol>
-  <div class="pied" id="pied">Corrigez-le : « Répondre » + !corrige</div>
+  <div class="pied" id="pied">« Répondre » + !corrige</div>
 </div>
 
 <script>
   gsap.ticker.lagSmoothing(0);  // pas de ralenti après une saccade : les animations restent à l'heure
   const P = new URLSearchParams(location.search);
-  const univers = P.get("univers") === "dev" ? "dev" : "gaming";
-  document.body.classList.add(univers);
+  const DEV = P.get("univers") === "dev";
+  document.body.classList.add(DEV ? "dev" : "gaming");
+  const ACCENT = DEV ? "#3b82f6" : "#e8a317";
   const elements = (P.get("elements") || "alertes,carte,classement").split(",");
   const classementToujours = P.get("classement") === "toujours";
   const avecSon = P.get("son") !== "0";
   const $ = id => document.getElementById(id);
-  const sons = { whoosh: new Audio("/overlay/media/whoosh.ogg"), succes: new Audio("/overlay/media/succes.ogg") };
-  function jouer(nom) { if (!avecSon) return; const a = sons[nom]; a.currentTime = 0; a.play().catch(() => {}); }
-  $("plaque").src = `/overlay/media/alerte_${univers}.webm`;
+  if (DEV) $("c-nom").textContent = "> dantekos";
 
-  // Texte qui se « décode » : caractères aléatoires qui se fixent un à un (effet HUD)
-  const GLYPHES = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#/<>_";
-  function decoder(el, texte, duree = 0.6) {
-    const o = { p: 0 };
-    return gsap.to(o, { p: 1, duration: duree, ease: "power2.out", onUpdate() {
-      const n = Math.floor(o.p * texte.length);
-      el.textContent = texte.slice(0, n) + [...texte.slice(n)].map(c => c === " " ? " " :
-        GLYPHES[Math.floor(Math.random() * GLYPHES.length)]).join("").slice(0, Math.max(0, Math.ceil((1 - o.p) * 6)));
-    }, onComplete() { el.textContent = texte; } });
+  // ---------- Sons ----------
+  const SONS = {}; ["pop", "whoosh", "succes", "impact", "tambours", "boom", "montee"].forEach(n => {
+    SONS[n] = new Audio(`/overlay/media/${n}.ogg`); SONS[n].preload = "auto"; });
+  function son(nom, vol = 1) { if (!avecSon) return; const a = SONS[nom].cloneNode(); a.volume = vol; a.play().catch(() => {}); }
+
+  // ---------- Éclats (canvas) : symboles de l'univers ----------
+  const cv = $("eclats"), cx = cv.getContext("2d");
+  const GLYPHES = DEV ? ["{", "}", "</>", ";", "=>", "()", "[]", "#", "$", "&&", "//", "0", "1"]
+                      : ["△", "○", "✕", "□", "✚", "★", "◆"];
+  const COULEURS = DEV ? ["#3b82f6", "#60a5fa", "#93c5fd", "#10b981", "#ffffff"]
+                       : ["#e8a317", "#f5c451", "#ffffff", "#10b981", "#e8a317"];
+  const parts = [], traits = [];
+  const hasard = (a, b) => a + Math.random() * (b - a);
+  function eclater(x, y, n, force = 1, mode = "explosion") {
+    for (let i = 0; i < n; i++) {
+      const ang = mode === "pluie" ? hasard(Math.PI * .4, Math.PI * .6) : hasard(0, Math.PI * 2);
+      const v = (mode === "pluie" ? hasard(200, 500) : hasard(250, 900)) * force;
+      parts.push({ x: mode === "pluie" ? hasard(0, 1920) : x, y: mode === "pluie" ? hasard(-200, -20) : y,
+        vx: Math.cos(ang) * v * (mode === "pluie" ? .2 : 1), vy: Math.sin(ang) * v - (mode === "pluie" ? 0 : 250 * force),
+        r: hasard(0, 6.28), vr: hasard(-6, 6), t: 0, vie: hasard(1.2, 2.4) * (mode === "pluie" ? 1.6 : 1),
+        g: GLYPHES[(Math.random() * GLYPHES.length) | 0], c: COULEURS[(Math.random() * COULEURS.length) | 0],
+        taille: hasard(18, 38) * (force > 1.4 ? 1.3 : 1) });
+    }
+  }
+  function filer(n, vers = "gauche") {  // traits de vitesse inclinés à 15°
+    for (let i = 0; i < n; i++) traits.push({ x: vers === "gauche" ? hasard(1920, 2600) : hasard(-700, 0),
+      y: hasard(60, 1020), v: hasard(1800, 3200) * (vers === "gauche" ? -1 : 1), l: hasard(120, 380), t: 0,
+      vie: 1.2, c: COULEURS[(Math.random() * 3) | 0], e: hasard(1.5, 3.5) });
+  }
+  let dernier = performance.now();
+  function boucle(now) {
+    const dt = Math.min(.05, (now - dernier) / 1000); dernier = now;
+    cx.clearRect(0, 0, 1920, 1080);
+    for (let i = traits.length - 1; i >= 0; i--) {
+      const s = traits[i]; s.t += dt; s.x += s.v * dt;
+      if (s.t > s.vie) { traits.splice(i, 1); continue; }
+      cx.strokeStyle = s.c; cx.globalAlpha = .55 * (1 - s.t / s.vie); cx.lineWidth = s.e; cx.beginPath();
+      cx.moveTo(s.x, s.y); cx.lineTo(s.x + Math.sign(s.v) * -s.l, s.y + s.l * .268 * Math.sign(s.v) * -1 * 0); cx.stroke();
+    }
+    cx.textAlign = "center"; cx.textBaseline = "middle";
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i]; p.t += dt;
+      if (p.t > p.vie || p.y > 1200) { parts.splice(i, 1); continue; }
+      p.vy += 700 * dt; p.vx *= .99; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+      cx.save(); cx.translate(p.x, p.y); cx.rotate(p.r);
+      cx.globalAlpha = Math.min(1, (p.vie - p.t) / .5);
+      cx.font = `700 ${p.taille}px ${DEV ? "Cascadia Code, Consolas, monospace" : "Bahnschrift, sans-serif"}`;
+      cx.fillStyle = p.c; cx.fillText(p.g, 0, 0); cx.restore();
+    }
+    cx.globalAlpha = 1;
+    requestAnimationFrame(boucle);
+  }
+  requestAnimationFrame(boucle);
+
+  // ---------- Effets d'écran ----------
+  const flash = (fort = .2, d = .5) => gsap.fromTo("#flash", { opacity: fort }, { opacity: 0, duration: d, ease: "power2.out" });
+  function secouer(amp, d) {
+    const o = { a: amp };
+    gsap.to(o, { a: 0, duration: d, ease: "power2.out", onUpdate() {
+      gsap.set("#scene", { x: hasard(-o.a, o.a), y: hasard(-o.a, o.a) }); }, onComplete() { gsap.set("#scene", { x: 0, y: 0 }); } });
+  }
+  function compter(el, de, a, d, prefixe = "") {
+    const o = { n: de };
+    return gsap.to(o, { n: a, duration: d, ease: "power2.out", onUpdate() { el.textContent = prefixe + Math.round(o.n); } });
+  }
+  function taper(el, texte, d) {  // machine à écrire (dev)
+    const o = { n: 0 };
+    return gsap.to(o, { n: texte.length, duration: d, ease: "none", onUpdate() {
+      el.textContent = texte.slice(0, Math.round(o.n)); } });
   }
 
-  // --- Alertes : une à la fois, en file d'attente ---
-  const TYPES = {
-    follow: a => ["NOUVEAU FOLLOW", a.nom, "Bienvenue dans l'équipe"],
-    sub: a => ["NOUVEL ABONNÉ", a.nom, a.mois > 1 ? `<b>${a.mois} mois</b> d'abonnement` : "Merci pour le soutien !"],
-    resub: a => ["RÉABONNEMENT", a.nom, `<b>${a.mois} mois</b> d'abonnement`],
-    cadeau: a => ["ABONNEMENTS OFFERTS", a.nom, `offre <b>${a.nombre}</b> abonnement${a.nombre > 1 ? "s" : ""} au chat`],
-    raid: a => ["RAID", a.nom, `arrive avec <b>${a.nombre}</b> viewer${a.nombre > 1 ? "s" : ""}`],
-    bits: a => ["BITS", a.nom, `envoie <b>${a.nombre}</b> bits`],
-  };
+  // ---------- Intensité : du plus calme (follow) au plus fou (100 abonnements offerts) ----------
+  function niveau(a) {
+    const n = a.nombre || 0;
+    switch (a.genre) {
+      case "follow": return 1;
+      case "sub": return 2;
+      case "resub": return (a.mois || 1) >= 12 ? 3 : 2;
+      case "bits": return n >= 10000 ? 5 : n >= 5000 ? 4 : n >= 1000 ? 3 : 2;
+      case "raid": return n >= 50 ? 5 : n >= 10 ? 4 : 3;
+      case "cadeau": return n >= 100 ? 6 : n >= 50 ? 5 : n >= 20 ? 4 : n >= 5 ? 3 : 2;
+    }
+    return 0;
+  }
+
+  // Textes par univers : [ligne du haut, détail, valeur du compteur, préfixe du compteur]
+  function textes(a) {
+    const n = a.nombre || 0, m = a.mois || 1, s = v => v > 1 ? "s" : "";
+    if (DEV) return {
+      sub: [`git commit -m "abonnement"`, `<span class="ok">✓</span> build réussi`],
+      resub: [`npm version ${m}.0.0`, `<span class="ok">✓</span> <b>${m} mois</b> d'abonnement`, m, "v"],
+      bits: [`POST /bits {"montant": ${n}}`, `<span class="ok">200 OK</span> · <b>${n}</b> bits`, n, ""],
+      raid: [`ssh raid@dantek --users ${n}`, `<b>${n}</b> connexion${s(n)} entrante${s(n)}`, n, ""],
+      cadeau: [n > 1 ? `for (let i = 0; i < ${n}; i++) offrirSub()` : `offrirSub()`,
+               `<span class="ok">✓</span> <b>${n}</b> abonnement${s(n)} offert${s(n)}`, n, "x"],
+    }[a.genre];
+    return {
+      sub: ["SUCCÈS DÉBLOQUÉ", "s'abonne à la chaîne"],
+      resub: ["NIVEAU SUPÉRIEUR", `<b>${m} mois</b> d'abonnement`, m, "NIV. "],
+      bits: [`+${n} XP`, `envoie <b>${n}</b> bits`, n, "+"],
+      raid: ["RAID EN APPROCHE", `<b>${n}</b> joueur${s(n)} débarque${n > 1 ? "nt" : ""}`, n, ""],
+      cadeau: [n > 1 ? `COMBO x${n}` : "LOOT OFFERT", `offre <b>${n}</b> abonnement${s(n)}`, n, "x"],
+    }[a.genre];
+  }
+
+  // ---------- File d'attente ----------
   const file = []; let enCours = false;
-  function alerte(a) { if (elements.includes("alertes") && TYPES[a.genre]) { file.push(a); suivante(); } }
+  function alerte(a) { if (elements.includes("alertes") && niveau(a)) { file.push(a); suivante(); } }
   function suivante() {
     if (enCours || !file.length) return;
     enCours = true;
-    const a = file.shift(), [tag, nom, detail] = TYPES[a.genre](a);
-    const box = $("alerte"), v = $("plaque");
-    $("a-tag").textContent = ""; $("a-pseudo").textContent = ""; $("a-detail").innerHTML = detail;
-    v.currentTime = 0;
-    // le texte démarre quand la vidéo joue vraiment (sinon décalage si elle n'est pas encore prête)
-    v.play().then(lancer, lancer);
-    function lancer() {
-    box.style.visibility = "visible";
-    jouer("whoosh");
-    // temps calés sur la plaque EffectCraft : texte à 0,35 s, sortie à 4,1 s, plaque partie à 4,6 s.
-    // La frise est pilotée par l'horloge de la vidéo (pas celle de GSAP) : texte et plaque ne peuvent pas se décaler.
-    let fini = false;
-    const finir = () => { if (fini) return; fini = true; tl.progress(1, false); box.style.visibility = "hidden";
-      enCours = false; setTimeout(suivante, 400); };
-    const caler = () => { tl.time(v.currentTime, false); if (v.ended || v.currentTime >= 4.75) finir();
-      else if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(caler); else requestAnimationFrame(caler); };
-    v.addEventListener("ended", finir, { once: true });
-    setTimeout(finir, 7000);  // filet de sécurité si la vidéo cale
-    const tl = gsap.timeline({ paused: true })
-      .add(decoder($("a-tag"), tag, 0.35), 0.42)
-      .fromTo("#a-pseudo", { x: -40, opacity: 0, skewX: -15 }, { x: 0, opacity: 1, skewX: 0, duration: 0.45,
-        ease: "expo.out" }, 0.35)
-      .add(decoder($("a-pseudo"), nom, 0.55), 0.35)
-      .call(() => jouer("succes"), null, 0.5)
-      .fromTo("#a-detail", { x: -24, opacity: 0 }, { x: 0, opacity: 1, duration: 0.4, ease: "power3.out" }, 0.62)
-      .to(["#a-pseudo", "#a-detail", "#a-tag"], { x: -36, opacity: 0, duration: 0.3, ease: "power2.in",
-        stagger: 0.04 }, 4.05)
-      .to({}, { duration: 0.01 }, 4.75);
-    caler();
-    }
+    const a = file.shift(), nv = niveau(a);
+    const tl = nv === 1 ? follow(a) : grande(a, nv);
+    tl.eventCallback("onComplete", () => { enCours = false; setTimeout(suivante, 500); });
   }
 
-  // --- « Dantekos parle » : les mots apparaissent au rythme de la voix ---
+  // Niveau 1 : le D et le T se réunissent (le plus calme)
+  function follow(a) {
+    $("f-nom").textContent = a.nom;
+    gsap.set("#follow", { visibility: "visible", opacity: 1 });
+    son("pop", .6);
+    return gsap.timeline()
+      .fromTo("#f-D", { x: -160, y: 42, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: .55, ease: "expo.out" }, 0)
+      .fromTo("#f-T", { x: 160, y: -42, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: .55, ease: "expo.out" }, 0)
+      .fromTo("#f-V", { opacity: 0 }, { opacity: 1, duration: .18, ease: "power1.in" }, .5)
+      .fromTo("#follow svg", { scale: 1 }, { scale: 1.12, duration: .12, yoyo: true, repeat: 1, ease: "power1.out" }, .52)
+      .fromTo("#follow .txt", { x: -18, opacity: 0, clipPath: "inset(0 100% 0 0)" },
+        { x: 0, opacity: 1, clipPath: "inset(0 0% 0 0)", duration: .45, ease: "power3.out" }, .62)
+      .to("#follow", { opacity: 0, y: -14, duration: .4, ease: "power2.in" }, 3.4)
+      .set("#follow", { visibility: "hidden", y: 0 });
+  }
+
+  // Niveaux 2 à 6 : même chorégraphie, de plus en plus grosse, avec les codes de l'univers
+  function grande(a, nv) {
+    const [haut, detail, valeur, prefixe] = textes(a);
+    const R = [0, 0, { y: 60, k: 20, p: 46, d: 22, c: 0, eclats: 14, duree: 4.2 },
+                     { y: 60, k: 22, p: 56, d: 24, c: 0, eclats: 40, duree: 5.2 },
+                     { y: 330, k: 26, p: 84, d: 30, c: 130, eclats: 140, duree: 6.5 },
+                     { y: 290, k: 30, p: 96, d: 32, c: 170, eclats: 260, duree: 8 },
+                     { y: 250, k: 36, p: 112, d: 34, c: 230, eclats: 700, duree: 11 }][nv];
+    const z = $("alerte");
+    const cmd = DEV ? `<div class="cmd" style="font-size:${R.k}px"><span class="p">$ </span><span class="t"></span><span class="curseur"></span></div>`
+                    : `<div class="kicker" style="font-size:${R.k}px">${haut}</div>`;
+    z.innerHTML = cmd +
+      (R.c && valeur ? `<div class="compteur" style="font-size:${R.c}px">${prefixe || ""}0</div>` : "") +
+      `<div class="pseudo" style="font-size:${R.p}px"></div>` +
+      `<div class="detail" style="font-size:${R.d}px">${detail}</div>` +
+      (nv >= 3 && !DEV ? `<div class="barre" style="width:${nv >= 4 ? 520 : 320}px"><i></i></div>` : "");
+    gsap.set(z, { visibility: "visible", opacity: 1, top: R.y, scale: 1 });
+    const q = s => z.querySelector(s);
+    const pseudo = q(".pseudo"); pseudo.textContent = a.nom;
+    const cx0 = 960, cy0 = R.y + (R.c ? R.c * .5 : 40);
+    const tl = gsap.timeline();
+    let t = 0;
+
+    // montée en tension (niveaux 5 et 6)
+    if (nv >= 5) {
+      son(nv === 6 ? "montee" : "tambours", .8);
+      tl.to("#voile", { opacity: nv === 6 ? 1 : .6, duration: nv === 6 ? 1.4 : .9, ease: "power1.in" }, 0)
+        .call(() => filer(nv === 6 ? 40 : 18), null, .2).call(() => filer(nv === 6 ? 60 : 24, "droite"), null, .7);
+      if (nv === 6) tl.call(() => filer(90), null, 1.1);
+      t = nv === 6 ? 1.6 : 1.1;
+      gsap.set(z, { opacity: 0 });
+    }
+    // l'impact
+    tl.call(() => {
+      gsap.set(z, { opacity: 1 });
+      if (nv >= 4) { flash(nv === 6 ? .5 : nv === 5 ? .32 : .18, nv === 6 ? .9 : .5); secouer(nv === 6 ? 22 : nv === 5 ? 12 : 6, nv === 6 ? 2.2 : 1); }
+      if (nv >= 3) filer(nv * 6);
+      eclater(cx0, cy0, R.eclats, nv >= 5 ? 1.6 : nv >= 4 ? 1.2 : .7);
+      son(nv >= 4 ? (nv >= 5 ? "boom" : "impact") : "whoosh", nv >= 4 ? .9 : .6);
+      son("succes", .5);
+    }, null, t);
+    if (nv === 6) tl.call(() => eclater(0, 0, 500, 1, "pluie"), null, t + .6).call(() => eclater(0, 0, 400, 1, "pluie"), null, t + 1.6)
+                    .call(() => eclater(960, 540, 300, 2), null, t + 2.6);
+    if (nv >= 5) tl.to("#voile", { opacity: 0, duration: 1.2 }, t + .4);
+
+    // le texte
+    if (DEV) tl.add(taper(q(".cmd .t"), haut, Math.min(1.1, .25 + haut.length * .025)), t);
+    else tl.fromTo(q(".kicker"), { opacity: 0, letterSpacing: ".6em", scale: 1.2 }, { opacity: 1, letterSpacing: ".22em", scale: 1, duration: .45, ease: "expo.out" }, t);
+    if (q(".compteur")) {
+      tl.fromTo(q(".compteur"), { scale: 1.8, opacity: 0 }, { scale: 1, opacity: 1, duration: .5, ease: "back.out(2)" }, t + .05)
+        .add(compter(q(".compteur"), 0, valeur, nv === 6 ? 2.6 : 1.4, prefixe || ""), t + .1);
+      if (nv === 6) tl.fromTo(q(".compteur"), { scale: 1 }, { scale: 1.15, duration: .12, yoyo: true, repeat: 5 }, t + 2.7);
+    }
+    tl.fromTo(pseudo, { y: 24, opacity: 0, skewX: -15 }, { y: 0, opacity: 1, skewX: 0, duration: .5, ease: "expo.out" }, t + .25)
+      .fromTo(q(".detail"), { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .4, ease: "power3.out" }, t + (DEV ? .9 : .5));
+    if (q(".barre i")) tl.to(q(".barre i"), { scaleX: 1, duration: nv >= 4 ? 1.6 : 1, ease: "power2.inOut" }, t + .3);
+
+    // sortie
+    tl.to(z, { opacity: 0, y: -16, duration: .45, ease: "power2.in" }, R.duree - .5)
+      .set(z, { visibility: "hidden", y: 0 }, R.duree);
+    return tl;
+  }
+
+  // ---------- « Dantekos parle » : les mots apparaissent au rythme de la voix ----------
   let tlCarte = null;
   function parle(t, duree) {
     if (!elements.includes("carte")) return;
@@ -156,65 +308,39 @@
     const mots = t.split(/\s+/).filter(Boolean).map(m => {
       const s = document.createElement("span"); s.className = "mot"; s.textContent = m; zone.appendChild(s); return s; });
     const pas = duree / Math.max(1, mots.length);
-    gsap.set("#carte", { visibility: "visible" });
+    gsap.set("#carte", { visibility: "visible", opacity: 1, y: 0 });
     tlCarte = gsap.timeline()
-      .fromTo("#carte .plaque", { clipPath: "polygon(34px 0, 34px 0, 0 100%, 0 100%)" },
-        { clipPath: "polygon(34px 0, 100% 0, calc(100% - 18px) 62%, calc(100% - 54px) 100%, 0 100%)",
-          duration: 0.45, ease: "expo.out" }, 0)
-      .fromTo("#carte .nom", { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: 0.35, ease: "power3.out" }, 0.1)
-      .fromTo("#carte .balayage", { left: -120 }, { left: 1240, duration: 0.9, ease: "power1.inOut" }, 0.3)
-      .fromTo(mots, { opacity: 0, y: 10, filter: "blur(4px)" }, { opacity: 1, y: 0, filter: "blur(0px)",
-        duration: 0.22, ease: "power2.out", stagger: pas }, 0.2)
-      .to("#carte", { opacity: 0, x: -30, duration: 0.35, ease: "power2.in" }, duree + 2.2)
-      .set("#carte", { visibility: "hidden", opacity: 1, x: 0 });
+      .fromTo("#c-nom", { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .3, ease: "power3.out" }, 0)
+      .fromTo(mots, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .2, ease: "power2.out", stagger: pas }, .15)
+      .to("#carte", { opacity: 0, y: 10, duration: .4, ease: "power2.in" }, duree + 2)
+      .set("#carte", { visibility: "hidden" });
   }
 
-  // --- Classement des correcteurs ---
-  let minuteurPanneau = null, precedent = {};
+  // ---------- Classement des correcteurs ----------
+  let minuteurPanneau = null;
   function montrerPanneau(secondes) {
     if (!elements.includes("classement")) return;
     const p = $("classement");
     if (p.style.visibility !== "visible") {
       gsap.set(p, { visibility: "visible" });
-      gsap.fromTo(p, { x: 60, opacity: 0 }, { x: 0, opacity: 1, duration: 0.5, ease: "expo.out" });
-      gsap.fromTo("#classement li, #classement .vide", { x: 30, opacity: 0 },
-        { x: 0, opacity: 1, duration: 0.4, ease: "power3.out", stagger: 0.07, delay: 0.12 });
+      gsap.fromTo(p, { opacity: 0, x: 20 }, { opacity: 1, x: 0, duration: .5, ease: "power3.out" });
     }
     clearTimeout(minuteurPanneau);
-    if (!classementToujours) minuteurPanneau = setTimeout(() => gsap.to(p, { x: 60, opacity: 0, duration: 0.35,
+    if (!classementToujours) minuteurPanneau = setTimeout(() => gsap.to(p, { opacity: 0, x: 20, duration: .4,
       ease: "power2.in", onComplete: () => gsap.set(p, { visibility: "hidden" }) }), secondes * 1000);
   }
   function classement(c, evt) {
-    const compteur = $("compteur");
-    const avant = parseInt(compteur.textContent, 10) || 0;
-    if (c.corrections !== avant) {
-      const o = { n: avant };
-      gsap.to(o, { n: c.corrections, duration: 0.8, ease: "power2.out",
-        onUpdate: () => compteur.textContent = Math.round(o.n) });
-      gsap.fromTo(compteur, { scale: 1.4 }, { scale: 1, duration: 0.6, ease: "back.out(3)" });
-    }
+    const el = $("compteur"), avant = parseInt(el.textContent, 10) || 0;
+    if (c.corrections !== avant) compter(el, avant, c.corrections, .8);
     const ol = $("top"); ol.innerHTML = "";
-    if (!c.top.length) {
-      const d = document.createElement("div"); d.className = "vide";
-      d.textContent = "Personne pour l'instant… à vous de jouer !"; ol.appendChild(d);
-    }
-    const nouveau = {};
+    if (!c.top.length) ol.innerHTML = `<li style="font-size:19px;opacity:.85">personne pour l'instant…</li>`;
     c.top.forEach((p, i) => {
       const li = document.createElement("li");
-      li.innerHTML = `<span class="rang">${i + 1}</span><span class="pseudo"></span>` +
-        `<span class="votes">${p.votes} vote${p.votes > 1 ? "s" : ""}</span>`;
-      li.querySelector(".pseudo").textContent = p.nom;
-      const cle = `${p.votes}:${i}`; nouveau[p.nom] = cle;
-      if (evt && precedent[p.nom] !== cle) {
-        li.classList.add("change"); setTimeout(() => li.classList.remove("change"), 2200);
-      }
-      ol.appendChild(li);
+      li.innerHTML = `<span class="rang">${i + 1}</span><span class="n"></span><span class="votes">${p.votes} vote${p.votes > 1 ? "s" : ""}</span>`;
+      li.querySelector(".n").textContent = p.nom; ol.appendChild(li);
     });
-    precedent = nouveau;
-    const pied = $("pied");
-    if (evt && evt.numero) pied.textContent = `${evt.nom ? evt.nom + " a corrigé le bot · " : ""}votez : !vote ${evt.numero}`;
-    else pied.textContent = "Corrigez-le : « Répondre » + !corrige";
-    if (evt || classementToujours) montrerPanneau(15);
+    $("pied").textContent = evt && evt.numero ? `!vote ${evt.numero}` : "« Répondre » + !corrige";
+    if (evt || classementToujours) montrerPanneau(12);
   }
 
   function connecter() {
@@ -228,25 +354,24 @@
     es.onerror = () => { es.close(); setTimeout(connecter, 3000); };  // bot relancé : on se reconnecte
   }
 
-  // ?demo=1 : exemple figé pour placer la source dans OBS ; ?demo=anime : tout s'anime en boucle (rien n'est envoyé au chat)
+  // ?demo=anime : toutes les alertes, du follow aux 100 abonnements offerts, puis la carte et le classement
+  // ?demo=<genre>&nombre=N : une seule alerte en boucle (pour régler) ; rien n'est envoyé au chat
   const demo = P.get("demo");
   const EX = { corrections: 17, top: [{ nom: "Moustik", votes: 9 }, { nom: "Kiwi_Rouge", votes: 6 }, { nom: "LaCanardeuse", votes: 2 }] };
-  const PHRASE = "Ce soir c'est Sons of the Forest, en mode normal : on explore, on ne fait pas la course.";
-  if (demo === "1") {
-    parle(PHRASE, 3); classement(EX, { numero: 12, nom: "Moustik" }); alerte({ genre: "raid", nom: "Moustik", nombre: 42 });
-    gsap.globalTimeline.timeScale(1);
-    setTimeout(() => { gsap.globalTimeline.pause(); $("plaque").pause(); }, 1800);
-  } else if (demo === "anime") {
-    const cycle = () => {
-      alerte({ genre: "follow", nom: "Kiwi_Rouge" });
-      setTimeout(() => parle(PHRASE, 5), 5500);
-      setTimeout(() => classement(EX, { numero: 12, nom: "Moustik" }), 6500);
-    };
-    cycle(); setInterval(cycle, 16000);
+  if (demo === "anime") {
+    const tour = [{ genre: "follow", nom: "Kiwi_Rouge" }, { genre: "sub", nom: "Moustik" }, { genre: "resub", nom: "LaCanardeuse", mois: 14 },
+      { genre: "bits", nom: "Moustik", nombre: 1500 }, { genre: "raid", nom: "Naliore", nombre: 42 },
+      { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 50 }, { genre: "cadeau", nom: "Moustik", nombre: 100 }];
+    tour.forEach(alerte);
+    setTimeout(() => { parle("Ce soir c'est Sons of the Forest, en mode normal : on explore, on ne fait pas la course.", 5);
+      classement(EX, { numero: 12, nom: "Moustik" }); }, 48000);
+  } else if (demo) {
+    const a = { genre: demo, nom: P.get("nom") || "Kiwi_Rouge", nombre: +(P.get("nombre") || 0), mois: +(P.get("mois") || 0) };
+    alerte(a); setInterval(() => alerte(a), 14000);
   } else {
     connecter();
     if (classementToujours) montrerPanneau(0);
-    else setInterval(() => montrerPanneau(15), 10 * 60 * 1000);  // rappel toutes les 10 min
+    else setInterval(() => montrerPanneau(12), 10 * 60 * 1000);  // rappel toutes les 10 min
   }
 </script>
 </body>

@@ -83,10 +83,12 @@ OVERLAY_PORT=8790
   la semaine » à chaque correction ou vote (15 s) et toutes les 10 min. `?classement=toujours` : panneau fixe ;
   `?elements=alertes,carte,classement` : ce que la source affiche ; `?son=0` : alertes muettes ;
   `?demo=1` (image figée) ou `?demo=anime` (boucle) pour placer la source.
-- **Alertes maison** (`OVERLAY_ALERTES=1`, à laisser à 0 tant que StreamElements affiche les siennes) : follow, sub,
-  réabonnement, abonnements offerts, raid, bits. Plaque animée faite dans EffectCraft
-  (`E:\DanTek\Rushs\outils\artcraft\overlay_alertes.py`, WebM avec transparence dans `overlay/media/`), texte animé
-  par GSAP et calé sur l'horloge de la vidéo. Essai sans Twitch : `http://<IP>:8790/overlay/test?genre=raid&nom=X&nombre=42`.
+- **Alertes maison** (`OVERLAY_ALERTES=1`) : sobres, sans panneau. Le **follow** = le D et le T du logo qui se réunissent
+  (le plus calme). Les autres suivent l'**univers de la scène** : gaming = succès débloqué, niveau supérieur, XP, combo,
+  éclats △ ○ ✕ □ ; dev = commande tapée dans un terminal, `✓ build réussi`, `200 OK`, éclats `{ } </> ;`.
+  **Intensité croissante** : sub < réabonnement 12 mois+ < bits (100 → 10 000) < raid (10, 50+) < abonnements offerts
+  (5, 20, 50, **100 = tout l'écran**). Essai : `http://<IP>:8790/overlay/test?genre=cadeau&nom=X&nombre=100`, ou dans
+  la page `?demo=anime` (tout le catalogue) / `?demo=raid&nombre=42` (une seule en boucle).
 
 ## Récompenses de points vocales
 
