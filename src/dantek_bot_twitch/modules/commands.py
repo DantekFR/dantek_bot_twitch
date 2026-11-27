@@ -195,13 +195,16 @@ class ChatCommands(commands.Component):
 
     @commands.command(name="corrige")
     async def cmd_corrige(self, ctx: commands.Context, *, texte: str = "") -> None:
-        """!corrige <bonne réponse> : streamer ou modo, corrige la dernière réponse de l'IA (relue après le live)."""
+        """!corrige <bonne réponse> : corrige la dernière réponse de l'IA (toutes les corrections sont relues par
+        DanTek après le live). Autorisé : le streamer, les modos, les VIP et la personne qui a reçu cette réponse."""
         chatter = ctx.chatter
-        if not (getattr(chatter, "broadcaster", False) or getattr(chatter, "moderator", False)):
-            return
         texte = " ".join((texte or "").split())
         channel_id = self._resolve_broadcaster_id(ctx.message) or ""
         dernier = self._storage_call("dernier_ia_echange", None, channel_id)
+        roles, _ = self._roles(chatter)
+        destinataire = dernier is not None and str(getattr(chatter, "id", "")) == str(dernier["viewer_id"])
+        if not (roles & {"broadcaster", "moderator", "vip"} or destinataire):
+            return
         if not texte or dernier is None:
             await ctx.reply("Rien à corriger (ou : !corrige <la bonne réponse>).")
             return
