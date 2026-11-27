@@ -27,7 +27,7 @@ HISTORY_MAX_ROWS = 80                  # le plafond en tokens (1 300) coupe de t
 FOLLOW_TTL_FOLLOWER = 24 * 3600        # cache de la date de follow
 FOLLOW_TTL_NON_FOLLOWER = 3600         # un non-follower peut follow pendant le live
 OLLAMA_OPTIONS = {"num_predict": 150, "num_ctx": 4096}  # mêmes réglages que l'éval
-RESUME_MAX_CHARS = 280  # une à deux phrases : le bloc des profils est plafonné à 600 tokens
+RESUME_MAX_CHARS = 360  # une à deux phrases + faits récents datés : le bloc des profils est plafonné à 600 tokens
 
 # Jetons de contrôle (Ministral / Mistral, Gemma, Qwen) : écrits en toutes lettres dans un message, ils
 # deviendraient de vrais jetons pour le tokenizer. On casse la séquence avec une espace.

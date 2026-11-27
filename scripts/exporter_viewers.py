@@ -53,6 +53,7 @@ for vid in actifs:
         "nom": msgs[0]["viewer"],
         "ancien_resume": (mem["facts"] if mem else "") or "",
         "messages": [m["text"] for m in reversed(msgs)],
+        "dates": [time.strftime("%Y-%m-%d", time.localtime(m["created_at"])) for m in reversed(msgs)],
         "questions_au_bot": [q["question"] for q in reversed(questions)],
         "premier": time.strftime("%Y-%m-%d", time.localtime(min(m["created_at"] for m in msgs))),
         "dernier": time.strftime("%Y-%m-%d", time.localtime(max(m["created_at"] for m in msgs))),
