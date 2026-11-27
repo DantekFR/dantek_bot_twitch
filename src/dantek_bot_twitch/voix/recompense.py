@@ -9,8 +9,9 @@ Activées par RECOMPENSE_VOIX=1 (nécessite IA_PROMPT=v1 et VOIX=1). Réglages (
   RECOMPENSE_COOLDOWN=60   RECOMPENSE_MAX_CARACTERES=150
 Le token streamer doit avoir channel:manage:redemptions. Le bot crée lui-même les récompenses, DÉSACTIVÉES
 (Twitch ne laisse une application gérer que les récompenses qu'elle a créées) : les activer dans le tableau de bord.
-Chaque message passe un filtre (longueur, jetons de contrôle neutralisés, contrôle « lisible en live » par le modèle) ;
-refusé, ou voix indisponible : les points sont remboursés.
+Pas de filtre de contenu par défaut (choix de DanTek : Twitch modère déjà les messages des récompenses) ;
+RECOMPENSE_FILTRE=1 remet le contrôle « lisible en live » par le modèle. Texte vide ou voix indisponible :
+les points sont remboursés.
 """
 
 import asyncio
@@ -38,6 +39,7 @@ class RecompenseVoix:
         e = os.getenv
         self.max_car = int(e("RECOMPENSE_MAX_CARACTERES", "150"))
         self.cooldown = int(e("RECOMPENSE_COOLDOWN", "60"))
+        self.filtre = e("RECOMPENSE_FILTRE", "0") == "1"
         self.definitions = [{
             "mode": "repondre", "titre": e("RECOMPENSE_TITRE", "Pose une question à Dantekos (vocal)"),
             "cout": int(e("RECOMPENSE_COUT", "300")),
@@ -141,9 +143,11 @@ class RecompenseVoix:
             mode, p = item if isinstance(item, tuple) else ("repondre", item)
             owner = self.bot.config.owner_id
             nom = getattr(p.user, "display_name", None) or getattr(p.user, "name", "viewer")
-            texte = neutralize(" ".join((p.user_input or "").split()))[: self.max_car]
+            brut = " ".join((p.user_input or "").split())[: self.max_car]
+            # lecture : texte tel quel ; question : jetons de contrôle neutralisés (il entre dans le prompt du modèle)
+            texte = brut if mode == "lire" else neutralize(brut)
             try:
-                if not texte or not await self._acceptable(texte):
+                if not texte or (self.filtre and not await self._acceptable(texte)):
                     LOGGER.info("Points (%s) : message de %s refusé : « %s »", mode, nom, texte)
                     await p.refund(token_for=owner)
                     await self.bot.commandes._send_bot_message(

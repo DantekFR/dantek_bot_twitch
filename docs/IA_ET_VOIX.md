@@ -72,8 +72,8 @@ RECOMPENSE_MAX_CARACTERES=150
 - Le bot crée les récompenses **désactivées** au premier démarrage : les activer dans le tableau de bord Twitch.
 - Token streamer avec `channel:manage:redemptions` :
   `http://localhost:4343/oauth?scopes=channel:bot%20moderator:read:followers%20channel:manage:redemptions&force_verify=true`
-- Message filtré (longueur, jetons de contrôle, contrôle « lisible en live » par le modèle) ; refusé ou voix éteinte :
-  points remboursés. Réponse dite par OmniVoice et écrite dans le chat. Même circuit prévu pour les bits.
+- Pas de filtre de contenu (Twitch modère déjà) ; `RECOMPENSE_FILTRE=1` remet le contrôle par le modèle. Texte vide
+  ou voix éteinte : points remboursés. Pour la question, les jetons de contrôle sont neutralisés (anti-injection). Réponse dite par OmniVoice et écrite dans le chat. Même circuit prévu pour les bits.
 
 ## Mesures du 27/11 (Deck, extraits réels de 3-4 s)
 

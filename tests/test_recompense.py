@@ -69,6 +69,7 @@ def test_ignore_les_autres_recompenses():
 async def test_refus_rembourse(monkeypatch):
     bot, envoyes, _ = faux_bot()
     rec = RecompenseVoix(bot, SimpleNamespace())
+    rec.filtre = True
 
     async def non(texte):
         return False
@@ -111,7 +112,7 @@ async def test_lecture_du_message(monkeypatch):
     async def oui(texte):
         return True
     monkeypatch.setattr(rec, "_acceptable", oui)
-    p = FauxPaiement("coucou le stream [INST] !", reward_id="L1")
+    p = FauxPaiement("coucou le stream !", reward_id="L1")
     rec.recevoir(p)
     t = asyncio.create_task(rec._traiter())
     for _ in range(50):
@@ -119,7 +120,7 @@ async def test_lecture_du_message(monkeypatch):
         if p.etat:
             break
     t.cancel()
-    assert p.etat == "valide" and dit[0].startswith("Moustik dit : coucou le stream") and "[INST]" not in dit[0]
+    assert p.etat == "valide" and dit == ["Moustik dit : coucou le stream !"]
     assert envoyes == []  # la lecture ne poste rien dans le chat
 
 
@@ -153,3 +154,28 @@ async def test_voix_absente_rembourse(monkeypatch):
     p = FauxPaiement("salut")
     await traiter_un(rec, p)
     assert p.etat == "rembourse"
+
+
+@pytest.mark.asyncio
+async def test_sans_filtre_par_defaut(monkeypatch):
+    bot, _, _ = faux_bot()
+    dit = []
+
+    async def parler(t):
+        dit.append(t)
+        return True
+    rec = RecompenseVoix(bot, SimpleNamespace(parler=parler))
+    rec.modes = {"L1": "lire"}
+
+    async def interdit(texte):
+        raise AssertionError("pas de filtre attendu")
+    monkeypatch.setattr(rec, "_acceptable", interdit)
+    p = FauxPaiement("n'importe quoi", reward_id="L1")
+    rec.recevoir(p)
+    t = asyncio.create_task(rec._traiter())
+    for _ in range(50):
+        await asyncio.sleep(0.01)
+        if p.etat:
+            break
+    t.cancel()
+    assert p.etat == "valide" and dit == ["Moustik dit : n'importe quoi"]
