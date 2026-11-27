@@ -87,6 +87,9 @@ class Bot(commands.AutoBot):
             try:
                 self.overlay = Overlay(self, os.getenv("OVERLAY_HOTE", "0.0.0.0"), int(os.getenv("OVERLAY_PORT", "8790")))
                 await self.overlay.demarrer()
+                if os.getenv("OVERLAY_ALERTES") == "1":  # alertes maison (sinon StreamElements garde la main)
+                    from dantek_bot_twitch.overlay.alertes import abonner
+                    await abonner(self)
             except Exception as exc:
                 LOGGER.error("Overlay non démarré : %s", exc)
                 self.overlay = None

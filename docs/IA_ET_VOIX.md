@@ -77,10 +77,16 @@ OVERLAY_HOTE=0.0.0.0
 OVERLAY_PORT=8790
 ```
 
-- Source navigateur 1920x1080 dans OBS : `http://<IP du portable>:8790/overlay`. Réseau local seulement.
+- Source navigateur 1920x1080 dans OBS : `http://<IP du portable>:8790/overlay?univers=gaming` (scènes de jeu) ou
+  `?univers=dev` (dev et gamedev). Fond vert profond, accent or (gaming) ou bleu (dev). Réseau local seulement.
 - La carte « Dantekos parle » s'affiche quand le bot parle (mots au rythme de l'audio), le panneau « Corrections de
   la semaine » à chaque correction ou vote (15 s) et toutes les 10 min. `?classement=toujours` : panneau fixe ;
-  `?elements=carte` ou `?elements=classement` : un seul des deux ; `?demo=1` : exemple figé pour placer la source.
+  `?elements=alertes,carte,classement` : ce que la source affiche ; `?son=0` : alertes muettes ;
+  `?demo=1` (image figée) ou `?demo=anime` (boucle) pour placer la source.
+- **Alertes maison** (`OVERLAY_ALERTES=1`, à laisser à 0 tant que StreamElements affiche les siennes) : follow, sub,
+  réabonnement, abonnements offerts, raid, bits. Plaque animée faite dans EffectCraft
+  (`E:\DanTek\Rushs\outils\artcraft\overlay_alertes.py`, WebM avec transparence dans `overlay/media/`), texte animé
+  par GSAP et calé sur l'horloge de la vidéo. Essai sans Twitch : `http://<IP>:8790/overlay/test?genre=raid&nom=X&nombre=42`.
 
 ## Récompenses de points vocales
 

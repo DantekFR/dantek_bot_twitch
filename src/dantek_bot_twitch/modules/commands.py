@@ -145,6 +145,9 @@ class ChatCommands(commands.Component):
             return
         text = payload.text or ""
         LOGGER.info("[CHAT] %s: %s", name, text)
+        cheer = getattr(payload, "cheer", None)
+        if cheer is not None and (overlay := self._alertes()) is not None:
+            overlay.alerte("bits", getattr(chatter, "display_name", None) or name, nombre=int(getattr(cheer, "bits", 0)))
 
         vid = str(getattr(chatter, "id", "") or "")
         channel_id = self._resolve_broadcaster_id(payload) or ""
@@ -290,6 +293,34 @@ class ChatCommands(commands.Component):
                         for i, p in enumerate(c["top"]))
         await ctx.reply(f"{c['corrections']} corrections cette semaine. Top : {top}")
         self._overlay_classement(evenement="classement")
+
+    # --- Alertes maison de l'overlay (OVERLAY_ALERTES=1) ---
+
+    def _alertes(self):
+        overlay = getattr(self.bot, "overlay", None)
+        return overlay if overlay is not None and os.getenv("OVERLAY_ALERTES") == "1" else None
+
+    @commands.Component.listener()
+    async def event_follow(self, payload) -> None:
+        overlay = self._alertes()
+        if overlay is not None:
+            from dantek_bot_twitch.overlay.alertes import _nom
+            overlay.alerte("follow", _nom(getattr(payload, "user", None)))
+
+    @commands.Component.listener()
+    async def event_chat_notification(self, payload) -> None:
+        overlay = self._alertes()
+        if overlay is None:
+            return
+        from dantek_bot_twitch.overlay.alertes import depuis_notification
+        try:
+            a = depuis_notification(payload)
+        except Exception as exc:
+            LOGGER.warning("Notification du chat illisible : %s", exc)
+            return
+        if a is not None:
+            genre, nom, details = a
+            overlay.alerte(genre, nom, **details)
 
     @commands.Component.listener()
     async def event_custom_redemption_add(self, payload) -> None:

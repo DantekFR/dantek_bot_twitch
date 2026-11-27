@@ -99,6 +99,24 @@ def test_top3_ordre_votes_puis_corrections(tmp_path):
     assert db.classement_correcteurs(int(time.time()) + 10, 3) == {"corrections": 0, "top": []}
 
 
+def test_alertes_depuis_notification():
+    from dantek_bot_twitch.overlay.alertes import depuis_notification
+
+    u = SimpleNamespace(display_name="Moustik", name="moustik")
+    base = dict(chatter=u, anonymous=False, sub=None, resub=None, community_sub_gift=None, sub_gift=None, raid=None)
+    n = lambda **k: SimpleNamespace(**{**base, **k})
+    assert depuis_notification(n(notice_type="sub", sub=SimpleNamespace(months=1))) == ("sub", "Moustik", {"mois": 1})
+    assert depuis_notification(n(notice_type="resub", resub=SimpleNamespace(cumulative_months=14, months=1))) == \
+        ("resub", "Moustik", {"mois": 14})
+    assert depuis_notification(n(notice_type="community_sub_gift", anonymous=True,
+                                 community_sub_gift=SimpleNamespace(total=5))) == ("cadeau", "Anonyme", {"nombre": 5})
+    # cadeau individuel d'un lot : pas d'alerte en double
+    assert depuis_notification(n(notice_type="sub_gift", sub_gift=SimpleNamespace(community_gift_id="7"))) is None
+    raid = SimpleNamespace(user=SimpleNamespace(display_name="Kiwi_Rouge"), viewer_count=42)
+    assert depuis_notification(n(notice_type="raid", raid=raid)) == ("raid", "Kiwi_Rouge", {"nombre": 42})
+    assert depuis_notification(n(notice_type="announcement")) is None
+
+
 @pytest.mark.asyncio
 async def test_overlay_pousse_les_evenements(tmp_path):
     from aiohttp.test_utils import TestClient, TestServer
@@ -117,6 +135,14 @@ async def test_overlay_pousse_les_evenements(tmp_path):
         ov.parle("Salut le chat", 1.5)
         ligne = await asyncio.wait_for(flux.content.readline(), 3)
         assert json.loads(ligne.decode()[6:]) == {"type": "parle", "texte": "Salut le chat", "duree": 1.5}
+        await flux.content.readline()
+        essai = await client.get("/overlay/test?genre=raid&nom=Moustik&nombre=42")
+        assert essai.status == 200
+        ligne = await asyncio.wait_for(flux.content.readline(), 3)
+        assert json.loads(ligne.decode()[6:]) == {"type": "alerte", "genre": "raid", "nom": "Moustik", "nombre": 42}
+        assert (await client.get("/overlay/test?genre=pizza")).status == 400
         flux.close()
+        for media in ("gsap.min.js", "alerte_gaming.webm", "alerte_dev.webm", "whoosh.ogg", "succes.ogg"):
+            assert (await client.get(f"/overlay/media/{media}")).status == 200, media
     finally:
         await client.close()
