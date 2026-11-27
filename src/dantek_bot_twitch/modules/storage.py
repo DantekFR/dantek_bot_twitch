@@ -52,9 +52,103 @@ class Database:
                     ON chat_messages (channel_id, id DESC);
                 CREATE INDEX IF NOT EXISTS idx_chat_viewer
                     ON chat_messages (viewer_id, id DESC);
+                CREATE TABLE IF NOT EXISTS viewer_follows (
+                    viewer_id TEXT PRIMARY KEY,
+                    followed_at TEXT,
+                    checked_at INTEGER NOT NULL
+                );
             """)
+            # Prompt v1 : statut de l'auteur au moment du message, réponses du bot dans l'historique
+            cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(chat_messages)")}
+            for name, ddl in (("roles", "TEXT NOT NULL DEFAULT ''"),
+                              ("sub_months", "INTEGER NOT NULL DEFAULT 0"),
+                              ("is_bot", "INTEGER NOT NULL DEFAULT 0")):
+                if name not in cols:
+                    self.conn.execute(f"ALTER TABLE chat_messages ADD COLUMN {name} {ddl}")
+            self.conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_viewer_name ON chat_messages (viewer COLLATE NOCASE, id DESC)")
             self.conn.commit()
-        
+
+    # --- Prompt v1 ---
+
+    def log_chat_message_v1(self, channel_id: str, viewer_id: str, viewer: str, text: str,
+                            roles: set[str] | None = None, sub_months: int = 0, is_bot: bool = False) -> None:
+        """Comme log_chat_message, avec le statut (rôles Twitch en anglais) et le drapeau bot."""
+        text = (text or "").strip()[:500]
+        if not text:
+            return
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO chat_messages (channel_id, viewer_id, viewer, text, created_at, roles, sub_months, is_bot) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (str(channel_id or ""), str(viewer_id or ""), str(viewer or "viewer"), text, int(time.time()),
+                 ",".join(sorted(roles or ())), int(sub_months or 0), 1 if is_bot else 0),
+            )
+            self.conn.commit()
+
+    def history_rows(self, channel_id: str, since_ts: int, limit: int = 80) -> list[sqlite3.Row]:
+        """Derniers messages du chat depuis since_ts (réponses du bot comprises), du plus ancien au plus récent."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT viewer, text, created_at, roles, sub_months, is_bot FROM chat_messages "
+                "WHERE channel_id=? AND created_at>=? ORDER BY id DESC LIMIT ?",
+                (str(channel_id or ""), int(since_ts), int(limit)),
+            ).fetchall()
+        return list(reversed(rows))
+
+    def last_seen_before(self, viewer_id: str, before_ts: int) -> int | None:
+        """Horodatage du dernier message du viewer avant before_ts (début du live en cours), ou None."""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT MAX(created_at) AS t FROM chat_messages WHERE viewer_id=? AND created_at<? AND is_bot=0",
+                (str(viewer_id), int(before_ts)),
+            ).fetchone()
+        return row["t"] if row and row["t"] else None
+
+    def viewer_id_by_name(self, login: str) -> str | None:
+        """Identifiant Twitch d'un pseudo déjà vu dans le chat (pour les viewers mentionnés avec @)."""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT viewer_id, viewer FROM chat_messages WHERE viewer=? COLLATE NOCASE AND viewer_id<>'' "
+                "AND is_bot=0 ORDER BY id DESC LIMIT 1",
+                (str(login),),
+            ).fetchone()
+        return row["viewer_id"] if row else None
+
+    def last_roles(self, viewer_id: str) -> tuple[set[str], int]:
+        """Rôles et mois d'abonnement du dernier message connu du viewer (pour un viewer mentionné)."""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT roles, sub_months FROM chat_messages WHERE viewer_id=? AND is_bot=0 ORDER BY id DESC LIMIT 1",
+                (str(viewer_id),),
+            ).fetchone()
+        if not row:
+            return set(), 0
+        return set(filter(None, (row["roles"] or "").split(","))), int(row["sub_months"] or 0)
+
+    def display_name(self, viewer_id: str) -> str | None:
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT viewer FROM chat_messages WHERE viewer_id=? ORDER BY id DESC LIMIT 1", (str(viewer_id),)
+            ).fetchone()
+        return row["viewer"] if row else None
+
+    def get_follow(self, viewer_id: str) -> tuple[str | None, int] | None:
+        """(date de follow ISO ou None = ne suit pas, vérifié à) ; None si jamais vérifié."""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT followed_at, checked_at FROM viewer_follows WHERE viewer_id=?", (str(viewer_id),)
+            ).fetchone()
+        return (row["followed_at"], row["checked_at"]) if row else None
+
+    def set_follow(self, viewer_id: str, followed_at: str | None) -> None:
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO viewer_follows (viewer_id, followed_at, checked_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(viewer_id) DO UPDATE SET followed_at=excluded.followed_at, checked_at=excluded.checked_at",
+                (str(viewer_id), followed_at, int(time.time())),
+            )
+            self.conn.commit()
+
     def upsert_fact(self, key: str, value: str) -> None:
         with self._lock:
             self.conn.execute(

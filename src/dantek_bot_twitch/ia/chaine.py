@@ -1,0 +1,122 @@
+"""Config de la chaîne pour l'IA (config/chaine.toml) et contexte du live lu sur Twitch."""
+
+import logging
+import tomllib
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+import aiohttp
+
+from dantek_bot_twitch.ia.prompt_v1 import render_emotes, render_facts
+
+LOGGER = logging.getLogger("Chaine")
+
+FACTS_MAX_TOKENS = 600
+EMOTES_MAX_TOKENS = 300
+DESCRIPTION_MAX_TOKENS = 150
+
+
+@dataclass
+class ConfigChaine:
+    bot_name: str = "Dantekos_Bot"
+    faits: list[str] = field(default_factory=list)
+    emotes: dict[str, str] = field(default_factory=dict)
+    categories: dict[str, dict] = field(default_factory=dict)
+
+
+def load_chaine(path: Path) -> ConfigChaine:
+    if not path.exists():
+        LOGGER.warning("%s absent : aucun fait ni emote donné à l'IA.", path)
+        return ConfigChaine()
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    emotes = {str(k): str(v).strip() for k, v in (data.get("emotes") or {}).items() if str(v).strip()}
+    return ConfigChaine(
+        bot_name=str(data.get("bot_name") or "Dantekos_Bot"),
+        faits=[str(f).strip() for f in data.get("faits") or [] if str(f).strip()],
+        emotes=emotes,
+        categories=dict(data.get("categories") or {}),
+    )
+
+
+def check_limits(cfg: ConfigChaine, count_tokens) -> list[str]:
+    """Avertissements si les blocs fixes dépassent les plafonds du format (à réduire dans chaine.toml)."""
+    warnings = []
+    n = count_tokens(render_facts(cfg.faits))
+    if n > FACTS_MAX_TOKENS:
+        warnings.append(f"faits : {n} tokens > {FACTS_MAX_TOKENS}, à raccourcir dans chaine.toml")
+    n = count_tokens(render_emotes(cfg.emotes))
+    if n > EMOTES_MAX_TOKENS:
+        warnings.append(f"emotes : {n} tokens > {EMOTES_MAX_TOKENS}, à réduire dans chaine.toml")
+    return warnings
+
+
+def truncate_tokens(text: str, max_tokens: int, count_tokens) -> str:
+    """Coupe au dernier mot qui tient dans max_tokens (pour la description d'une catégorie)."""
+    if count_tokens(text) <= max_tokens:
+        return text
+    words = text.split()
+    lo, hi = 0, len(words)
+    while lo < hi:  # recherche du plus long préfixe qui tient
+        mid = (lo + hi + 1) // 2
+        if count_tokens(" ".join(words[:mid]) + "…") <= max_tokens:
+            lo = mid
+        else:
+            hi = mid - 1
+    return " ".join(words[:lo]) + "…"
+
+
+@dataclass
+class LiveContext:
+    """État du live lu sur Twitch (Helix /streams). started_at=None : pas de live en cours."""
+
+    started_at: datetime | None = None
+    title: str = ""
+    category: str | None = None
+    game_id: str = ""
+
+
+async def fetch_live(client_id: str, token: str, broadcaster_id: str) -> LiveContext | None:
+    """Helix GET /streams : None si l'appel échoue (on garde alors l'ancien contexte)."""
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                "https://api.twitch.tv/helix/streams",
+                params={"user_id": broadcaster_id},
+                headers={"Authorization": f"Bearer {token}", "Client-Id": client_id},
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as resp:
+                if resp.status != 200:
+                    LOGGER.warning("Helix streams HTTP %s", resp.status)
+                    return None
+                data = (await resp.json()).get("data") or []
+    except Exception as exc:
+        LOGGER.warning("Helix streams exception : %s", exc)
+        return None
+    if not data:
+        return LiveContext()
+    s = data[0]
+    started = s.get("started_at")
+    return LiveContext(
+        started_at=datetime.fromisoformat(started.replace("Z", "+00:00")) if started else None,
+        title=(s.get("title") or "").strip(),
+        category=(s.get("game_name") or "").strip() or None,
+        game_id=str(s.get("game_id") or ""),
+    )
+
+
+async def fetch_emote_codes(client_id: str, token: str, broadcaster_id: str) -> list[str] | None:
+    """Codes des emotes de la chaîne (Helix /chat/emotes), pour signaler celles sans sens dans chaine.toml."""
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                "https://api.twitch.tv/helix/chat/emotes",
+                params={"broadcaster_id": broadcaster_id},
+                headers={"Authorization": f"Bearer {token}", "Client-Id": client_id},
+                timeout=aiohttp.ClientTimeout(total=10),
+            ) as resp:
+                if resp.status != 200:
+                    return None
+                return [e["name"] for e in (await resp.json()).get("data") or [] if e.get("name")]
+    except Exception:
+        return None

@@ -9,6 +9,9 @@ from twitchio.ext import commands
 
 from dantek_bot_twitch.auth.token_store import TokenStore, refresh_twitch_token, validate_twitch_token
 from dantek_bot_twitch.config import Config
+from dantek_bot_twitch.ia.chaine import LiveContext, check_limits, fetch_emote_codes, fetch_live, load_chaine
+from dantek_bot_twitch.ia.repondeur import RepondeurV1
+from dantek_bot_twitch.ia.tokens import load_counter
 from dantek_bot_twitch.modules.commands import ChatCommands
 from dantek_bot_twitch.modules.storage import Database
 
@@ -52,6 +55,21 @@ class Bot(commands.AutoBot):
             LOGGER.info("Mémoire activée : %s", self.storage.path)
         except Exception as e:
             LOGGER.warning("Init storage échouée (%s), mémoire désactivée.", e)
+
+        # IA au format prompt v1 (modèle entraîné) : IA_PROMPT=v1 dans .env
+        self.live = LiveContext()
+        self.repondeur = None
+        if config.ia_prompt == "v1" and self.storage is not None:
+            count, exact = load_counter(config.data_dir)
+            chaine = load_chaine(config.chaine_path)
+            for w in check_limits(chaine, count):
+                LOGGER.warning("chaine.toml : %s", w)
+            self.repondeur = RepondeurV1(self, chaine, count, url=config.ollama_url, model=config.ollama_model,
+                                         temperature=config.ia_temperature)
+            LOGGER.info("IA prompt v1 : modèle %s, %d faits, %d emotes, tokens %s", config.ollama_model,
+                        len(chaine.faits), len(chaine.emotes), "exacts" if exact else "estimés")
+        else:
+            LOGGER.info("IA : ancien prompt (IA_PROMPT=legacy), modèle %s", config.ollama_model)
 
     async def setup_hook(self) -> None:
         await self._restore_saved_tokens()
@@ -210,6 +228,15 @@ class Bot(commands.AutoBot):
         if not token:
             return
 
+        # Prompt v1 : début, titre et catégorie du live en cours (Helix /streams)
+        live = await fetch_live(self.config.twitch_client_id, token, self.config.owner_id)
+        if live is not None:
+            was_live = self.live.started_at is not None
+            self.live = live
+            if (live.started_at is not None) != was_live:
+                LOGGER.info("Live %s", f"en cours depuis {live.started_at:%H:%M} UTC ({live.category})"
+                            if live.started_at else "terminé / hors live")
+
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.get(
@@ -241,9 +268,21 @@ class Bot(commands.AutoBot):
     async def _stream_context_loop(self) -> None:
         LOGGER.info("Loop contexte stream démarrée.")
         await asyncio.sleep(5)
+        emotes_checked = False
         while True:
             await self._refresh_stream_context()
-            await asyncio.sleep(300)
+            if self.repondeur is not None and not emotes_checked and self.bot_chat_token:
+                codes = await fetch_emote_codes(self.config.twitch_client_id, self.bot_chat_token, self.config.owner_id)
+                if codes is not None:
+                    emotes_checked = True
+                    sans_sens = [c for c in codes if c not in self.repondeur.chaine.emotes]
+                    inconnues = [c for c in self.repondeur.chaine.emotes if c not in codes]
+                    if sans_sens:
+                        LOGGER.warning("Emotes sans sens dans chaine.toml (non données à l'IA) : %s", ", ".join(sans_sens))
+                    if inconnues:
+                        LOGGER.warning("Emotes de chaine.toml absentes de la chaîne : %s", ", ".join(inconnues))
+            # plus fréquent en v1 : le début du live sert au bloc [MAINTENANT]
+            await asyncio.sleep(120 if self.repondeur is not None else 300)
 
     async def _subscribe_chat(self, broadcaster_id: str) -> None:
         bot_id = str(getattr(self, "bot_id", "") or "")

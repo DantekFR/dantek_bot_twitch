@@ -129,11 +129,67 @@ class ChatCommands(commands.Component):
 
         vid = str(getattr(chatter, "id", "") or "")
         channel_id = self._resolve_broadcaster_id(payload) or ""
+
+        repondeur = getattr(self.bot, "repondeur", None)
+        if repondeur is not None:  # IA_PROMPT=v1
+            await self._event_message_v1(payload, repondeur, vid, channel_id, text)
+            return
+
         self._storage_call("log_chat_message", None, channel_id, vid, name, text)
 
         question = extract_mention_question(text)
         if question is not None:
             await self._handle_ai_mention(payload, question)
+
+    # --- Prompt v1 (modèle entraîné) ---
+
+    @staticmethod
+    def _roles(chatter) -> tuple[set[str], int]:
+        """Rôles Twitch (anglais) et mois d'abonnement, lus sur les badges du message."""
+        roles = set()
+        for attr, role in (("broadcaster", "broadcaster"), ("moderator", "moderator"), ("vip", "vip"),
+                           ("subscriber", "subscriber")):
+            if getattr(chatter, attr, False):
+                roles.add(role)
+        months = 0
+        for badge in getattr(chatter, "badges", None) or []:
+            set_id = str(getattr(badge, "set_id", "") or "")
+            if set_id in ("broadcaster", "moderator", "vip", "subscriber", "founder"):
+                roles.add("subscriber" if set_id == "founder" else set_id)
+            if set_id in ("subscriber", "founder"):
+                info = str(getattr(badge, "info", "") or "")
+                months = int(info) if info.isdigit() else months
+        return roles, months
+
+    async def _event_message_v1(self, payload, repondeur, vid: str, channel_id: str, text: str) -> None:
+        from dantek_bot_twitch.ia.repondeur import Auteur
+
+        chatter = payload.chatter
+        display = getattr(chatter, "display_name", None) or getattr(chatter, "name", "") or "viewer"
+        roles, months = self._roles(chatter)
+        mentioned = extract_mention_question(text) is not None
+
+        messages = None
+        if mentioned and channel_id:
+            # le contexte se construit AVANT d'enregistrer le message : il ne doit pas être dans l'historique
+            try:
+                inputs = await repondeur.build_inputs(Auteur(vid, display, roles, months), text, channel_id)
+                messages = repondeur.messages(inputs)
+            except Exception as exc:
+                LOGGER.exception("Construction du prompt v1 en erreur : %s", exc)
+        self._storage_call("log_chat_message_v1", None, channel_id, vid, display, text, roles, months, False)
+
+        if not mentioned or not channel_id:
+            return
+        answer = await repondeur.ask(messages) if messages else None
+        if not answer:
+            answer = "Je n'ai rien capté, redemande-moi."
+        sent_text = f"@{display} {answer}"
+        if await self._send_bot_message(sent_text, channel_id):
+            # la réponse entre dans l'historique (statut bot) pour que le modèle reste cohérent
+            self._storage_call("log_chat_message_v1", None, channel_id, str(self.bot.config.bot_id),
+                               repondeur.chaine.bot_name, sent_text, {"bot"}, 0, True)
+            self._storage_call("log_exchange", None, vid, display, text, answer)
 
     async def _handle_ai_mention(self, payload, question: str) -> None:
         question = " ".join((question or "").split())[:300]

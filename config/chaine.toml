@@ -1,0 +1,27 @@
+# Ce que l'IA sait de la chaîne (prompt v1 : blocs [FAITS DE LA CHAÎNE] et [EMOTES DE LA CHAÎNE]).
+# Tout ce qui n'est pas écrit ici, l'IA doit répondre qu'elle ne sait pas : c'est voulu.
+# Plafonds (tokenizer de Ministral 3) : faits 600 tokens, emotes 300 tokens. Le bot prévient au démarrage s'ils sont dépassés.
+# Les faits sont des phrases courtes, vraies, sans date dans le futur. Le jeu et le titre du live ne vont PAS ici :
+# le bot les lit en direct sur Twitch.
+
+# Nom affiché du bot dans le chat (le modèle a été entraîné avec {bot_name} remplacé par ce nom).
+bot_name = "Dantekos_Bot"
+
+faits = [
+    "Le streamer s'appelle DanTek.",
+    "Le Discord de la chaîne : discord.gg/KEPpFSEMFY (commande !discord).",
+    # À COMPLÉTER par DanTek (en live avec le chat) : jours et heures de live, setup, projets, règles du chat…
+]
+
+# Emotes de la chaîne : code exact = sens (la réponse doit respecter le sens).
+# Au démarrage, le bot lit la liste réelle des emotes sur Twitch et signale celles qui n'ont pas de sens ici
+# (une emote sans sens n'est pas donnée au modèle).
+[emotes]
+# dantekfLove = "amour, affection"
+# dantekfLOL = "rire"
+
+# Fiches de catégories écrites à la main (sinon le bloc ne contient que « Catégorie : … »).
+# La description peut rester en anglais ; elle est tronquée à 150 tokens.
+# [categories."The Forest"]
+# genres = ["Survie", "Horreur"]
+# description = "..."

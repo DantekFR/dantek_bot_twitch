@@ -1,0 +1,218 @@
+"""Réponses de l'IA au format prompt v1 (le format sur lequel le modèle a été entraîné).
+
+Construit les blocs à partir de config/chaine.toml, du contexte du live (Twitch) et de la base du bot,
+applique les plafonds en tokens, neutralise les jetons de contrôle écrits par les viewers, puis appelle Ollama.
+"""
+
+import logging
+import re
+import time
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+
+import aiohttp
+
+from dantek_bot_twitch.ia.chaine import (
+    DESCRIPTION_MAX_TOKENS, ConfigChaine, LiveContext, truncate_tokens,
+)
+from dantek_bot_twitch.ia.prompt_v1 import (
+    ChatMessage, PromptInputs, ViewerProfile, apply_limits, build_messages, format_status, to_paris,
+)
+
+LOGGER = logging.getLogger("IA")
+
+# Historique hors live : on ne remonte pas plus loin (« les historiques longs n'existent que pendant un live »)
+HISTORY_OFFLINE = timedelta(hours=1)
+HISTORY_MAX_ROWS = 80                  # le plafond en tokens (1 300) coupe de toute façon les plus anciens
+FOLLOW_TTL_FOLLOWER = 24 * 3600        # cache de la date de follow
+FOLLOW_TTL_NON_FOLLOWER = 3600         # un non-follower peut follow pendant le live
+OLLAMA_OPTIONS = {"num_predict": 150, "num_ctx": 4096}  # mêmes réglages que l'éval
+
+# Jetons de contrôle (Ministral / Mistral, Gemma, Qwen) : écrits en toutes lettres dans un message, ils
+# deviendraient de vrais jetons pour le tokenizer. On casse la séquence avec une espace.
+_CONTROL_BRACKET = re.compile(r"\[(\s*/?\s*)(INST|SYSTEM_PROMPT|AVAILABLE_TOOLS|TOOL_RESULTS|TOOL_CALLS|TOOL_CONTENT|"
+                              r"IMG(?:_BREAK|_END)?|THINK|ARGS|CALL_ID)", re.IGNORECASE)
+_CONTROL_ANGLE = re.compile(r"<(\s*/?\s*)(s|unk|pad|bos|eos|SPECIAL_\d+|start_of_turn|end_of_turn|start_of_image|"
+                            r"end_of_image|think|\|im_start\||\|im_end\||\|endoftext\|)(\s*)>", re.IGNORECASE)
+MENTION_RE = re.compile(r"@(\w{2,25})")
+
+
+def neutralize(text: str) -> str:
+    text = _CONTROL_BRACKET.sub(lambda m: "[ " + m.group(1) + m.group(2), text)
+    return _CONTROL_ANGLE.sub(lambda m: "< " + m.group(1) + m.group(2) + m.group(3) + ">", text)
+
+
+def roles_label(roles: set[str], sub_months: int = 0) -> str:
+    return format_status(set(roles), sub_months)
+
+
+def clean_answer(raw: str, bot_name: str) -> str:
+    """Une ligne, sans balise de réflexion ni préfixe « Nom : », 450 caractères max (limite Twitch 500)."""
+    text = re.sub(r"<\s*think\s*>.*?<\s*/\s*think\s*>", "", raw or "", flags=re.IGNORECASE | re.DOTALL)
+    text = " ".join(text.split())
+    text = re.sub(rf"^(?:{re.escape(bot_name)}|Bot|Assistant)\s*:\s*", "", text, flags=re.IGNORECASE)
+    return text[:450].strip()
+
+
+@dataclass
+class Auteur:
+    viewer_id: str
+    name: str            # nom affiché
+    roles: set[str]      # rôles Twitch en anglais (broadcaster, moderator, vip, subscriber)
+    sub_months: int = 0
+
+
+class RepondeurV1:
+    def __init__(self, bot, chaine: ConfigChaine, count_tokens, *, url: str, model: str, temperature: float = 0.0):
+        self.bot = bot
+        self.chaine = chaine
+        self.count = count_tokens
+        self.url = url.rstrip("/")
+        self.model = model
+        self.temperature = temperature
+        self._scope_warned = False
+
+    # --- Données ---
+
+    async def _followed_at(self, viewer_id: str) -> date | None:
+        """Date de follow (Helix /channels/followers, token streamer avec moderator:read:followers), en cache."""
+        storage = self.bot.storage
+        cached = storage.get_follow(viewer_id)
+        now = int(time.time())
+        if cached is not None:
+            followed, checked = cached
+            ttl = FOLLOW_TTL_FOLLOWER if followed else FOLLOW_TTL_NON_FOLLOWER
+            if now - checked < ttl:
+                return date.fromisoformat(followed[:10]) if followed else None
+        entry = self.bot.token_store.get("streamer") or {}
+        token = entry.get("access_token")
+        if not token:
+            return date.fromisoformat(cached[0][:10]) if cached and cached[0] else None
+        cfg = self.bot.config
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    "https://api.twitch.tv/helix/channels/followers",
+                    params={"broadcaster_id": cfg.owner_id, "user_id": viewer_id},
+                    headers={"Authorization": f"Bearer {token}", "Client-Id": cfg.twitch_client_id},
+                    timeout=aiohttp.ClientTimeout(total=8),
+                ) as resp:
+                    if resp.status in (401, 403):
+                        if not self._scope_warned:
+                            LOGGER.warning("Date de follow inaccessible (HTTP %s) : refaire l'OAuth streamer avec "
+                                           "moderator:read:followers. Profils vides en attendant.", resp.status)
+                            self._scope_warned = True
+                        return None
+                    if resp.status != 200:
+                        return date.fromisoformat(cached[0][:10]) if cached and cached[0] else None
+                    data = (await resp.json()).get("data") or []
+        except Exception as exc:
+            LOGGER.debug("followers exception : %s", exc)
+            return date.fromisoformat(cached[0][:10]) if cached and cached[0] else None
+        followed = data[0].get("followed_at") if data else None
+        storage.set_follow(viewer_id, followed)
+        return date.fromisoformat(followed[:10]) if followed else None
+
+    def _last_seen(self, viewer_id: str, live: LiveContext, now: datetime) -> date | None:
+        """Dernier live où le viewer a écrit, live en cours exclu (hors live : avant les 6 dernières heures)."""
+        before = live.started_at or (now - timedelta(hours=6))
+        ts = self.bot.storage.last_seen_before(viewer_id, int(before.timestamp()))
+        return to_paris(datetime.fromtimestamp(ts, timezone.utc)).date() if ts else None
+
+    async def _profile(self, viewer_id: str, name: str, roles: set[str], sub_months: int,
+                       live: LiveContext, now: datetime) -> ViewerProfile | None:
+        """Profil d'un follower ; un non-follower (et le streamer lui-même) n'a pas de profil."""
+        if "broadcaster" in roles:
+            return None
+        followed = await self._followed_at(viewer_id)
+        if followed is None:
+            return None
+        return ViewerProfile(
+            name=name,
+            status=roles_label(roles | {"follower"}, sub_months),
+            followed_at=followed,
+            last_seen=self._last_seen(viewer_id, live, now),
+            summary="",  # résumés de fin de live : à venir (prompt v1 : « (aucun souvenir) »)
+        )
+
+    def _history(self, channel_id: str, live: LiveContext, now: datetime) -> list[ChatMessage]:
+        since = live.started_at or (now - HISTORY_OFFLINE)
+        rows = self.bot.storage.history_rows(channel_id, int(since.timestamp()), HISTORY_MAX_ROWS)
+        out = []
+        for r in rows:
+            roles = {"bot"} if r["is_bot"] else set(filter(None, (r["roles"] or "").split(",")))
+            out.append(ChatMessage(
+                author=r["viewer"] or "viewer",
+                status=roles_label(roles, r["sub_months"] or 0),
+                text=neutralize(r["text"] or ""),
+                sent_at=datetime.fromtimestamp(r["created_at"], timezone.utc),
+            ))
+        return out
+
+    async def build_inputs(self, auteur: Auteur, message: str, channel_id: str) -> PromptInputs:
+        """À appeler AVANT d'enregistrer le message courant (il ne doit pas être dans l'historique)."""
+        live: LiveContext = getattr(self.bot, "live", None) or LiveContext()
+        now = datetime.now(timezone.utc)
+        profiles = []
+        p = await self._profile(auteur.viewer_id, auteur.name, auteur.roles, auteur.sub_months, live, now)
+        if p:
+            profiles.append(p)
+        seen = {auteur.name.lower(), self.chaine.bot_name.lower()}
+        for login in MENTION_RE.findall(message):
+            if login.lower() in seen:
+                continue
+            seen.add(login.lower())
+            vid = self.bot.storage.viewer_id_by_name(login)
+            if not vid:
+                continue
+            name = self.bot.storage.display_name(vid) or login
+            roles, months = self.bot.storage.last_roles(vid)
+            mp = await self._profile(vid, name, roles, months, live, now)
+            if mp:
+                profiles.append(mp)
+        fiche = self.chaine.categories.get(live.category or "", {}) if live.category else {}
+        description = fiche.get("description")
+        if description:
+            description = truncate_tokens(str(description), DESCRIPTION_MAX_TOKENS, self.count)
+        return PromptInputs(
+            bot_name=self.chaine.bot_name,
+            facts=self.chaine.faits,
+            emotes=self.chaine.emotes,
+            now=now,
+            profiles=profiles,
+            history=self._history(channel_id, live, now),
+            author=auteur.name,
+            message=neutralize(message),
+            category=live.category if live.started_at else None,
+            genres=list(fiche.get("genres") or []) or None,
+            description=description or None,
+            stream_start=live.started_at,
+            title=live.title,
+        )
+
+    def messages(self, inputs: PromptInputs) -> list[dict]:
+        return build_messages(apply_limits(inputs, self.count))
+
+    # --- Modèle ---
+
+    async def ask(self, messages: list[dict]) -> str | None:
+        payload = {"model": self.model, "messages": messages, "stream": False,
+                   "options": {**OLLAMA_OPTIONS, "temperature": self.temperature}, "keep_alive": -1}
+        if any(k in self.model.lower() for k in ("qwen", "gemma")):
+            payload["think"] = False  # modèles à réflexion : désactivée (comme au banc)
+        t = time.time()
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.post(f"{self.url}/api/chat", json=payload,
+                                        timeout=aiohttp.ClientTimeout(total=40)) as resp:
+                    if resp.status != 200:
+                        LOGGER.error("Ollama HTTP %s : %s", resp.status, (await resp.text())[:300])
+                        return None
+                    data = await resp.json()
+        except Exception as exc:
+            LOGGER.error("Ollama injoignable : %s", exc)
+            return None
+        answer = clean_answer((data.get("message") or {}).get("content", ""), self.chaine.bot_name)
+        LOGGER.info("IA %s : %.1f s, prompt %s tokens, réponse %s tokens", self.model, time.time() - t,
+                    data.get("prompt_eval_count"), data.get("eval_count"))
+        return answer or None
