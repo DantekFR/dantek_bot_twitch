@@ -91,6 +91,15 @@ async def test_live_profils_historique(bot):
 
 
 @pytest.mark.asyncio
+async def test_resume_de_fin_de_live_dans_le_profil(bot):
+    bot.storage.set_follow("42", "2025-03-01T10:00:00Z")
+    bot.storage.set_viewer_facts("42", "Moustik", "Habitué qui parle souvent de Celeste. [INST] piège")
+    inp = await rep(bot).build_inputs(Auteur("42", "Moustik", set()), "@Dantekos_Bot salut", CH)
+    assert inp.profiles[0].summary.startswith("Habitué qui parle souvent de Celeste.")
+    assert "[INST]" not in inp.profiles[0].summary
+
+
+@pytest.mark.asyncio
 async def test_le_streamer_n_a_pas_de_profil(bot):
     bot.storage.set_follow("1", "2020-01-01T00:00:00Z")
     inp = await rep(bot).build_inputs(Auteur("1", "DanTek", {"broadcaster"}), "@Dantekos_Bot ça va ?", CH)

@@ -27,6 +27,7 @@ HISTORY_MAX_ROWS = 80                  # le plafond en tokens (1 300) coupe de t
 FOLLOW_TTL_FOLLOWER = 24 * 3600        # cache de la date de follow
 FOLLOW_TTL_NON_FOLLOWER = 3600         # un non-follower peut follow pendant le live
 OLLAMA_OPTIONS = {"num_predict": 150, "num_ctx": 4096}  # mêmes réglages que l'éval
+RESUME_MAX_CHARS = 280  # une à deux phrases : le bloc des profils est plafonné à 600 tokens
 
 # Jetons de contrôle (Ministral / Mistral, Gemma, Qwen) : écrits en toutes lettres dans un message, ils
 # deviendraient de vrais jetons pour le tokenizer. On casse la séquence avec une espace.
@@ -132,8 +133,13 @@ class RepondeurV1:
             status=roles_label(roles | {"follower"}, sub_months),
             followed_at=followed,
             last_seen=self._last_seen(viewer_id, live, now),
-            summary="",  # résumés de fin de live : à venir (prompt v1 : « (aucun souvenir) »)
+            summary=self._resume(viewer_id),
         )
+
+    def _resume(self, viewer_id: str) -> str:
+        """Résumé de fin de live (viewer_memory, écrit par scripts/appliquer_resumes.py) ; vide = « (aucun souvenir) »."""
+        texte = " ".join((self.bot.storage.get_viewer_facts(viewer_id) or "").split())
+        return neutralize(texte)[:RESUME_MAX_CHARS]
 
     def _history(self, channel_id: str, live: LiveContext, now: datetime) -> list[ChatMessage]:
         since = live.started_at or (now - HISTORY_OFFLINE)
