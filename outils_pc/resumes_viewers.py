@@ -38,7 +38,8 @@ Réponds seulement par le résumé (ou RIEN), sans guillemets, sans préfixe."""
 
 
 def nettoyer(texte: str) -> str:
-    t = " ".join(texte.replace("\n", " ").split()).strip().strip('"«» ')
+    t = re.sub(r"[*_`#]+", "", texte)  # pas de markdown : le bot ne doit jamais en écrire
+    t = " ".join(t.replace("\n", " ").split()).strip().strip('"«» ')
     t = re.sub(r"^(résumé|resume)\s*:\s*", "", t, flags=re.IGNORECASE)
     if not t or t.upper().startswith("RIEN"):
         return ""
