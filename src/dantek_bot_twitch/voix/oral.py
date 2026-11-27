@@ -127,8 +127,11 @@ class Oral:
         message = f"@{rep.chaine.bot_name} {texte}"
         t1 = time.time()
         inputs = await rep.build_inputs(Auteur(owner, nom, {"broadcaster"}), message, owner)
-        reponse = await rep.ask(rep.messages(inputs))
+        msgs = rep.messages(inputs)
+        reponse = await rep.ask(msgs)
         t_ia = time.time() - t1
+        if reponse:
+            rep.journaliser(owner, owner, nom, "oral", msgs, reponse)
         mesures = {"texte": texte, "reponse": reponse, "duree_s": round(duree, 2), "stt_s": round(t_stt, 2),
                    "ia_s": round(t_ia, 2)}
         if not reponse:

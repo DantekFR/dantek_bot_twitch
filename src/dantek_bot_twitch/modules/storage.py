@@ -57,6 +57,23 @@ class Database:
                     followed_at TEXT,
                     checked_at INTEGER NOT NULL
                 );
+                -- Apprentissage : chaque réponse de l'IA avec son prompt exact, et les corrections (!corrige)
+                CREATE TABLE IF NOT EXISTS ia_echanges (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at INTEGER NOT NULL,
+                    channel_id TEXT NOT NULL,
+                    viewer_id TEXT NOT NULL,
+                    viewer TEXT NOT NULL,
+                    source TEXT NOT NULL,            -- chat | oral
+                    model TEXT NOT NULL,
+                    messages TEXT NOT NULL,          -- JSON : messages envoyés au modèle (prompt v1)
+                    answer TEXT NOT NULL,
+                    latency_ms INTEGER,
+                    correction TEXT,                 -- bonne réponse donnée avec !corrige
+                    correction_by TEXT,
+                    corrected_at INTEGER
+                );
+                CREATE INDEX IF NOT EXISTS idx_ia_echanges_date ON ia_echanges (created_at);
             """)
             # Prompt v1 : statut de l'auteur au moment du message, réponses du bot dans l'historique
             cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(chat_messages)")}
@@ -113,6 +130,42 @@ class Database:
                 (str(login),),
             ).fetchone()
         return row["viewer_id"] if row else None
+
+    # --- Apprentissage (journal des réponses de l'IA) ---
+
+    def log_ia_echange(self, channel_id: str, viewer_id: str, viewer: str, source: str, model: str,
+                       messages: list[dict], answer: str, latency_ms: int | None = None) -> int:
+        import json
+        with self._lock:
+            cur = self.conn.execute(
+                "INSERT INTO ia_echanges (created_at, channel_id, viewer_id, viewer, source, model, messages, answer, "
+                "latency_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (int(time.time()), str(channel_id), str(viewer_id), str(viewer), source, model,
+                 json.dumps(messages, ensure_ascii=False), answer, latency_ms),
+            )
+            self.conn.commit()
+            return int(cur.lastrowid)
+
+    def dernier_ia_echange(self, channel_id: str, max_age_s: int = 600) -> sqlite3.Row | None:
+        """La dernière réponse de l'IA dans ce chat (10 min max) : celle que !corrige corrige."""
+        with self._lock:
+            return self.conn.execute(
+                "SELECT * FROM ia_echanges WHERE channel_id=? AND created_at>=? ORDER BY id DESC LIMIT 1",
+                (str(channel_id), int(time.time()) - max_age_s),
+            ).fetchone()
+
+    def corriger_ia_echange(self, echange_id: int, correction: str, par: str) -> None:
+        with self._lock:
+            self.conn.execute(
+                "UPDATE ia_echanges SET correction=?, correction_by=?, corrected_at=? WHERE id=?",
+                (correction.strip()[:500], par, int(time.time()), int(echange_id)),
+            )
+            self.conn.commit()
+
+    def ia_echanges_depuis(self, since_ts: int) -> list[sqlite3.Row]:
+        with self._lock:
+            return self.conn.execute(
+                "SELECT * FROM ia_echanges WHERE created_at>=? ORDER BY id", (int(since_ts),)).fetchall()
 
     def last_roles(self, viewer_id: str) -> tuple[set[str], int]:
         """Rôles et mois d'abonnement du dernier message connu du viewer (pour un viewer mentionné)."""

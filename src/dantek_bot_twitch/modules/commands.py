@@ -190,6 +190,25 @@ class ChatCommands(commands.Component):
             self._storage_call("log_chat_message_v1", None, channel_id, str(self.bot.config.bot_id),
                                repondeur.chaine.bot_name, sent_text, {"bot"}, 0, True)
             self._storage_call("log_exchange", None, vid, display, text, answer)
+            if messages:
+                repondeur.journaliser(channel_id, vid, display, "chat", messages, answer)
+
+    @commands.command(name="corrige")
+    async def cmd_corrige(self, ctx: commands.Context, *, texte: str = "") -> None:
+        """!corrige <bonne réponse> : streamer ou modo, corrige la dernière réponse de l'IA (relue après le live)."""
+        chatter = ctx.chatter
+        if not (getattr(chatter, "broadcaster", False) or getattr(chatter, "moderator", False)):
+            return
+        texte = " ".join((texte or "").split())
+        channel_id = self._resolve_broadcaster_id(ctx.message) or ""
+        dernier = self._storage_call("dernier_ia_echange", None, channel_id)
+        if not texte or dernier is None:
+            await ctx.reply("Rien à corriger (ou : !corrige <la bonne réponse>).")
+            return
+        par = getattr(chatter, "display_name", None) or getattr(chatter, "name", "modo")
+        self._storage_call("corriger_ia_echange", None, dernier["id"], texte, par)
+        LOGGER.info("Correction de %s sur l'échange %s : %s", par, dernier["id"], texte)
+        await ctx.reply("Noté, merci ! Je m'en servirai pour m'entraîner.")
 
     async def _handle_ai_mention(self, payload, question: str) -> None:
         question = " ".join((question or "").split())[:300]

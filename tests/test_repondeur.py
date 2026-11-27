@@ -106,6 +106,18 @@ async def test_le_streamer_n_a_pas_de_profil(bot):
     assert inp.profiles == []
 
 
+def test_journal_et_correction(bot):
+    db = bot.storage
+    i = db.log_ia_echange(CH, "42", "Moustik", "chat", "dantek-gemma4-v0-q5",
+                          [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}], "réponse", 1234)
+    d = db.dernier_ia_echange(CH)
+    assert d["id"] == i and d["answer"] == "réponse" and d["correction"] is None
+    db.corriger_ia_echange(i, "la bonne réponse", "DanTek")
+    rows = db.ia_echanges_depuis(0)
+    assert rows[0]["correction"] == "la bonne réponse" and rows[0]["correction_by"] == "DanTek"
+    assert db.dernier_ia_echange("autre_chaine") is None
+
+
 def test_migration_base_existante(tmp_path):
     import sqlite3
     p = tmp_path / "old.db"

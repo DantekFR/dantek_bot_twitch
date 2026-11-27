@@ -219,6 +219,16 @@ class RepondeurV1:
             LOGGER.error("Ollama injoignable : %s", exc)
             return None
         answer = clean_answer((data.get("message") or {}).get("content", ""), self.chaine.bot_name)
+        self.derniere_latence_ms = int((time.time() - t) * 1000)
         LOGGER.info("IA %s : %.1f s, prompt %s tokens, réponse %s tokens", self.model, time.time() - t,
                     data.get("prompt_eval_count"), data.get("eval_count"))
         return answer or None
+
+    def journaliser(self, channel_id: str, viewer_id: str, viewer: str, source: str, messages: list[dict],
+                    answer: str) -> None:
+        """Garde le prompt exact et la réponse (boucle d'apprentissage) ; une erreur ici ne bloque jamais le bot."""
+        try:
+            self.bot.storage.log_ia_echange(channel_id, viewer_id, viewer, source, self.model, messages, answer,
+                                            getattr(self, "derniere_latence_ms", None))
+        except Exception as exc:
+            LOGGER.warning("Journal des échanges : %s", exc)
