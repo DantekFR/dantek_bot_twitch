@@ -13,16 +13,23 @@ Chaque échange est chronométré (STT, IA, TTS, total jusqu'au début de la voi
 import asyncio
 import logging
 import os
+import re
 import time
 from dataclasses import dataclass
 
 from dantek_bot_twitch.ia.repondeur import Auteur
 from dantek_bot_twitch.voix import vban
-from dantek_bot_twitch.voix.audio import Prise, from_wav, resample, to_mono, to_wav
+from dantek_bot_twitch.voix.audio import Prise, from_wav, resample, rms, to_mono, to_wav
 from dantek_bot_twitch.voix.stt import creer_stt
 from dantek_bot_twitch.voix.tts import creer_tts
 
 LOGGER = logging.getLogger("Oral")
+
+# Micro ouvert sans parler : en dessous, la prise est ignorée (voix parlée de DanTek bien au-dessus)
+RMS_MIN = float(os.getenv("VOIX_RMS_MIN", "300"))
+# Phrases que Whisper invente sur du silence ou du bruit (sous-titres de ses données d'entraînement)
+HALLUCINATIONS = re.compile(r"sous-titr|radio-canada|amara\.org|merci d'avoir regard|abonnez-vous|"
+                            r"thanks? for watching|subtitles by", re.IGNORECASE)
 
 
 @dataclass
@@ -92,6 +99,10 @@ class Oral:
     async def _traiter(self):
         while True:
             pcm, rate = await self.file.get()
+            niveau = rms(pcm)
+            if niveau < RMS_MIN:  # bouton allumé sans parler : Whisper inventerait une phrase
+                LOGGER.info("Prise de %.1f s trop silencieuse (RMS %.0f) : ignorée.", len(pcm) / 2 / rate, niveau)
+                continue
             try:
                 await self.echange(to_wav(resample(pcm, rate, 16000), 16000), len(pcm) / 2 / rate)
             except Exception as exc:
@@ -101,6 +112,11 @@ class Oral:
         """Une demande orale complète ; renvoie les temps mesurés (aussi utilisé par scripts/essai_voix.py)."""
         t0 = time.time()
         texte, t_stt = await self.stt.transcrire(wav16k)
+        if texte and HALLUCINATIONS.search(texte):
+            LOGGER.info("Hallucination de Whisper ignorée : « %s »", texte)
+            texte = ""
+        if not re.search(r"\w", texte or ""):  # « ... » ou ponctuation seule
+            texte = ""
         if not texte:
             LOGGER.info("Prise de %.1f s : rien compris.", duree)
             return {"texte": "", "stt_s": t_stt}
