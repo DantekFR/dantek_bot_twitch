@@ -284,6 +284,6 @@ class ChatCommands(commands.Component):
     async def cmd_67(self, ctx: commands.Context) -> None:
         await ctx.reply("SIX SEVEN 🗣️🔥 J'AIME LES TASTY CROUSTY 🍗🍟 WALLAH C'EST LE MEILLEUR MENU DU 93 🥶🥶")
 
-    @commands.command(name="mauvais")
+    '''@commands.command(name="mauvais")
     async def cmd_mauvais(self, ctx: commands.Context) -> None:
-        await ctx.reply("@DanTekFR est mauvais, mais pas autant que l'appli de Layenz, https://liberty-talk.com")
+        await ctx.reply("@DanTekFR est mauvais, mais pas autant que l'appli de Layenz, https://liberty-talk.com")'''
