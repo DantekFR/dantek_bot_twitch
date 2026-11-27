@@ -30,6 +30,11 @@ db = Path(os.getenv("DATA_DIR", ROOT / "data")) / "dantek_bot.db"
 c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
 c.row_factory = sqlite3.Row
 
+# comptes de bots : pas de résumé (VIEWERS_EXCLUS dans .env pour en ajouter)
+BOTS = {"wizebot", "nightbot", "streamelements", "moobot", "streamlabs", "fossabot", "soundalerts", "sery_bot",
+        "botrixoficial", "dantekos_bot", "commanderroot", "streamstickers"} | {
+    b.strip().lower() for b in os.getenv("VIEWERS_EXCLUS", "").split(",") if b.strip()}
+
 actifs = [r["viewer_id"] for r in c.execute(
     "SELECT viewer_id FROM chat_messages WHERE is_bot=0 AND viewer_id NOT IN ('', ?, ?) "
     "GROUP BY viewer_id HAVING MAX(created_at) >= ? AND COUNT(*) >= ?", (owner, bot_id, a.depuis, a.min_messages))]
@@ -38,6 +43,8 @@ out = []
 for vid in actifs:
     msgs = c.execute("SELECT viewer, text, created_at FROM chat_messages WHERE viewer_id=? AND is_bot=0 "
                      "ORDER BY id DESC LIMIT ?", (vid, a.max_messages)).fetchall()
+    if (msgs[0]["viewer"] or "").lower() in BOTS:
+        continue
     mem = c.execute("SELECT facts FROM viewer_memory WHERE viewer_id=?", (vid,)).fetchone()
     questions = c.execute("SELECT question FROM ai_conversations WHERE viewer_id=? ORDER BY created_at DESC LIMIT 30",
                           (vid,)).fetchall()
