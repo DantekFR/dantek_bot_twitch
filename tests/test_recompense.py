@@ -128,15 +128,14 @@ def test_corriger_droits_et_cible():
     from dantek_bot_twitch.modules.commands import ChatCommands
     corrections = []
     bot = SimpleNamespace(storage=SimpleNamespace(corriger_ia_echange=lambda *a: corrections.append(a)))
-    c = ChatCommands.__new__(ChatCommands)
-    c.bot = bot
+    c = ChatCommands(bot)
     echange = {"id": 7, "viewer_id": "42"}
     viewer = SimpleNamespace(id="42")
     autre = SimpleNamespace(id="99")
     assert c._corriger(echange, autre, set(), "Autre", "bonne réponse") is None          # pas le droit
     assert c._corriger(echange, viewer, set(), "Moustik", "") .startswith("écris")      # destinataire, texte vide
     assert c._corriger(echange, autre, {"vip"}, "Vip", "la bonne").startswith("noté")   # VIP
-    assert corrections == [(7, "la bonne", "Vip")]
+    assert corrections == [(7, "la bonne", "Vip", "99")]
     assert "retrouve" in c._corriger(None, autre, {"moderator"}, "Modo", "x")
 
 

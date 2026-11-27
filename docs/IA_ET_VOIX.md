@@ -56,6 +56,32 @@ TTS → VBAN → Voicemeeter → OBS. Chaque échange est chronométré dans le 
   (`outils/bot/relire_echanges.py` du PC) → page de revue locale → `integrer_revue.py` → exemples privés dans
   `entrainement_llm_twitch/data/live/` (ignoré par git : messages réels des viewers).
 
+## Classement des correcteurs (votes du chat)
+
+- Chaque correction acceptée reçoit un **numéro** (celui de l'échange) : « noté (correction n°12)… !vote 12 ».
+- **`!vote <n°>`** : un point pour une correction de la semaine. Un vote par viewer et par correction, pas pour
+  sa propre correction. **`!classement`** : le top 3 dans le chat (et le panneau de l'overlay).
+- Top 3 = correcteurs qui ont reçu le plus de votes depuis **lundi 00:00** (heure de Paris), puis le plus de corrections.
+- **Anti-spam, modos et VIP compris** (le streamer n'y est pas soumis) : un avertissement, puis silence.
+
+```
+CORRIGE_DELAI=120   # secondes entre deux corrections d'un même viewer
+VOTE_DELAI=300      # secondes entre deux votes d'un même viewer
+```
+
+## Overlay OBS
+
+```
+OVERLAY=1
+OVERLAY_HOTE=0.0.0.0
+OVERLAY_PORT=8790
+```
+
+- Source navigateur 1920x1080 dans OBS : `http://<IP du portable>:8790/overlay`. Réseau local seulement.
+- La carte « Dantekos parle » s'affiche quand le bot parle (mots au rythme de l'audio), le panneau « Corrections de
+  la semaine » à chaque correction ou vote (15 s) et toutes les 10 min. `?classement=toujours` : panneau fixe ;
+  `?elements=carte` ou `?elements=classement` : un seul des deux ; `?demo=1` : exemple figé pour placer la source.
+
 ## Récompenses de points vocales
 
 - « **Pose une question à Dantekos (vocal)** » : le bot répond avec sa voix et dans le chat.

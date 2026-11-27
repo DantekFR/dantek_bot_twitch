@@ -80,6 +80,16 @@ class Bot(commands.AutoBot):
             await self._subscribe_chat(self.config.owner_id)
         self._refresh_task = asyncio.create_task(self._token_refresh_loop())
         self._stream_context_task = asyncio.create_task(self._stream_context_loop())
+        # Page d'overlay pour OBS (OVERLAY=1) : carte « Dantekos parle », classement des correcteurs
+        self.overlay = None
+        if os.getenv("OVERLAY") == "1":
+            from dantek_bot_twitch.overlay.serveur import Overlay
+            try:
+                self.overlay = Overlay(self, os.getenv("OVERLAY_HOTE", "0.0.0.0"), int(os.getenv("OVERLAY_PORT", "8790")))
+                await self.overlay.demarrer()
+            except Exception as exc:
+                LOGGER.error("Overlay non démarré : %s", exc)
+                self.overlay = None
         # Demandes orales du streamer (VOIX=1, nécessite IA_PROMPT=v1)
         self.oral = None
         if os.getenv("VOIX") == "1":
@@ -104,6 +114,8 @@ class Bot(commands.AutoBot):
             self.recompense.arreter()
         if getattr(self, "oral", None) is not None:
             self.oral.arreter()
+        if getattr(self, "overlay", None) is not None:
+            await self.overlay.arreter()
         if self.storage is not None:
             self.storage.close()
         await super().close(**options)

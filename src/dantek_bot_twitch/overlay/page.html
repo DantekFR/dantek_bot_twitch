@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Overlay Dantekos</title>
+<style>
+  /* Identité 2026 : marine, or, formes nettes, Bahnschrift italique. Fond transparent pour OBS. */
+  :root {
+    --marine: #0b1730; --marine-2: #12244a; --or: #e8a317; --bleu: #2563eb; --vert: #10b981;
+    --texte: #f4f6fb; --doux: #9fb0d0;
+  }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent;
+    font-family: Bahnschrift, "Segoe UI", sans-serif; color: var(--texte); }
+
+  /* --- Carte « Dantekos parle » (bas, centrée) --- */
+  #carte { position: absolute; left: 50%; bottom: 70px; width: 1100px; transform: translate(-50%, 40px);
+    opacity: 0; transition: opacity .35s ease, transform .35s ease; }
+  #carte.visible { opacity: 1; transform: translate(-50%, 0); }
+  #carte .nom { display: inline-block; margin-left: 26px; padding: 6px 22px 6px 18px; background: var(--or);
+    color: var(--marine); font-weight: 700; font-style: italic; font-size: 26px; letter-spacing: .06em;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+  #carte .corps { background: linear-gradient(100deg, var(--marine) 0%, var(--marine-2) 100%);
+    border-left: 6px solid var(--or); padding: 22px 34px 26px; font-size: 38px; line-height: 1.3;
+    font-style: italic; box-shadow: 0 18px 50px rgba(0,0,0,.45);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 26px) 100%, 0 100%); min-height: 50px; }
+  #carte .mot { opacity: 0; display: inline-block; transform: translateY(8px);
+    transition: opacity .18s ease, transform .18s ease; margin-right: .26em; }
+  #carte .mot.dit { opacity: 1; transform: none; }
+
+  /* --- Panneau « Corrections de la semaine » (haut à droite) --- */
+  #classement { position: absolute; top: 40px; right: 40px; width: 430px; opacity: 0;
+    transform: translateX(40px); transition: opacity .4s ease, transform .4s ease; }
+  #classement.visible { opacity: 1; transform: none; }
+  #classement .tete { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 20px;
+    background: var(--marine); border-top: 4px solid var(--or); }
+  #classement .titre { font-size: 20px; font-weight: 700; font-style: italic; letter-spacing: .08em; }
+  #classement .compteur { font-size: 44px; font-weight: 700; color: var(--or); font-variant-numeric: tabular-nums; }
+  #classement .compteur.pulse { animation: pulse .7s ease; }
+  @keyframes pulse { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+  #classement ol { list-style: none; margin: 0; padding: 0; }
+  #classement li { display: grid; grid-template-columns: 46px 1fr auto; align-items: center; gap: 12px;
+    padding: 10px 20px; background: rgba(11, 23, 48, .88); border-top: 1px solid rgba(255,255,255,.06);
+    font-size: 26px; transition: background .6s ease, box-shadow .6s ease; }
+  #classement li.change { background: rgba(30, 52, 100, .95); box-shadow: inset 6px 0 0 var(--or); }
+  #classement .rang { font-weight: 700; font-style: italic; color: var(--or); font-size: 30px; }
+  #classement .pseudo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #classement .votes { color: var(--doux); font-size: 22px; font-variant-numeric: tabular-nums; }
+  #classement .vide { padding: 14px 20px; background: rgba(11, 23, 48, .88); color: var(--doux); font-size: 22px; }
+  #classement .pied { padding: 8px 20px; background: var(--or); color: var(--marine); font-size: 20px;
+    font-weight: 700; font-style: italic; }
+  #classement .pied b { font-weight: 800; }
+</style>
+</head>
+<body>
+<div id="carte"><div class="nom">DANTEKOS</div><div class="corps" id="texte"></div></div>
+
+<div id="classement">
+  <div class="tete"><span class="titre">CORRECTIONS DE LA SEMAINE</span><span class="compteur" id="compteur">0</span></div>
+  <ol id="top"></ol>
+  <div class="pied" id="pied">Corrigez-le : « Répondre » + !corrige</div>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const elements = (params.get("elements") || "carte,classement").split(",");
+  const classementToujours = params.get("classement") === "toujours";
+  const carte = document.getElementById("carte"), texte = document.getElementById("texte");
+  const panneau = document.getElementById("classement");
+  let minuteursCarte = [], minuteurPanneau = null, precedent = {};
+
+  // Les mots apparaissent au rythme de la voix (durée de l'audio envoyée par le bot)
+  function parle(t, duree) {
+    if (!elements.includes("carte")) return;
+    minuteursCarte.forEach(clearTimeout); minuteursCarte = [];
+    texte.innerHTML = "";
+    const mots = t.split(/\s+/).filter(Boolean);
+    const spans = mots.map(m => { const s = document.createElement("span"); s.className = "mot"; s.textContent = m;
+      texte.appendChild(s); return s; });
+    carte.classList.add("visible");
+    const pas = (duree * 1000) / Math.max(1, mots.length);
+    spans.forEach((s, i) => minuteursCarte.push(setTimeout(() => s.classList.add("dit"), i * pas)));
+    minuteursCarte.push(setTimeout(() => carte.classList.remove("visible"), duree * 1000 + 2500));
+  }
+
+  function montrerPanneau(secondes) {
+    if (!elements.includes("classement")) return;
+    panneau.classList.add("visible");
+    clearTimeout(minuteurPanneau);
+    if (!classementToujours) minuteurPanneau = setTimeout(() => panneau.classList.remove("visible"), secondes * 1000);
+  }
+
+  function classement(c, evt) {
+    const compteur = document.getElementById("compteur");
+    if (String(c.corrections) !== compteur.textContent) {
+      compteur.textContent = c.corrections;
+      compteur.classList.remove("pulse"); void compteur.offsetWidth; compteur.classList.add("pulse");
+    }
+    const ol = document.getElementById("top");
+    ol.innerHTML = "";
+    if (!c.top.length) {
+      const li = document.createElement("div"); li.className = "vide";
+      li.textContent = "Personne pour l'instant… à vous de jouer !"; ol.appendChild(li);
+    }
+    const nouveau = {};
+    c.top.forEach((p, i) => {
+      const li = document.createElement("li");
+      const v = p.votes + (p.votes > 1 ? " votes" : " vote");
+      li.innerHTML = `<span class="rang">${i + 1}</span><span class="pseudo"></span><span class="votes">${v}</span>`;
+      li.querySelector(".pseudo").textContent = p.nom;
+      const cle = p.nom + ":" + p.votes + ":" + i;
+      nouveau[p.nom] = cle;
+      if (precedent[p.nom] !== cle && evt) { li.classList.add("change"); setTimeout(() => li.classList.remove("change"), 1800); }
+      ol.appendChild(li);
+    });
+    precedent = nouveau;
+    const pied = document.getElementById("pied");
+    if (evt && evt.numero) pied.innerHTML = `${evt.nom ? evt.nom + " a corrigé le bot — " : ""}votez : <b>!vote ${evt.numero}</b>`;
+    else pied.textContent = "Corrigez-le : « Répondre » + !corrige";
+    if (evt || classementToujours) montrerPanneau(15);
+  }
+
+  function connecter() {
+    const es = new EventSource("/overlay/evenements");
+    es.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.type === "parle") parle(m.texte, m.duree);
+      if (m.type === "classement") classement(m.classement, m.evenement ? m : null);
+    };
+    es.onerror = () => { es.close(); setTimeout(connecter, 3000); };  // bot relancé : on se reconnecte
+  }
+  // ?demo=1 : exemple figé pour placer la source dans OBS (rien n'est envoyé au chat)
+  if (params.get("demo") === "1") {
+    parle("Le jeu de ce soir c'est Sons of the Forest, en mode normal : on explore, on ne fait pas la course.", 4);
+    classement({ corrections: 17, top: [{ nom: "Moustik", votes: 9 }, { nom: "Kiwi_Rouge", votes: 6 },
+      { nom: "LaCanardeuse", votes: 2 }] }, { numero: 12, nom: "Moustik" });
+    minuteursCarte.forEach(clearTimeout); clearTimeout(minuteurPanneau);
+    document.querySelectorAll(".mot").forEach(s => s.classList.add("dit"));
+    document.querySelector("#top li").classList.add("change");
+  } else connecter();
+  if (classementToujours) montrerPanneau(0);
+  else setInterval(() => montrerPanneau(15), 10 * 60 * 1000);  // rappel toutes les 10 min
+</script>
+</body>
+</html>

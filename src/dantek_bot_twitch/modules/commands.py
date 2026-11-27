@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 import re
 
 import aiohttp
@@ -8,6 +9,7 @@ import twitchio
 from twitchio.ext import commands
 
 from dantek_bot_twitch.modules.ai_responder import ask_ai
+from dantek_bot_twitch.utils.ratelimit import Delai, en_clair
 
 LOGGER = logging.getLogger("Commands")
 
@@ -24,6 +26,14 @@ class ChatCommands(commands.Component):
     def __init__(self, bot: commands.AutoBot) -> None:
         self.bot = bot
         self._pending: set[asyncio.Task] = set()
+        # anti-spam par viewer, modos et VIP compris (le streamer n'y est pas soumis)
+        self.delai_corrige = Delai(float(os.getenv("CORRIGE_DELAI", "120")))
+        self.delai_vote = Delai(float(os.getenv("VOTE_DELAI", "300")))
+
+    def _overlay_classement(self, **evenement) -> None:
+        overlay = getattr(self.bot, "overlay", None)
+        if overlay is not None:
+            overlay.classement_change(**evenement)
 
     def _storage_call(self, name, default, *args):
         storage = getattr(self.bot, "storage", None)
@@ -226,9 +236,60 @@ class ChatCommands(commands.Component):
         texte = " ".join(texte.split())
         if not texte:
             return "écris la bonne réponse après !corrige."
-        self._storage_call("corriger_ia_echange", None, echange["id"], texte, display)
-        LOGGER.info("Correction de %s sur l'échange %s : %s", display, echange["id"], texte)
-        return "noté, merci ! Je m'en servirai pour m'entraîner."
+        vid = str(getattr(chatter, "id", "") or display)
+        ok, avertir = self.delai_corrige.essayer(vid, roles)
+        if not ok:
+            return f"une correction à la fois : réessaie dans {en_clair(self.delai_corrige.restant(vid))}." if avertir else None
+        numero = echange["id"]
+        self._storage_call("corriger_ia_echange", None, numero, texte, display, vid)
+        LOGGER.info("Correction de %s sur l'échange %s : %s", display, numero, texte)
+        self._overlay_classement(evenement="correction", numero=numero, nom=display)
+        return f"noté (correction n°{numero}), merci ! Je m'en servirai pour m'entraîner. Vous la trouvez bonne ? !vote {numero}"
+
+    def _voter(self, chatter, roles: set[str], display: str, argument: str) -> str | None:
+        """!vote <n°> : un point pour une correction de la semaine (classement des correcteurs).
+        Un vote par viewer et par correction, pas pour soi, un vote toutes les VOTE_DELAI secondes (modos compris)."""
+        from dantek_bot_twitch.overlay.serveur import debut_semaine
+
+        m = re.search(r"\d+", argument or "")
+        if not m:
+            return "écris le numéro de la correction : !vote 12"
+        numero = int(m.group())
+        echange = self._storage_call("correction", None, numero)
+        if echange is None or int(echange["corrected_at"] or 0) < debut_semaine():
+            return f"pas de correction n°{numero} cette semaine."
+        vid = str(getattr(chatter, "id", "") or display)
+        if vid == str(echange["correction_by_id"] or "") or display.lower() == str(echange["correction_by"]).lower():
+            return "pas de vote pour ta propre correction 😉"
+        ok, avertir = self.delai_vote.essayer(vid, roles)
+        if not ok:
+            return f"prochain vote dans {en_clair(self.delai_vote.restant(vid))}." if avertir else None
+        if not self._storage_call("voter_correction", False, numero, vid, display):
+            self.delai_vote.annuler(vid)
+            return f"tu as déjà voté pour la correction n°{numero}."
+        self._overlay_classement(evenement="vote", numero=numero, nom=echange["correction_by"])
+        return f"+1 pour {echange['correction_by']} (correction n°{numero}) !"
+
+    @commands.command(name="vote")
+    async def cmd_vote(self, ctx: commands.Context, *, argument: str = "") -> None:
+        roles, _ = self._roles(ctx.chatter)
+        display = getattr(ctx.chatter, "display_name", None) or getattr(ctx.chatter, "name", "viewer")
+        reponse = self._voter(ctx.chatter, roles, display, argument)
+        if reponse:
+            await ctx.reply(reponse[0].upper() + reponse[1:])
+
+    @commands.command(name="classement")
+    async def cmd_classement(self, ctx: commands.Context) -> None:
+        from dantek_bot_twitch.overlay.serveur import debut_semaine
+
+        c = self._storage_call("classement_correcteurs", {"corrections": 0, "top": []}, debut_semaine(), 3)
+        if not c["top"]:
+            await ctx.reply("Aucune correction cette semaine : « Répondre » à un de mes messages + !corrige.")
+            return
+        top = ", ".join(f"{i + 1}. {p['nom']} ({p['votes']} vote{'s' if p['votes'] > 1 else ''})"
+                        for i, p in enumerate(c["top"]))
+        await ctx.reply(f"{c['corrections']} corrections cette semaine. Top : {top}")
+        self._overlay_classement(evenement="classement")
 
     @commands.Component.listener()
     async def event_custom_redemption_add(self, payload) -> None:

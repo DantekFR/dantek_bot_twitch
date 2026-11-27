@@ -1,0 +1,122 @@
+"""Classement des correcteurs : délais anti-spam, votes, top 3 de la semaine, overlay."""
+
+import asyncio
+import json
+import time
+from datetime import datetime
+from types import SimpleNamespace
+
+import pytest
+
+from dantek_bot_twitch.modules.commands import ChatCommands
+from dantek_bot_twitch.modules.storage import Database
+from dantek_bot_twitch.overlay.serveur import PARIS, Overlay, debut_semaine
+from dantek_bot_twitch.utils.ratelimit import Delai, en_clair
+
+
+class Horloge:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_delai_modos_compris_streamer_exempte():
+    h = Horloge()
+    d = Delai(300, horloge=h)
+    assert d.essayer("1", {"moderator"}) == (True, False)
+    assert d.essayer("1", {"moderator"}) == (False, True)   # premier refus : on prévient
+    assert d.essayer("1", {"moderator"}) == (False, False)  # ensuite : silence (pas de spam du bot)
+    h.t += 301
+    assert d.essayer("1", {"moderator"}) == (True, False)
+    for _ in range(3):
+        assert d.essayer("2", {"broadcaster"}) == (True, False)
+    assert en_clair(65) == "1 min 05 s" and en_clair(4.2) == "5 s"
+
+
+def test_debut_semaine_lundi_minuit_paris():
+    jeudi = datetime(2026, 12, 3, 15, 30, tzinfo=PARIS)
+    assert datetime.fromtimestamp(debut_semaine(jeudi), PARIS) == datetime(2026, 11, 30, 0, 0, tzinfo=PARIS)
+
+
+def chat(tmp_path):
+    db = Database(tmp_path / "bot.db")
+    evenements = []
+    bot = SimpleNamespace(storage=db, overlay=SimpleNamespace(classement_change=lambda **e: evenements.append(e)))
+    return ChatCommands(bot), db, evenements
+
+
+def viewer(vid, nom):
+    return SimpleNamespace(id=vid, name=nom.lower(), display_name=nom)
+
+
+def echange(db, viewer_id="10"):
+    return db.log_ia_echange("c", viewer_id, "Moustik", "chat", "m", [{"role": "user", "content": "q"}], "faux")
+
+
+def test_correction_numerotee_puis_votes(tmp_path):
+    cmd, db, evts = chat(tmp_path)
+    n1, n2 = echange(db), echange(db)
+    rep = cmd._corriger({"id": n1, "viewer_id": "10"}, viewer("10", "Moustik"), set(), "Moustik", "la bonne réponse")
+    assert f"correction n°{n1}" in rep and f"!vote {n1}" in rep
+    assert evts[-1] == {"evenement": "correction", "numero": n1, "nom": "Moustik"}
+    # deuxième correction tout de suite : refusée une fois avec message, puis en silence
+    e2 = {"id": n2, "viewer_id": "10"}
+    assert "réessaie" in cmd._corriger(e2, viewer("10", "Moustik"), set(), "Moustik", "autre")
+    assert cmd._corriger(e2, viewer("10", "Moustik"), set(), "Moustik", "autre") is None
+
+    assert "propre correction" in cmd._voter(viewer("10", "Moustik"), set(), "Moustik", "!vote " + str(n1))
+    assert "+1 pour Moustik" in cmd._voter(viewer("20", "Kiwi"), set(), "Kiwi", str(n1))
+    assert evts[-1]["evenement"] == "vote"
+    assert "prochain vote" in cmd._voter(viewer("20", "Kiwi"), {"moderator"}, "Kiwi", str(n1))
+    assert "pas de correction n°999" in cmd._voter(viewer("30", "Lulu"), set(), "Lulu", "999")
+    assert "numéro" in cmd._voter(viewer("30", "Lulu"), set(), "Lulu", "")
+    # le streamer : pas de délai, mais un seul vote par correction
+    assert "+1" in cmd._voter(viewer("1", "DanTek"), {"broadcaster"}, "DanTek", str(n1))
+    assert "déjà voté" in cmd._voter(viewer("1", "DanTek"), {"broadcaster"}, "DanTek", str(n1))
+
+    c = db.classement_correcteurs(debut_semaine(), 3)
+    assert c == {"corrections": 1, "top": [{"nom": "Moustik", "votes": 2, "corrections": 1}]}
+
+
+def test_top3_ordre_votes_puis_corrections(tmp_path):
+    db = Database(tmp_path / "bot.db")
+    ids = [echange(db) for _ in range(4)]
+    db.corriger_ia_echange(ids[0], "a", "Alice", "A")
+    db.corriger_ia_echange(ids[1], "b", "Alice", "A")
+    db.corriger_ia_echange(ids[2], "c", "Bob", "B")
+    db.corriger_ia_echange(ids[3], "d", "Chloé", "C")
+    db.voter_correction(ids[2], "v1", "v1")
+    db.voter_correction(ids[2], "v2", "v2")
+    db.voter_correction(ids[0], "v1", "v1")
+    assert not db.voter_correction(ids[0], "v1", "v1")
+    top = db.classement_correcteurs(0, 3)
+    assert top["corrections"] == 4
+    assert [(p["nom"], p["votes"], p["corrections"]) for p in top["top"]] == [
+        ("Bob", 2, 1), ("Alice", 1, 2), ("Chloé", 0, 1)]
+    # semaine suivante : tout repart à zéro
+    assert db.classement_correcteurs(int(time.time()) + 10, 3) == {"corrections": 0, "top": []}
+
+
+@pytest.mark.asyncio
+async def test_overlay_pousse_les_evenements(tmp_path):
+    from aiohttp.test_utils import TestClient, TestServer
+
+    db = Database(tmp_path / "bot.db")
+    ov = Overlay(SimpleNamespace(storage=db))
+    client = TestClient(TestServer(ov.app()))
+    await client.start_server()
+    try:
+        page = await client.get("/overlay")
+        assert "DANTEKOS" in await page.text()
+        flux = await client.get("/overlay/evenements")
+        premier = await flux.content.readline()
+        assert json.loads(premier.decode()[6:])["type"] == "classement"
+        await flux.content.readline()
+        ov.parle("Salut le chat", 1.5)
+        ligne = await asyncio.wait_for(flux.content.readline(), 3)
+        assert json.loads(ligne.decode()[6:]) == {"type": "parle", "texte": "Salut le chat", "duree": 1.5}
+        flux.close()
+    finally:
+        await client.close()

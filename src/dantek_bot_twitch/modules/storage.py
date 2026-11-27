@@ -86,6 +86,18 @@ class Database:
             cols_ia = {r["name"] for r in self.conn.execute("PRAGMA table_info(ia_echanges)")}
             if "message_id" not in cols_ia:  # identifiant Twitch du message du bot (pour !corrige en réponse)
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN message_id TEXT")
+            if "correction_by_id" not in cols_ia:  # identifiant Twitch du correcteur (classement des correcteurs)
+                self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN correction_by_id TEXT")
+            # Votes du chat pour les meilleures corrections (top 3 des correcteurs de la semaine)
+            self.conn.executescript("""
+                CREATE TABLE IF NOT EXISTS votes_corrections (
+                    echange_id INTEGER NOT NULL,
+                    votant_id TEXT NOT NULL,
+                    votant TEXT NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY (echange_id, votant_id)
+                );
+            """)
             self.conn.commit()
 
     # --- Prompt v1 ---
@@ -164,13 +176,47 @@ class Database:
                 (str(channel_id), int(time.time()) - max_age_s),
             ).fetchone()
 
-    def corriger_ia_echange(self, echange_id: int, correction: str, par: str) -> None:
+    def corriger_ia_echange(self, echange_id: int, correction: str, par: str, par_id: str = "") -> None:
         with self._lock:
             self.conn.execute(
-                "UPDATE ia_echanges SET correction=?, correction_by=?, corrected_at=? WHERE id=?",
-                (correction.strip()[:500], par, int(time.time()), int(echange_id)),
+                "UPDATE ia_echanges SET correction=?, correction_by=?, correction_by_id=?, corrected_at=? WHERE id=?",
+                (correction.strip()[:500], par, str(par_id or ""), int(time.time()), int(echange_id)),
             )
             self.conn.commit()
+
+    # --- Classement des correcteurs (votes du chat) ---
+
+    def correction(self, echange_id: int) -> sqlite3.Row | None:
+        """L'échange s'il a été corrigé (sinon None)."""
+        with self._lock:
+            return self.conn.execute("SELECT * FROM ia_echanges WHERE id=? AND correction IS NOT NULL",
+                                     (int(echange_id),)).fetchone()
+
+    def voter_correction(self, echange_id: int, votant_id: str, votant: str) -> bool:
+        """Un vote par viewer et par correction ; False si ce viewer a déjà voté pour celle-ci."""
+        with self._lock:
+            cur = self.conn.execute(
+                "INSERT OR IGNORE INTO votes_corrections (echange_id, votant_id, votant, created_at) VALUES (?, ?, ?, ?)",
+                (int(echange_id), str(votant_id), str(votant), int(time.time())))
+            self.conn.commit()
+            return cur.rowcount == 1
+
+    def classement_correcteurs(self, depuis_ts: int, n: int = 3) -> dict:
+        """Corrections faites depuis depuis_ts et top n des correcteurs (votes reçus, puis nombre de corrections).
+        Seuls comptent les votes donnés pendant la même période, pour des corrections de cette période."""
+        with self._lock:
+            total = self.conn.execute("SELECT COUNT(*) FROM ia_echanges WHERE correction IS NOT NULL AND corrected_at>=?",
+                                      (int(depuis_ts),)).fetchone()[0]
+            rows = self.conn.execute(
+                "SELECT e.correction_by AS nom, COUNT(DISTINCT e.id) AS corrections, "
+                "COUNT(v.votant_id) AS votes FROM ia_echanges e "
+                "LEFT JOIN votes_corrections v ON v.echange_id=e.id AND v.created_at>=? "
+                "WHERE e.correction IS NOT NULL AND e.corrected_at>=? "
+                "GROUP BY COALESCE(NULLIF(e.correction_by_id, ''), e.correction_by) "
+                "ORDER BY votes DESC, corrections DESC, MIN(e.corrected_at) LIMIT ?",
+                (int(depuis_ts), int(depuis_ts), int(n))).fetchall()
+        return {"corrections": int(total),
+                "top": [{"nom": r["nom"], "votes": int(r["votes"]), "corrections": int(r["corrections"])} for r in rows]}
 
     def ia_echanges_depuis(self, since_ts: int) -> list[sqlite3.Row]:
         with self._lock:

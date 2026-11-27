@@ -115,9 +115,18 @@ class Oral:
         audio, _ = await self.tts.dire(texte)
         if not audio:
             return False
-        pcm, r, ch = from_wav(audio)
-        await self.emetteur.envoyer(to_stereo(resample(to_mono(pcm, ch), r, 48000)), 48000, 2)
+        await self._jouer(audio, texte)
         return True
+
+    async def _jouer(self, audio: bytes, texte: str) -> None:
+        """Envoie la voix vers Voicemeeter ; la carte « Dantekos parle » de l'overlay suit la durée de l'audio."""
+        pcm, r, ch = from_wav(audio)
+        # stéréo (même voix à gauche et à droite) : un flux mono n'arrive que sur le canal gauche de Voicemeeter
+        stereo = to_stereo(resample(to_mono(pcm, ch), r, 48000))
+        overlay = getattr(self.bot, "overlay", None)
+        if overlay is not None:
+            overlay.parle(texte, len(stereo) / (48000 * 2 * 2))
+        await self.emetteur.envoyer(stereo, 48000, 2)
 
     async def echange(self, wav16k: bytes, duree: float) -> dict:
         """Une demande orale complète ; renvoie les temps mesurés (aussi utilisé par scripts/essai_voix.py)."""
@@ -160,9 +169,7 @@ class Oral:
         mesures["tts_s"] = round(t_tts, 2)
         mesures["avant_voix_s"] = round(time.time() - t0, 2)
         if audio and self.emetteur:
-            pcm, r, ch = from_wav(audio)
-            # stéréo (même voix à gauche et à droite) : un flux mono n'arrive que sur le canal gauche de Voicemeeter
-            await self.emetteur.envoyer(to_stereo(resample(to_mono(pcm, ch), r, 48000)), 48000, 2)
+            await self._jouer(audio, reponse)
         self.bot.storage.log_exchange(owner, nom, f"[oral] {texte}", reponse)
         LOGGER.info("Oral : « %s » -> « %s » | STT %.1f s, IA %.1f s, TTS %.1f s, avant la voix %.1f s",
                     texte, reponse, t_stt, t_ia, t_tts, mesures["avant_voix_s"])
