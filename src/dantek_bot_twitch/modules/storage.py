@@ -83,6 +83,9 @@ class Database:
                 if name not in cols:
                     self.conn.execute(f"ALTER TABLE chat_messages ADD COLUMN {name} {ddl}")
             self.conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_viewer_name ON chat_messages (viewer COLLATE NOCASE, id DESC)")
+            cols_ia = {r["name"] for r in self.conn.execute("PRAGMA table_info(ia_echanges)")}
+            if "message_id" not in cols_ia:  # identifiant Twitch du message du bot (pour !corrige en réponse)
+                self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN message_id TEXT")
             self.conn.commit()
 
     # --- Prompt v1 ---
@@ -134,17 +137,24 @@ class Database:
     # --- Apprentissage (journal des réponses de l'IA) ---
 
     def log_ia_echange(self, channel_id: str, viewer_id: str, viewer: str, source: str, model: str,
-                       messages: list[dict], answer: str, latency_ms: int | None = None) -> int:
+                       messages: list[dict], answer: str, latency_ms: int | None = None,
+                       message_id: str | None = None) -> int:
         import json
         with self._lock:
             cur = self.conn.execute(
                 "INSERT INTO ia_echanges (created_at, channel_id, viewer_id, viewer, source, model, messages, answer, "
-                "latency_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "latency_ms, message_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (int(time.time()), str(channel_id), str(viewer_id), str(viewer), source, model,
-                 json.dumps(messages, ensure_ascii=False), answer, latency_ms),
+                 json.dumps(messages, ensure_ascii=False), answer, latency_ms, message_id),
             )
             self.conn.commit()
             return int(cur.lastrowid)
+
+    def ia_echange_par_message(self, message_id: str) -> sqlite3.Row | None:
+        """La réponse de l'IA correspondant à un message du bot (celui auquel on répond avec !corrige)."""
+        with self._lock:
+            return self.conn.execute("SELECT * FROM ia_echanges WHERE message_id=? ORDER BY id DESC LIMIT 1",
+                                     (str(message_id),)).fetchone()
 
     def dernier_ia_echange(self, channel_id: str, max_age_s: int = 600) -> sqlite3.Row | None:
         """La dernière réponse de l'IA dans ce chat (10 min max) : celle que !corrige corrige."""

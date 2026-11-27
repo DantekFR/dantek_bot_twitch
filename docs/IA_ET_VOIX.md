@@ -49,22 +49,27 @@ TTS → VBAN → Voicemeeter → OBS. Chaque échange est chronométré dans le 
 ## Apprentissage au fil des lives
 
 - Chaque réponse de l'IA (chat, oral, points) est gardée avec son **prompt exact** (table `ia_echanges`).
-- `!corrige <bonne réponse>` corrige la dernière réponse de l'IA : streamer, modos, VIP et la personne qui a reçu
-  la réponse. Tout est relu par DanTek après le live.
+- **`!corrige <bonne réponse>` en « Répondre » au message du bot concerné** : corrige exactement cette réponse
+  (le bot garde l'identifiant Twitch de chacun de ses messages). Sans « Répondre » : la dernière réponse de l'IA
+  (10 min max). Autorisé : streamer, modos, VIP et la personne qui a reçu la réponse. Tout est relu après le live.
 - Après le live (bouton « Fin de live » du PC fixe) : `scripts/exporter_echanges.py` → relecture par Gemma 4 26B
   (`outils/bot/relire_echanges.py` du PC) → page de revue locale → `integrer_revue.py` → exemples privés dans
   `entrainement_llm_twitch/data/live/` (ignoré par git : messages réels des viewers).
 
-## Récompense de points « Pose une question à Dantekos (vocal) »
+## Récompenses de points vocales
+
+- « **Pose une question à Dantekos (vocal)** » : le bot répond avec sa voix et dans le chat.
+- « **Dantekos lit ton message** » : le bot lit le texte du viewer (« Moustik dit : … »).
 
 ```
 RECOMPENSE_VOIX=1            # nécessite IA_PROMPT=v1 et VOIX=1
-RECOMPENSE_COUT=300
+RECOMPENSE_COUT=300          # question
+RECOMPENSE_LIRE_COUT=200     # lecture (RECOMPENSE_LIRE=0 pour ne pas la créer)
 RECOMPENSE_COOLDOWN=60
 RECOMPENSE_MAX_CARACTERES=150
 ```
 
-- Le bot crée la récompense **désactivée** au premier démarrage : l'activer dans le tableau de bord Twitch.
+- Le bot crée les récompenses **désactivées** au premier démarrage : les activer dans le tableau de bord Twitch.
 - Token streamer avec `channel:manage:redemptions` :
   `http://localhost:4343/oauth?scopes=channel:bot%20moderator:read:followers%20channel:manage:redemptions&force_verify=true`
 - Message filtré (longueur, jetons de contrôle, contrôle « lisible en live » par le modèle) ; refusé ou voix éteinte :

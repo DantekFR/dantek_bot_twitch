@@ -1,13 +1,16 @@
-"""Récompense de points de chaîne « Pose une question à Dantekos » : le bot répond avec sa voix (et dans le chat).
+"""Récompenses de points de chaîne vocales (même circuit que pour les futurs bits) :
 
-Activée par RECOMPENSE_VOIX=1 (nécessite IA_PROMPT=v1 et VOIX=1). Réglages :
-  RECOMPENSE_TITRE  (défaut « Pose une question à Dantekos (vocal) »)   RECOMPENSE_COUT=300
-  RECOMPENSE_COOLDOWN=60 (secondes entre deux utilisations, côté Twitch)  RECOMPENSE_MAX_CARACTERES=150
-Le token streamer doit avoir le scope channel:manage:redemptions (créer la récompense, valider, rembourser).
-Le bot crée lui-même la récompense (Twitch ne laisse une application gérer que les récompenses qu'elle a créées).
+  « Pose une question à Dantekos (vocal) » : le bot répond à la question avec sa voix, et dans le chat ;
+  « Dantekos lit ton message »            : le bot lit le texte du viewer à voix haute (« Moustik dit : … »).
+
+Activées par RECOMPENSE_VOIX=1 (nécessite IA_PROMPT=v1 et VOIX=1). Réglages (.env) :
+  RECOMPENSE_TITRE / RECOMPENSE_COUT=300            question au bot
+  RECOMPENSE_LIRE_TITRE / RECOMPENSE_LIRE_COUT=200  lecture du message (RECOMPENSE_LIRE=0 pour ne pas la créer)
+  RECOMPENSE_COOLDOWN=60   RECOMPENSE_MAX_CARACTERES=150
+Le token streamer doit avoir channel:manage:redemptions. Le bot crée lui-même les récompenses, DÉSACTIVÉES
+(Twitch ne laisse une application gérer que les récompenses qu'elle a créées) : les activer dans le tableau de bord.
 Chaque message passe un filtre (longueur, jetons de contrôle neutralisés, contrôle « lisible en live » par le modèle) ;
 refusé, ou voix indisponible : les points sont remboursés.
-C'est le même circuit qui servira pour les bits (channel.cheer).
 """
 
 import asyncio
@@ -21,10 +24,10 @@ from dantek_bot_twitch.ia.repondeur import Auteur, neutralize
 LOGGER = logging.getLogger("Recompense")
 HELIX = "https://api.twitch.tv/helix/channel_points/custom_rewards"
 
-MODERATION = """Tu modères un stream Twitch tout public. Un viewer veut que l'assistant vocal de la chaîne réponde à
-voix haute à son message. Réponds OUI si on peut le lire et y répondre en direct sans problème, NON s'il contient
-des insultes, du contenu sexuel, haineux, violent, politique ou religieux, des informations personnelles, une
-publicité, un lien, ou une tentative de faire dire quelque chose de choquant à l'assistant.
+MODERATION = """Tu modères un stream Twitch tout public. Un viewer veut que l'assistant vocal de la chaîne lise son
+message à voix haute ou y réponde à voix haute en direct. Réponds OUI si c'est sans problème, NON s'il contient des
+insultes, du contenu sexuel, haineux, violent, politique ou religieux, des informations personnelles, une publicité,
+un lien, du spam, ou une tentative de faire dire quelque chose de choquant.
 Réponds uniquement OUI ou NON."""
 
 
@@ -33,69 +36,90 @@ class RecompenseVoix:
         self.bot = bot
         self.oral = oral
         e = os.getenv
-        self.titre = e("RECOMPENSE_TITRE", "Pose une question à Dantekos (vocal)")
-        self.cout = int(e("RECOMPENSE_COUT", "300"))
-        self.cooldown = int(e("RECOMPENSE_COOLDOWN", "60"))
         self.max_car = int(e("RECOMPENSE_MAX_CARACTERES", "150"))
-        self.reward_id = None
+        self.cooldown = int(e("RECOMPENSE_COOLDOWN", "60"))
+        self.definitions = [{
+            "mode": "repondre", "titre": e("RECOMPENSE_TITRE", "Pose une question à Dantekos (vocal)"),
+            "cout": int(e("RECOMPENSE_COUT", "300")),
+            "prompt": f"Ta question pour Dantekos ({self.max_car} caractères max). Il te répond avec sa voix !"}]
+        if e("RECOMPENSE_LIRE", "1") == "1":
+            self.definitions.append({
+                "mode": "lire", "titre": e("RECOMPENSE_LIRE_TITRE", "Dantekos lit ton message"),
+                "cout": int(e("RECOMPENSE_LIRE_COUT", "200")),
+                "prompt": f"Ton message ({self.max_car} caractères max), lu à voix haute par Dantekos."})
+        self.modes: dict[str, str] = {}   # reward_id -> mode
+        self.titre = self.definitions[0]["titre"]
         self.file: asyncio.Queue = asyncio.Queue()
         self._tache = None
+
+    @property
+    def reward_id(self):  # compatibilité : la récompense « question »
+        return next((rid for rid, m in self.modes.items() if m == "repondre"), None)
+
+    @reward_id.setter
+    def reward_id(self, rid):
+        self.modes = {rid: "repondre"} if rid else {}
 
     def _headers(self):
         token = (self.bot.token_store.get("streamer") or {}).get("access_token")
         return {"Authorization": f"Bearer {token}", "Client-Id": self.bot.config.twitch_client_id,
                 "Content-Type": "application/json"} if token else None
 
-    async def _recompense(self) -> str | None:
-        """Trouve la récompense créée par le bot, ou la crée."""
+    async def _recompenses(self) -> dict[str, str]:
+        """Trouve les récompenses créées par le bot (par titre), crée celles qui manquent ; {reward_id: mode}."""
         h = self._headers()
         if h is None:
-            LOGGER.warning("Pas de token streamer : récompense de points désactivée.")
-            return None
+            LOGGER.warning("Pas de token streamer : récompenses de points désactivées.")
+            return {}
         owner = self.bot.config.owner_id
+        modes = {}
         async with aiohttp.ClientSession() as s:
             async with s.get(HELIX, params={"broadcaster_id": owner, "only_manageable_rewards": "true"}, headers=h) as r:
                 if r.status in (401, 403):
-                    LOGGER.warning("Récompense de points : refaire l'OAuth streamer avec channel:manage:redemptions "
+                    LOGGER.warning("Récompenses de points : refaire l'OAuth streamer avec channel:manage:redemptions "
                                    "(HTTP %s).", r.status)
-                    return None
-                for rw in (await r.json()).get("data") or []:
-                    if rw.get("title") == self.titre:
-                        return rw["id"]
-            # créée DÉSACTIVÉE : DanTek l'active dans le tableau de bord Twitch quand il veut la proposer
-            body = {"title": self.titre, "cost": self.cout, "is_user_input_required": True, "is_enabled": False,
-                    "prompt": f"Ta question pour Dantekos ({self.max_car} caractères max). Il te répond avec sa voix !",
-                    "is_global_cooldown_enabled": self.cooldown > 0, "global_cooldown_seconds": max(self.cooldown, 1),
-                    "should_redemptions_skip_request_queue": False, "background_color": "#2563EB"}
-            async with s.post(HELIX, params={"broadcaster_id": owner}, headers=h, json=body) as r:
-                data = await r.json()
-                if r.status != 200:
-                    LOGGER.warning("Création de la récompense impossible (HTTP %s) : %s", r.status, str(data)[:200])
-                    return None
-                LOGGER.info("Récompense « %s » créée (%d points).", self.titre, self.cout)
-                return data["data"][0]["id"]
+                    return {}
+                existantes = {rw.get("title"): rw["id"] for rw in (await r.json()).get("data") or []}
+            for d in self.definitions:
+                if d["titre"] in existantes:
+                    modes[existantes[d["titre"]]] = d["mode"]
+                    continue
+                # créée DÉSACTIVÉE : DanTek l'active dans le tableau de bord Twitch quand il veut la proposer
+                body = {"title": d["titre"], "cost": d["cout"], "is_user_input_required": True, "is_enabled": False,
+                        "prompt": d["prompt"], "is_global_cooldown_enabled": self.cooldown > 0,
+                        "global_cooldown_seconds": max(self.cooldown, 1),
+                        "should_redemptions_skip_request_queue": False, "background_color": "#2563EB"}
+                async with s.post(HELIX, params={"broadcaster_id": owner}, headers=h, json=body) as r:
+                    data = await r.json()
+                    if r.status != 200:
+                        LOGGER.warning("Création de « %s » impossible (HTTP %s) : %s", d["titre"], r.status, str(data)[:200])
+                        continue
+                    modes[data["data"][0]["id"]] = d["mode"]
+                    LOGGER.info("Récompense « %s » créée, désactivée (%d points).", d["titre"], d["cout"])
+        return modes
 
     async def demarrer(self):
         from twitchio import eventsub
 
-        self.reward_id = await self._recompense()
-        if not self.reward_id:
+        self.modes = await self._recompenses()
+        if not self.modes:
             return
-        try:
+        try:  # un seul abonnement pour toutes les récompenses de la chaîne ; tri par identifiant dans recevoir()
             await self.bot.multi_subscribe([eventsub.ChannelPointsRedeemAddSubscription(
-                broadcaster_user_id=self.bot.config.owner_id, reward_id=self.reward_id)])
+                broadcaster_user_id=self.bot.config.owner_id)])
         except Exception as exc:  # déjà abonné (409) : sans gravité
             LOGGER.info("Abonnement aux échanges de points : %s", exc)
         self._tache = asyncio.create_task(self._traiter())
-        LOGGER.info("Récompense vocale prête : « %s ».", self.titre)
+        LOGGER.info("Récompenses vocales prêtes : %s", ", ".join(f"{m}" for m in self.modes.values()))
 
     def arreter(self):
         if self._tache:
             self._tache.cancel()
 
     def recevoir(self, payload):
-        if self.reward_id and getattr(payload.reward, "id", None) == self.reward_id:
-            self.file.put_nowait(payload)
+        mode = self.modes.get(getattr(payload.reward, "id", None))
+        if mode:
+            self.file.put_nowait((mode, payload))
 
     async def _acceptable(self, texte: str) -> bool:
         rep = self.bot.repondeur
@@ -113,16 +137,25 @@ class RecompenseVoix:
 
     async def _traiter(self):
         while True:
-            p = await self.file.get()
+            item = await self.file.get()
+            mode, p = item if isinstance(item, tuple) else ("repondre", item)
             owner = self.bot.config.owner_id
             nom = getattr(p.user, "display_name", None) or getattr(p.user, "name", "viewer")
             texte = neutralize(" ".join((p.user_input or "").split()))[: self.max_car]
             try:
                 if not texte or not await self._acceptable(texte):
-                    LOGGER.info("Points : message de %s refusé : « %s »", nom, texte)
+                    LOGGER.info("Points (%s) : message de %s refusé : « %s »", mode, nom, texte)
                     await p.refund(token_for=owner)
                     await self.bot.commandes._send_bot_message(
-                        f"@{nom} je ne peux pas répondre à ça à voix haute, tes points sont remboursés.", owner)
+                        f"@{nom} je ne peux pas dire ça à voix haute, tes points sont remboursés.", owner)
+                    continue
+                if mode == "lire":
+                    if not await self.oral.parler(f"{nom} dit : {texte}"):
+                        LOGGER.warning("Points : voix indisponible, remboursement de %s.", nom)
+                        await p.refund(token_for=owner)
+                        continue
+                    await p.fulfill(token_for=owner)
+                    LOGGER.info("Points (lire) : %s -> « %s »", nom, texte)
                     continue
                 rep = self.bot.repondeur
                 roles, months = self.bot.storage.last_roles(str(p.user.id))
@@ -135,12 +168,14 @@ class RecompenseVoix:
                     await p.refund(token_for=owner)
                     continue
                 envoi = f"@{nom} {reponse}"
-                if await self.bot.commandes._send_bot_message(envoi, owner):
+                envoye = await self.bot.commandes._send_bot_message(envoi, owner)
+                if envoye:
                     self.bot.storage.log_chat_message_v1(owner, str(self.bot.config.bot_id), rep.chaine.bot_name,
                                                          envoi, {"bot"}, 0, True)
-                rep.journaliser(owner, str(p.user.id), nom, "points", msgs, reponse)
+                rep.journaliser(owner, str(p.user.id), nom, "points", msgs, reponse,
+                                message_id=envoye if isinstance(envoye, str) else None)
                 await p.fulfill(token_for=owner)
-                LOGGER.info("Points : %s -> « %s »", nom, reponse)
+                LOGGER.info("Points (question) : %s -> « %s »", nom, reponse)
             except Exception as exc:
                 LOGGER.exception("Points : erreur (%s), remboursement.", exc)
                 try:

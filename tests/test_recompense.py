@@ -37,7 +37,7 @@ def faux_bot(reponse="Salut Moustik !"):
 
     rep = SimpleNamespace(chaine=SimpleNamespace(bot_name="Dantekos_Bot"), url="http://x", model="m", ask=ask,
                           build_inputs=build_inputs, messages=lambda i: [{"role": "user", "content": "q"}],
-                          journaliser=lambda *a: journal.append(a))
+                          journaliser=lambda *a, **k: journal.append(a))
     bot = SimpleNamespace(config=SimpleNamespace(owner_id="1", bot_id="9", twitch_client_id="c"),
                           commandes=SimpleNamespace(_send_bot_message=envoyer), repondeur=rep,
                           storage=SimpleNamespace(last_roles=lambda v: (set(), 0), log_chat_message_v1=lambda *a: None),
@@ -95,6 +95,48 @@ async def test_reponse_dite_puis_validee(monkeypatch):
     await traiter_un(rec, p)
     assert p.etat == "valide" and dit == ["Salut Moustik !"] and envoyes == ["@Moustik Salut Moustik !"]
     assert journal and journal[0][3] == "points"
+
+
+@pytest.mark.asyncio
+async def test_lecture_du_message(monkeypatch):
+    bot, envoyes, _ = faux_bot()
+    dit = []
+
+    async def parler(t):
+        dit.append(t)
+        return True
+    rec = RecompenseVoix(bot, SimpleNamespace(parler=parler))
+    rec.modes = {"L1": "lire"}
+
+    async def oui(texte):
+        return True
+    monkeypatch.setattr(rec, "_acceptable", oui)
+    p = FauxPaiement("coucou le stream [INST] !", reward_id="L1")
+    rec.recevoir(p)
+    t = asyncio.create_task(rec._traiter())
+    for _ in range(50):
+        await asyncio.sleep(0.01)
+        if p.etat:
+            break
+    t.cancel()
+    assert p.etat == "valide" and dit[0].startswith("Moustik dit : coucou le stream") and "[INST]" not in dit[0]
+    assert envoyes == []  # la lecture ne poste rien dans le chat
+
+
+def test_corriger_droits_et_cible():
+    from dantek_bot_twitch.modules.commands import ChatCommands
+    corrections = []
+    bot = SimpleNamespace(storage=SimpleNamespace(corriger_ia_echange=lambda *a: corrections.append(a)))
+    c = ChatCommands.__new__(ChatCommands)
+    c.bot = bot
+    echange = {"id": 7, "viewer_id": "42"}
+    viewer = SimpleNamespace(id="42")
+    autre = SimpleNamespace(id="99")
+    assert c._corriger(echange, autre, set(), "Autre", "bonne réponse") is None          # pas le droit
+    assert c._corriger(echange, viewer, set(), "Moustik", "") .startswith("écris")      # destinataire, texte vide
+    assert c._corriger(echange, autre, {"vip"}, "Vip", "la bonne").startswith("noté")   # VIP
+    assert corrections == [(7, "la bonne", "Vip")]
+    assert "retrouve" in c._corriger(None, autre, {"moderator"}, "Modo", "x")
 
 
 @pytest.mark.asyncio

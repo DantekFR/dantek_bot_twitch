@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import re
 
@@ -102,7 +103,15 @@ class ChatCommands(commands.Component):
 
                     if resp.status == 200:
                         LOGGER.info("Message envoye via Helix (broadcaster=%s)", broadcaster_id)
-                        return True
+                        # identifiant Twitch du message (vrai au sens booléen) : sert à « !corrige » en réponse
+                        try:
+                            data = (json.loads(raw).get("data") or [{}])[0]
+                            if data.get("is_sent") is False:
+                                LOGGER.warning("Message retenu par Twitch : %s", data.get("drop_reason"))
+                                return False
+                            return data.get("message_id") or True
+                        except Exception:
+                            return True
                     if resp.status == 401:
                         LOGGER.error("Helix 401 : token mort, refresh immédiat déclenché.")
                         force_fn = getattr(self.bot, "force_refresh_now", None)
@@ -167,6 +176,18 @@ class ChatCommands(commands.Component):
         chatter = payload.chatter
         display = getattr(chatter, "display_name", None) or getattr(chatter, "name", "") or "viewer"
         roles, months = self._roles(chatter)
+
+        # « Répondre » à un message du bot avec « !corrige … » : corrige CETTE réponse-là
+        reply = getattr(payload, "reply", None)
+        corps = re.sub(r"^(@\w+\s+)+", "", text).strip()
+        if reply is not None and corps.lower().startswith("!corrige"):
+            self._storage_call("log_chat_message_v1", None, channel_id, vid, display, text, roles, months, False)
+            echange = self._storage_call("ia_echange_par_message", None, getattr(reply, "parent_message_id", ""))
+            reponse = self._corriger(echange, chatter, roles, display, corps[len("!corrige"):].strip())
+            if reponse:
+                await self._send_bot_message(f"@{display} {reponse}", channel_id)
+            return
+
         mentioned = extract_mention_question(text) is not None
 
         messages = None
@@ -185,13 +206,29 @@ class ChatCommands(commands.Component):
         if not answer:
             answer = "Je n'ai rien capté, redemande-moi."
         sent_text = f"@{display} {answer}"
-        if await self._send_bot_message(sent_text, channel_id):
+        envoye = await self._send_bot_message(sent_text, channel_id)
+        if envoye:
             # la réponse entre dans l'historique (statut bot) pour que le modèle reste cohérent
             self._storage_call("log_chat_message_v1", None, channel_id, str(self.bot.config.bot_id),
                                repondeur.chaine.bot_name, sent_text, {"bot"}, 0, True)
             self._storage_call("log_exchange", None, vid, display, text, answer)
             if messages:
-                repondeur.journaliser(channel_id, vid, display, "chat", messages, answer)
+                repondeur.journaliser(channel_id, vid, display, "chat", messages, answer, message_id=envoye)
+
+    def _corriger(self, echange, chatter, roles: set[str], display: str, texte: str) -> str | None:
+        """Enregistre une correction ; renvoie le message à afficher (None : pas le droit, on ne dit rien).
+        Autorisé : streamer, modos, VIP et la personne qui a reçu la réponse. Tout est relu après le live."""
+        destinataire = echange is not None and str(getattr(chatter, "id", "")) == str(echange["viewer_id"])
+        if not (roles & {"broadcaster", "moderator", "vip"} or destinataire):
+            return None
+        if echange is None:
+            return "je ne retrouve pas cette réponse (réponds directement à un de mes messages récents)."
+        texte = " ".join(texte.split())
+        if not texte:
+            return "écris la bonne réponse après !corrige."
+        self._storage_call("corriger_ia_echange", None, echange["id"], texte, display)
+        LOGGER.info("Correction de %s sur l'échange %s : %s", display, echange["id"], texte)
+        return "noté, merci ! Je m'en servirai pour m'entraîner."
 
     @commands.Component.listener()
     async def event_custom_redemption_add(self, payload) -> None:
@@ -202,23 +239,18 @@ class ChatCommands(commands.Component):
 
     @commands.command(name="corrige")
     async def cmd_corrige(self, ctx: commands.Context, *, texte: str = "") -> None:
-        """!corrige <bonne réponse> : corrige la dernière réponse de l'IA (toutes les corrections sont relues par
-        DanTek après le live). Autorisé : le streamer, les modos, les VIP et la personne qui a reçu cette réponse."""
+        """!corrige <bonne réponse> sans « Répondre » : corrige la dernière réponse de l'IA (10 min max).
+        Le plus fiable : « Répondre » au message du bot concerné (géré dans event_message)."""
+        if getattr(ctx.message, "reply", None) is not None:
+            return  # réponse à un message : déjà traité par event_message (la bonne réponse visée)
         chatter = ctx.chatter
-        texte = " ".join((texte or "").split())
         channel_id = self._resolve_broadcaster_id(ctx.message) or ""
         dernier = self._storage_call("dernier_ia_echange", None, channel_id)
         roles, _ = self._roles(chatter)
-        destinataire = dernier is not None and str(getattr(chatter, "id", "")) == str(dernier["viewer_id"])
-        if not (roles & {"broadcaster", "moderator", "vip"} or destinataire):
-            return
-        if not texte or dernier is None:
-            await ctx.reply("Rien à corriger (ou : !corrige <la bonne réponse>).")
-            return
-        par = getattr(chatter, "display_name", None) or getattr(chatter, "name", "modo")
-        self._storage_call("corriger_ia_echange", None, dernier["id"], texte, par)
-        LOGGER.info("Correction de %s sur l'échange %s : %s", par, dernier["id"], texte)
-        await ctx.reply("Noté, merci ! Je m'en servirai pour m'entraîner.")
+        display = getattr(chatter, "display_name", None) or getattr(chatter, "name", "viewer")
+        reponse = self._corriger(dernier, chatter, roles, display, texte or "")
+        if reponse:
+            await ctx.reply(reponse[0].upper() + reponse[1:])
 
     async def _handle_ai_mention(self, payload, question: str) -> None:
         question = " ".join((question or "").split())[:300]

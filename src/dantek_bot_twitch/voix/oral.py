@@ -141,20 +141,21 @@ class Oral:
         msgs = rep.messages(inputs)
         reponse = await rep.ask(msgs)
         t_ia = time.time() - t1
-        if reponse:
-            rep.journaliser(owner, owner, nom, "oral", msgs, reponse)
         mesures = {"texte": texte, "reponse": reponse, "duree_s": round(duree, 2), "stt_s": round(t_stt, 2),
                    "ia_s": round(t_ia, 2)}
         if not reponse:
             LOGGER.warning("Oral : pas de réponse de l'IA pour « %s »", texte)
             return mesures
+        envoye = None
         if self.cfg.chat:
             chat = getattr(self.bot, "commandes", None)
             if chat is not None:
                 envoi = f"@{nom} {reponse}"
-                if await chat._send_bot_message(envoi, owner):
+                envoye = await chat._send_bot_message(envoi, owner)
+                if envoye:
                     self.bot.storage.log_chat_message_v1(owner, str(self.bot.config.bot_id), rep.chaine.bot_name,
                                                          envoi, {"bot"}, 0, True)
+        rep.journaliser(owner, owner, nom, "oral", msgs, reponse, message_id=envoye)
         audio, t_tts = await self.tts.dire(reponse)
         mesures["tts_s"] = round(t_tts, 2)
         mesures["avant_voix_s"] = round(time.time() - t0, 2)
