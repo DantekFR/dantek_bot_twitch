@@ -102,7 +102,12 @@ OVERLAY_PORT=8790
   | Abonnements offerts 50+ | écran bleu « :( », pseudo et nombre en très gros | combo, rang SS (50+) puis SSS (100+), flash et secousse |
 
   Fenêtre « Dantekos parle » : terminal fond vert aux couleurs bleues en dev, boîte de dialogue RPG en gaming.
-  Sons `coin.ogg` / `ding.ogg` synthétisés (`E:\DanTek\Rushs\outils\bot\sons_overlay.py`).
+  Bruitages (tous synthétisés, ils évoquent les références sans reprendre de vrais sons : pas de musique ni de son
+  protégé sur le stream) : gaming = « vie gagnée » 8-bit (sub), gerbe de cristal façon MMO (level up), coffre qui
+  résiste puis fanfare d'exploit de 3 s (bits), tambours + cor de guerre + klaxon (raid), coups de jeu de combat à chaque
+  hit puis coup final (subs offerts) ; dev = clavier mécanique à chaque lettre tapée, flot de données gauche → droite
+  (bits), capture de paquets qui s'emballe + alarme IDS (raid), un bip par conteneur + serveurs qui montent en régime
+  (subs offerts). Sons (`E:\DanTek\Rushs\outils\bot\sons_overlay.py`).
 
   Hommages en texte et en formes seulement (aucun logo, image ni son repris). Essai :
   `http://<IP>:8790/overlay/test?genre=cadeau&nom=X&nombre=100`, ou dans la page `?demo=anime` (tout le catalogue) /
