@@ -49,6 +49,7 @@ class Paiement:
 async def test_creation_doublon_et_invalide(tmp_path):
     bot, envoyes = faux_bot(tmp_path)
     cp = CommandesPerso(bot)
+    cp.validation = False  # COMMANDE_PERSO_VALIDATION=0 : active tout de suite
     p = Paiement("!capitaine Mon capitaine est le meilleur")
     await cp.traiter(p)
     assert p.etat == "valide" and "!capitaine est active jusqu'au" in envoyes[-1]
@@ -90,3 +91,36 @@ def test_expiration_prolongation_suppression(tmp_path):
     assert db.supprimer_commande("vieille") and db.commande_active("vieille") is None
     assert not db.supprimer_commande("vieille")
     assert db.prolonger_commande("vieille", 86400) and db.commande_active("vieille")  # +7 jours la réactive
+
+
+@pytest.mark.asyncio
+async def test_validation_par_dantek(tmp_path):
+    """Par défaut, la commande attend DanTek : acceptée -> active 7 jours, échange validé ; refusée -> points rendus."""
+    bot, envoyes = faux_bot(tmp_path)
+    cp = CommandesPerso(bot)
+    cp.reward_id = "R"
+    statuts = []
+
+    async def statut(reward_id, redemption_id, s):
+        statuts.append((reward_id, redemption_id, s))
+        return True
+    cp._statut_twitch = statut
+    p = Paiement("!capitaine Mon capitaine est le meilleur")
+    p.id = "E1"
+    await cp.traiter(p)
+    assert p.etat is None and "en attente de validation" in envoyes[-1]  # l'échange reste en attente sur Twitch
+    assert bot.storage.commande_active("capitaine") is None
+    autre = Paiement("!capitaine autre", uid="43", nom="Moustik")
+    await cp.traiter(autre)
+    assert autre.etat == "rembourse"  # le nom est réservé tant que la première attend
+    assert await cp.accepter("!Capitaine") is None
+    assert bot.storage.commande_active("capitaine")["expire_le"] > time.time() + 6.9 * 86400
+    assert statuts[-1] == ("R", "E1", "FULFILLED") and "validée et active" in envoyes[-1]
+    assert "pas de commande" in await cp.accepter("capitaine")  # déjà acceptée
+
+    p2 = Paiement("!pirate Arrr", uid="44", nom="Kiwi")
+    p2.id = "E2"
+    await cp.traiter(p2)
+    assert await cp.refuser("pirate") is None
+    assert statuts[-1] == ("R", "E2", "CANCELED") and "remboursés" in envoyes[-1]
+    assert bot.storage.commande_active("pirate") is None and not bot.storage.prolonger_commande("pirate", 86400)

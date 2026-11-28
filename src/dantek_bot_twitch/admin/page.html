@@ -163,7 +163,7 @@
   <a href="#alertes" data-lien="alertes"><i>⚡</i>Alertes</a>
   <a href="#dantekos" data-lien="dantekos"><i>›_</i>Dantekos</a>
   <a href="#classement" data-lien="classement"><i>★</i>Classement</a>
-  <a href="#commandes" data-lien="commandes"><i>!</i>Commandes</a>
+  <a href="#commandes" data-lien="commandes"><i>!</i>Commandes <span class="pastille or" id="nb-attente" style="display:none;margin-left:auto"></span></a>
   <a href="#recompenses" data-lien="recompenses"><i>◈</i>Récompenses</a>
   <a href="#reglages" data-lien="reglages"><i>⚙</i>Réglages</a>
   <a href="#journal" data-lien="journal"><i>≡</i>Journal</a>
@@ -406,7 +406,9 @@
       const m = JSON.parse(ev.data);
       if (m.type === "alerte") activite(`<span class="pastille or">${esc(NOMS[m.genre] || m.genre)}</span> <b>${esc(m.nom)}</b>` +
         (m.nombre ? ` · ${esc(m.nombre)}` : "") + (m.mois ? ` · ${esc(m.mois)} mois` : ""));
-      if (m.type === "commande") activite(`<span class="pastille or">commande</span> <b>!${esc(m.nom)}</b> créée par ${esc(m.auteur)}`);
+      if (m.type === "commande") { activite(`<span class="pastille or">commande</span> <b>!${esc(m.nom)}</b> ${m.statut === "attente"
+        ? "proposée" : "créée"} par ${esc(m.auteur)}${m.statut === "attente" ? ` · <a href="#commandes">à valider</a>` : ""}`);
+        if (m.statut === "attente") { toast(`!${m.nom} attend ta validation`); api("commandes").then(r => majAttente(r.commandes)).catch(() => {}); } }
       if (m.type === "parle") activite(`<span class="pastille bleu">Dantekos</span> ${m.auteur ? `<b>${esc(m.auteur)}</b> · ` : ""}${esc(m.texte)}`);
       if (m.type === "classement") { if (!premier && m.evenement) activite(`<span class="pastille">${esc(m.evenement)}</span> ` +
         `${m.nom ? `<b>${esc(m.nom)}</b> ` : ""}${m.numero ? `· correction n°${esc(m.numero)}` : ""}`); premier = false; }
@@ -558,16 +560,21 @@
     try {
       const r = await api("commandes");
       $("c-info").textContent = !r.actif ? "Commandes perso coupées (COMMANDES_PERSO=0)."
-        : `Créées avec la récompense « Crée ta commande texte » (${r.recompense ? "prête, à activer dans Récompenses" : "absente"}) · `
-          + `valables ${r.jours} jours · une utilisation par heure et par personne.`;
+        : `Créées avec la récompense « Crée ta commande texte » (${r.recompense ? "gérée par le bot" : "absente"}) · `
+          + `à valider ici ou avec !accepte / !refuse dans le chat (toi et les modos) · valables ${r.jours} jours · une utilisation par heure et par personne.`;
+      majAttente(r.commandes);
       $("commandes").innerHTML = r.commandes.length ? r.commandes.map(c => {
-        const s = c.expire_le - r.maintenant, active = c.actif && s > 0;
-        return `<tr data-nom="${esc(c.nom)}"><td><b class="mono">!${esc(c.nom)}</b></td><td>${esc(c.texte)}</td>
+        const s = c.expire_le - r.maintenant, active = c.actif && s > 0, attente = c.statut === "attente";
+        const etat = attente ? `<span class="pastille bleu">à valider</span>` : c.statut === "refusee" ? `<span class="pastille gris">refusée</span>`
+          : `<span class="pastille ${active ? (s < 86400 ? "or" : "") : "gris"}">${active ? reste(s) : "expirée"}</span>`;
+        const actions = attente ? `<button class="btn petit vert" data-action="accepter">Accepter</button>
+            <button class="btn petit fantome" data-action="refuser">Refuser</button>`
+          : c.statut === "refusee" ? "" : `${active ? `<button class="btn petit fantome" data-action="supprimer">Supprimer</button>` : ""}
+            <button class="btn petit" data-action="prolonger">+7 jours</button>`;
+        return `<tr data-nom="${esc(c.nom)}"${attente ? ' style="background:rgba(59,130,246,.08)"' : ""}><td><b class="mono">!${esc(c.nom)}</b></td><td>${esc(c.texte)}</td>
           <td>${esc(c.createur)}<div class="legende">${heure(c.cree_le)}</div></td>
-          <td class="num"><span class="pastille ${active ? (s < 86400 ? "or" : "") : "gris"}">${active ? reste(s) : "expirée"}</span></td>
-          <td class="num">${c.utilisations}</td>
-          <td><div class="rangee">${active ? `<button class="btn petit fantome" data-action="supprimer">Supprimer</button>` : ""}
-            <button class="btn petit" data-action="prolonger">+7 jours</button></div></td></tr>`; }).join("")
+          <td class="num">${etat}</td><td class="num">${attente ? "" : c.utilisations}</td>
+          <td><div class="rangee">${actions}</div></td></tr>`; }).join("")
         : `<tr><td colspan="6" class="vide">Aucune commande pour l'instant.</td></tr>`;
     } catch (e) { toast(e.message, true); }
   }
@@ -575,11 +582,19 @@
     const b = e.target.closest("[data-action]"); if (!b) return;
     const nom = b.closest("tr").dataset.nom, action = b.dataset.action;
     if (action === "supprimer" && !confirm(`Supprimer !${nom} tout de suite ?`)) return;
+    if (action === "refuser" && !confirm(`Refuser !${nom} ? Le viewer récupère ses points.`)) return;
     try { await api(`commandes/${encodeURIComponent(nom)}`, { action, jours: 7 });
-      toast(action === "supprimer" ? `!${nom} supprimée` : `!${nom} prolongée de 7 jours`); commandes(); }
+      toast({ supprimer: `!${nom} supprimée`, prolonger: `!${nom} prolongée de 7 jours`, accepter: `!${nom} acceptée`,
+              refuser: `!${nom} refusée, points rendus` }[action]); commandes(); }
     catch (err) { toast(err.message, true); }
   });
   $("c-rafraichir").onclick = commandes;
+  function majAttente(liste) {
+    const n = liste.filter(c => c.statut === "attente").length, b = $("nb-attente");
+    b.textContent = n; b.style.display = n ? "" : "none";
+  }
+  setInterval(() => api("commandes").then(r => { majAttente(r.commandes); if (location.hash === "#commandes") commandes(); })
+    .catch(() => {}), 15000);
 
   // ---------- réglages et journal ----------
   async function reglages() {

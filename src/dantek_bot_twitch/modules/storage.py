@@ -101,6 +101,12 @@ class Database:
                     utilisations INTEGER NOT NULL DEFAULT 0
                 );
             """)
+            # validation par DanTek : statut attente | active | refusee ; échange Twitch à valider ou rembourser
+            cols_cp = {r["name"] for r in self.conn.execute("PRAGMA table_info(commandes_perso)")}
+            for name, ddl in (("statut", "TEXT NOT NULL DEFAULT 'active'"), ("reward_id", "TEXT"),
+                              ("redemption_id", "TEXT")):
+                if name not in cols_cp:
+                    self.conn.execute(f"ALTER TABLE commandes_perso ADD COLUMN {name} {ddl}")
             # Votes du chat pour les meilleures corrections (top 3 des correcteurs de la semaine)
             self.conn.executescript("""
                 CREATE TABLE IF NOT EXISTS votes_corrections (
@@ -233,19 +239,43 @@ class Database:
 
     # --- Commandes texte des viewers ---
 
-    def creer_commande(self, nom: str, texte: str, createur: str, createur_id: str, duree_s: int) -> bool:
-        """Crée !nom. False si une commande active porte déjà ce nom (une commande expirée peut être reprise)."""
+    def creer_commande(self, nom: str, texte: str, createur: str, createur_id: str, duree_s: int,
+                       attente: bool = False, reward_id: str = "", redemption_id: str = "") -> bool:
+        """Crée !nom (active tout de suite, ou en attente de validation par DanTek). False si une commande active
+        ou en attente porte déjà ce nom (une commande expirée ou refusée peut être reprise)."""
         maintenant = int(time.time())
         with self._lock:
-            row = self.conn.execute("SELECT actif, expire_le FROM commandes_perso WHERE nom=?", (nom,)).fetchone()
-            if row and row["actif"] and row["expire_le"] > maintenant:
+            row = self.conn.execute("SELECT actif, expire_le, statut FROM commandes_perso WHERE nom=?", (nom,)).fetchone()
+            if row and (row["statut"] == "attente" or (row["actif"] and row["expire_le"] > maintenant)):
                 return False
             self.conn.execute(
                 "INSERT OR REPLACE INTO commandes_perso (nom, texte, createur, createur_id, cree_le, expire_le, actif, "
-                "utilisations) VALUES (?, ?, ?, ?, ?, ?, 1, 0)",
-                (nom, texte, createur, str(createur_id), maintenant, maintenant + int(duree_s)))
+                "utilisations, statut, reward_id, redemption_id) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+                (nom, texte, createur, str(createur_id), maintenant, maintenant + int(duree_s), 0 if attente else 1,
+                 "attente" if attente else "active", reward_id, redemption_id))
             self.conn.commit()
             return True
+
+    def accepter_commande(self, nom: str, duree_s: int) -> dict | None:
+        """Validation par DanTek : la commande devient active pour duree_s à partir de maintenant."""
+        maintenant = int(time.time())
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM commandes_perso WHERE nom=? AND statut='attente'", (nom,)).fetchone()
+            if row is None:
+                return None
+            self.conn.execute("UPDATE commandes_perso SET statut='active', actif=1, cree_le=?, expire_le=? WHERE nom=?",
+                              (maintenant, maintenant + int(duree_s), nom))
+            self.conn.commit()
+        return dict(row) | {"expire_le": maintenant + int(duree_s)}
+
+    def refuser_commande(self, nom: str) -> dict | None:
+        with self._lock:
+            row = self.conn.execute("SELECT * FROM commandes_perso WHERE nom=? AND statut='attente'", (nom,)).fetchone()
+            if row is None:
+                return None
+            self.conn.execute("UPDATE commandes_perso SET statut='refusee', actif=0 WHERE nom=?", (nom,))
+            self.conn.commit()
+        return dict(row)
 
     def commande_active(self, nom: str) -> sqlite3.Row | None:
         with self._lock:
@@ -271,7 +301,7 @@ class Database:
         with self._lock:
             rows = self.conn.execute(
                 "SELECT * FROM commandes_perso " + ("" if toutes else "WHERE actif=1 AND expire_le>? ") +
-                "ORDER BY actif DESC, expire_le DESC", () if toutes else (int(time.time()),)).fetchall()
+                "ORDER BY statut='attente' DESC, actif DESC, expire_le DESC", () if toutes else (int(time.time()),)).fetchall()
         return [dict(r) for r in rows]
 
     def supprimer_commande(self, nom: str) -> bool:
@@ -285,7 +315,7 @@ class Database:
         maintenant = int(time.time())
         with self._lock:
             cur = self.conn.execute(
-                "UPDATE commandes_perso SET expire_le=MAX(expire_le, ?)+?, actif=1 WHERE nom=?",
+                "UPDATE commandes_perso SET expire_le=MAX(expire_le, ?)+?, actif=1 WHERE nom=? AND statut='active'",
                 (maintenant, int(duree_s), nom))
             self.conn.commit()
             return cur.rowcount == 1

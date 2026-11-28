@@ -1,7 +1,8 @@
 """Commandes texte créées par les viewers avec leurs points de chaîne, valables 7 jours.
 
-Le viewer échange la récompense « Crée ta commande texte (7 jours) » en écrivant `!nom le texte` : le bot crée la
-commande, la confirme dans le chat, et la désactive tout seul au bout de 7 jours (message dans le chat).
+Le viewer échange la récompense « Crée ta commande texte (7 jours) » en écrivant `!nom le texte`. La commande attend
+la validation de DanTek (interface /admin, ou !accepte nom / !refuse nom dans le chat) : acceptée, elle est active 7 jours
+puis se désactive toute seule (message dans le chat) ; refusée, Twitch rend les points au viewer.
 Chaque personne peut l'utiliser une fois par heure (le streamer n'y est pas soumis). Nom déjà pris ou invalide :
 points remboursés. La récompense est créée DÉSACTIVÉE : DanTek l'active dans l'interface (/admin, Récompenses).
 
@@ -9,6 +10,7 @@ Réglages (.env) :
   COMMANDES_PERSO=1                 (0 pour couper)
   COMMANDE_PERSO_TITRE=Crée ta commande texte (7 jours)
   COMMANDE_PERSO_COUT=7000          COMMANDE_PERSO_JOURS=7          COMMANDE_PERSO_DELAI=3600 (secondes, par personne)
+  COMMANDE_PERSO_VALIDATION=1       (0 : active tout de suite, sans validation)
 """
 
 import asyncio
@@ -28,7 +30,7 @@ PARIS = ZoneInfo("Europe/Paris")
 NOM_VALIDE = re.compile(r"^[a-z0-9_àâäéèêëîïôöùûüç]{2,20}$")
 LIEN = re.compile(r"(https?://|www\.|\b[\w-]+\.(com|fr|net|org|gg|tv|io|ly|me|xyz)\b)", re.IGNORECASE)
 # commandes du bot (et usuelles) qu'un viewer ne peut pas prendre
-RESERVEES = {"corrige", "vote", "classement", "test", "discord", "love", "commandes", "commande", "mod", "ban",
+RESERVEES = {"corrige", "vote", "classement", "test", "discord", "love", "commandes", "commande", "accepte", "refuse", "mod", "ban",
              "help", "aide", "so", "shoutout", "uptime", "followage", "title", "game"}
 
 
@@ -62,6 +64,8 @@ class CommandesPerso:
         self.cout = int(e("COMMANDE_PERSO_COUT", "7000"))
         self.jours = int(e("COMMANDE_PERSO_JOURS", "7"))
         self.delai = Delai(float(e("COMMANDE_PERSO_DELAI", "3600")))
+        # validation par DanTek avant activation (COMMANDE_PERSO_VALIDATION=0 : active tout de suite)
+        self.validation = e("COMMANDE_PERSO_VALIDATION", "1") == "1"
         self.reward_id: str | None = None
         self._taches: list[asyncio.Task] = []
 
@@ -93,7 +97,7 @@ class CommandesPerso:
                         return rw["id"]
             body = {"title": self.titre, "cost": self.cout, "is_user_input_required": True, "is_enabled": False,
                     "prompt": (f"Écris le nom puis le texte, ex. : !capitaine Mon capitaine est le meilleur. "
-                               f"Active {self.jours} jours, 1 fois par heure par personne."),
+                               f"Validée par DanTek, active {self.jours} jours."),
                     "background_color": "#E8A317", "should_redemptions_skip_request_queue": False}
             async with s.post(HELIX, params={"broadcaster_id": owner}, headers=h, json=body) as r:
                 data = await r.json()
@@ -141,25 +145,80 @@ class CommandesPerso:
                 await envoyer(f"@{nom_viewer} {r}. Tes points sont remboursés.", owner)
                 return
             nom, texte = r
-            if not self.bot.storage.creer_commande(nom, texte, nom_viewer, str(p.user.id), self.duree_s):
+            if not self.bot.storage.creer_commande(nom, texte, nom_viewer, str(p.user.id), self.duree_s,
+                                                   attente=self.validation, reward_id=self.reward_id or "",
+                                                   redemption_id=str(getattr(p, "id", "") or "")):
                 await p.refund(token_for=owner)
                 await envoyer(f"@{nom_viewer} !{nom} existe déjà, choisis un autre nom. Tes points sont remboursés.", owner)
                 return
+            overlay = getattr(self.bot, "overlay", None)
+            if self.validation:
+                # l'échange reste « en attente » sur Twitch : validé ou remboursé quand DanTek décide
+                await envoyer(f"@{nom_viewer} ta commande !{nom} est en attente de validation par DanTek.", owner)
+                LOGGER.info("Commande perso !%s proposée par %s (en attente) : %s", nom, nom_viewer, texte)
+                if overlay is not None:
+                    overlay.diffuser("commande", nom=nom, auteur=nom_viewer, statut="attente")
+                return
             await p.fulfill(token_for=owner)
-            fin = datetime.now(PARIS).timestamp() + self.duree_s
-            jour = datetime.fromtimestamp(fin, PARIS).strftime("%d/%m à %Hh%M")
-            await envoyer(f"@{nom_viewer} ta commande !{nom} est active jusqu'au {jour} "
+            await envoyer(f"@{nom_viewer} ta commande !{nom} est active jusqu'au {self._fin(self.duree_s)} "
                           f"(utilisable une fois par heure par personne).", owner)
             LOGGER.info("Commande perso !%s créée par %s : %s", nom, nom_viewer, texte)
-            overlay = getattr(self.bot, "overlay", None)
             if overlay is not None:
-                overlay.diffuser("commande", nom=nom, auteur=nom_viewer)
+                overlay.diffuser("commande", nom=nom, auteur=nom_viewer, statut="active")
         except Exception as exc:
             LOGGER.exception("Commande perso : erreur (%s), remboursement.", exc)
             try:
                 await p.refund(token_for=owner)
             except Exception:
                 pass
+
+    @staticmethod
+    def _fin(duree_s: int) -> str:
+        return datetime.fromtimestamp(datetime.now(PARIS).timestamp() + duree_s, PARIS).strftime("%d/%m à %Hh%M")
+
+    # --- validation par DanTek ---
+
+    async def _statut_twitch(self, reward_id: str, redemption_id: str, statut: str) -> bool:
+        """Marque l'échange de points FULFILLED (validé) ou CANCELED (points rendus au viewer)."""
+        h = self._headers()
+        if h is None or not reward_id or not redemption_id:
+            return False
+        params = {"broadcaster_id": self.bot.config.owner_id, "reward_id": reward_id, "id": redemption_id}
+        try:
+            async with aiohttp.ClientSession() as s:
+                async with s.patch(f"{HELIX}/redemptions", params=params, headers=h, json={"status": statut},
+                                   timeout=aiohttp.ClientTimeout(total=10)) as r:
+                    if r.status != 200:
+                        LOGGER.warning("Échange %s -> %s : HTTP %s %s", redemption_id, statut, r.status, (await r.text())[:200])
+                        return False
+                    return True
+        except Exception as exc:
+            LOGGER.warning("Échange %s -> %s : %s", redemption_id, statut, exc)
+            return False
+
+    async def accepter(self, nom: str) -> str | None:
+        """DanTek accepte : active 7 jours à partir de maintenant, échange validé. Renvoie une erreur ou None."""
+        c = self.bot.storage.accepter_commande(nom.lower().lstrip("!"), self.duree_s)
+        if c is None:
+            return f"pas de commande !{nom} en attente"
+        await self._statut_twitch(c.get("reward_id") or "", c.get("redemption_id") or "", "FULFILLED")
+        await self.bot.commandes._send_bot_message(
+            f"@{c['createur']} ta commande !{c['nom']} est validée et active jusqu'au {self._fin(self.duree_s)} "
+            f"(utilisable une fois par heure par personne).", self.bot.config.owner_id)
+        LOGGER.info("Commande perso !%s acceptée.", c["nom"])
+        return None
+
+    async def refuser(self, nom: str) -> str | None:
+        """DanTek refuse : l'échange est annulé, Twitch rend les points au viewer."""
+        c = self.bot.storage.refuser_commande(nom.lower().lstrip("!"))
+        if c is None:
+            return f"pas de commande !{nom} en attente"
+        rembourse = await self._statut_twitch(c.get("reward_id") or "", c.get("redemption_id") or "", "CANCELED")
+        await self.bot.commandes._send_bot_message(
+            f"@{c['createur']} ta commande !{c['nom']} n'a pas été retenue"
+            + (", tes points sont remboursés." if rembourse else "."), self.bot.config.owner_id)
+        LOGGER.info("Commande perso !%s refusée (remboursée : %s).", c["nom"], rembourse)
+        return None
 
     # --- utilisation dans le chat ---
 

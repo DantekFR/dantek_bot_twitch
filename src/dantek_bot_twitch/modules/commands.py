@@ -339,6 +339,29 @@ class ChatCommands(commands.Component):
         if recompense is not None:
             recompense.recevoir(payload)
 
+    async def _valider_commande(self, ctx: commands.Context, nom: str, accepter: bool) -> None:
+        """!accepte nom / !refuse nom : streamer et modos (validation des commandes texte des viewers)."""
+        roles, _ = self._roles(ctx.chatter)
+        perso = getattr(self.bot, "commandes_perso", None)
+        if not roles & {"broadcaster", "moderator"} or perso is None:
+            return
+        nom = (nom or "").strip().split(" ")[0]
+        if not nom:
+            attente = [c["nom"] for c in self.bot.storage.liste_commandes(toutes=True) if c.get("statut") == "attente"]
+            await ctx.reply("En attente : " + (" ".join(f"!{n}" for n in attente) if attente else "aucune"))
+            return
+        erreur = await (perso.accepter(nom) if accepter else perso.refuser(nom))
+        if erreur:
+            await ctx.reply(erreur[0].upper() + erreur[1:] + ".")
+
+    @commands.command(name="accepte")
+    async def cmd_accepte(self, ctx: commands.Context, *, nom: str = "") -> None:
+        await self._valider_commande(ctx, nom, True)
+
+    @commands.command(name="refuse")
+    async def cmd_refuse(self, ctx: commands.Context, *, nom: str = "") -> None:
+        await self._valider_commande(ctx, nom, False)
+
     @commands.command(name="commandes")
     async def cmd_commandes(self, ctx: commands.Context) -> None:
         """Liste des commandes texte créées par les viewers (actives)."""

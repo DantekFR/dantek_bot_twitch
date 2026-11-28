@@ -325,6 +325,15 @@ class Admin:
             return web.json_response({"erreur": "mémoire du bot indisponible"}, status=409)
         nom, p = request.match_info["nom"].lower(), await self._json(request)
         action = p.get("action")
+        if action in ("accepter", "refuser"):
+            perso = getattr(self.bot, "commandes_perso", None)
+            if perso is None:
+                return web.json_response({"erreur": "commandes perso coupées"}, status=409)
+            erreur = await (perso.accepter(nom) if action == "accepter" else perso.refuser(nom))
+            if erreur:
+                return web.json_response({"erreur": erreur}, status=404)
+            LOGGER.info("Interface : commande perso !%s : %s", nom, action)
+            return web.json_response({"ok": True})
         if action == "supprimer":
             ok = storage.supprimer_commande(nom)
         elif action == "prolonger":
