@@ -192,3 +192,34 @@ def test_morceaux_emotes():
                                       N(type="emote", text="Kappa", emote=N(id="25"))])
     assert morceaux(p) == [{"t": "yo "}, {"e": "25", "t": "Kappa"}]
     assert morceaux(N(text="brut", fragments=[])) == [{"t": "brut"}]
+
+
+def test_dernier_follow_twitch(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from dantek_bot_twitch.overlay import serveur
+
+    class Rep:
+        status = 200
+        async def json(self):
+            return {"data": [{"user_name": "Kaosporthis", "user_login": "kaosporthis"}]}
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *a):
+            return False
+
+    class Session:
+        def get(self, url, **kw):
+            assert kw["params"]["first"] == 1
+            return Rep()
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, *a):
+            return False
+
+    monkeypatch.setattr(serveur.aiohttp, "ClientSession", Session)
+    bot = SimpleNamespace(config=SimpleNamespace(data_dir=tmp_path, owner_id="1", twitch_client_id="c"),
+                          token_store=SimpleNamespace(get=lambda r: {"access_token": "x"}))
+    ov = serveur.Overlay(bot)
+    ov.derniers = {"sub": {"nom": "thelselive"}}
+    asyncio.run(ov.dernier_follow_twitch())
+    assert ov.derniers == {"sub": {"nom": "thelselive"}, "follow": {"nom": "Kaosporthis"}}

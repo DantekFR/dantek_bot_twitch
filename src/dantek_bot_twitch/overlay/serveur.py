@@ -18,6 +18,8 @@ Réseau local seulement : ne jamais ouvrir ce port sur Internet.
 
 import asyncio
 import json
+
+import aiohttp
 import logging
 import os
 from collections import deque
@@ -47,6 +49,7 @@ class Overlay:
         self.hote, self.port = hote, int(port)
         self._abonnes: set[asyncio.Queue] = set()
         self._runner: web.AppRunner | None = None
+        self._tache_follow: asyncio.Task | None = None
         self._chat: deque = deque(maxlen=30)   # derniers messages : une page rechargée retrouve le chat
         self._fichier_derniers = self._chemin_derniers()
         self.derniers = self._lire_derniers()
@@ -84,6 +87,37 @@ class Overlay:
             except OSError as exc:
                 LOGGER.debug("Derniers non enregistrés : %s", exc)
         self.diffuser("derniers", derniers=self.derniers)
+
+    async def dernier_follow_twitch(self) -> None:
+        """Dernier follower lu sur Twitch (Helix /channels/followers, token streamer avec moderator:read:followers) :
+        rattrape les follows arrivés pendant que le bot était coupé. (Twitch ne donne pas de « dernier sub » : sub et
+        sub offert viennent des événements, gardés dans overlay_derniers.json.)"""
+        store, cfg = getattr(self.bot, "token_store", None), getattr(self.bot, "config", None)
+        token = ((store.get("streamer") or {}).get("access_token") if store else None)
+        if not token or cfg is None:
+            return
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get("https://api.twitch.tv/helix/channels/followers",
+                                       params={"broadcaster_id": cfg.owner_id, "first": 1},
+                                       headers={"Authorization": f"Bearer {token}", "Client-Id": cfg.twitch_client_id},
+                                       timeout=aiohttp.ClientTimeout(total=8)) as resp:
+                    if resp.status != 200:
+                        LOGGER.info("Dernier follow Twitch : HTTP %s", resp.status)
+                        return
+                    data = (await resp.json()).get("data") or []
+        except Exception as exc:
+            LOGGER.debug("Dernier follow Twitch : %s", exc)
+            return
+        nom = data[0].get("user_name") or data[0].get("user_login") if data else None
+        if nom and (self.derniers.get("follow") or {}).get("nom") != nom:
+            self.noter_dernier("follow", nom)
+            LOGGER.info("Dernier follow (Twitch) : %s", nom)
+
+    async def _boucle_follow(self) -> None:
+        while True:
+            await self.dernier_follow_twitch()
+            await asyncio.sleep(600)
 
     def chat(self, id_: str, auteur_id: str, nom: str, couleur: str, morceaux: list[dict]) -> None:
         """Message du chat affiché dans la scène DISCUSSION. morceaux : [{"t": texte} | {"e": id d'emote}]"""
@@ -200,8 +234,11 @@ class Overlay:
         await self._runner.setup()
         await web.TCPSite(self._runner, self.hote, self.port).start()
         LOGGER.info("Overlay prêt : http://%s:%d/overlay", self.hote, self.port)
+        self._tache_follow = asyncio.create_task(self._boucle_follow())
 
     async def arreter(self) -> None:
+        if self._tache_follow is not None:
+            self._tache_follow.cancel()
         if self._runner is not None:
             await self._runner.cleanup()
 
