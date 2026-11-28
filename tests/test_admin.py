@@ -44,6 +44,28 @@ def test_ip_autorisee(monkeypatch):
     assert not ip_autorisee("192.168.1.50") and not ip_autorisee(None) and not ip_autorisee("n'importe quoi")
 
 
+@pytest.mark.asyncio
+async def test_voix_eteinte_signalee(tmp_path, monkeypatch):
+    """Module de voix activé mais serveur TTS éteint : l'état doit le dire (plus de faux « Active »)."""
+    from dantek_bot_twitch.admin.api import joignable
+
+    monkeypatch.delenv("ADMIN_IPS", raising=False)
+    assert not await joignable("") and not await joignable("http://127.0.0.1:1")
+    oral = SimpleNamespace(cfg=SimpleNamespace(tts="http", tts_url="http://127.0.0.1:1", stt="whisper",
+                                               whisper_url="http://127.0.0.1:1"),
+                           tts=SimpleNamespace(nom="http"), stt=SimpleNamespace(nom="whisper"))
+    bot = faux_bot(tmp_path, oral=oral)
+    bot.config.ollama_url = "http://127.0.0.1:1"
+    _, c = await client_pour(bot)
+    try:
+        assert await joignable(str(c.make_url("/")))  # un serveur qui tourne est bien vu
+        e = await (await c.get("/admin/api/etat")).json()
+        assert e["voix"]["actif"] and not e["voix"]["tts_ok"] and not e["voix"]["stt_ok"]
+        assert not e["ia"]["joignable"]
+    finally:
+        await c.close()
+
+
 def test_journal_utf16_de_powershell(tmp_path):
     from dantek_bot_twitch.admin.api import lire_fin
 

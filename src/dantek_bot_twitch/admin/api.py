@@ -76,6 +76,27 @@ def lire_fin(chemin: Path, octets: int = 400_000) -> list[str]:
     return [l.rstrip("\r") for l in texte.splitlines() if l.strip("\x00 ")]
 
 
+async def joignable(url: str, delai: float = 1.5) -> bool:
+    """Le serveur derrière cette adresse accepte-t-il une connexion ? (voix, Whisper, Ollama du Deck)"""
+    from urllib.parse import urlparse
+
+    if not url:
+        return False
+    u = urlparse(url if "://" in url else f"http://{url}")
+    if not u.hostname:
+        return False
+    try:
+        _, w = await asyncio.wait_for(asyncio.open_connection(u.hostname, u.port or (443 if u.scheme == "https" else 80)), delai)
+        w.close()
+        return True
+    except Exception:
+        return False
+
+
+async def _faux() -> bool:
+    return False
+
+
 def masquer(ligne: str) -> str:
     return SECRET.sub(lambda m: m.group(1) + " ***", ligne)
 
@@ -119,15 +140,24 @@ class Admin:
         oral = getattr(b, "oral", None)
         rec = getattr(b, "recompense", None)
         en_live = bool(live is not None and getattr(live, "started_at", None))
+        # module activé ≠ serveur allumé : on vérifie que la voix (TTS), l'écoute (STT) et l'IA du Deck répondent
+        vcfg = getattr(oral, "cfg", None)
+        ollama = getattr(cfg, "ollama_url", "")
+        stt = getattr(vcfg, "stt", "")
+        url_tts = getattr(vcfg, "tts_url", "") if getattr(vcfg, "tts", "aucun") == "http" else ""
+        url_stt = getattr(vcfg, "whisper_url", "") if stt == "whisper" else ollama
+        ia_ok, tts_ok, stt_ok = await asyncio.gather(
+            joignable(ollama), joignable(url_tts) if oral is not None else _faux(),
+            joignable(url_stt) if oral is not None else _faux())
         return web.json_response({
             "bot": {"twitch": bool(getattr(b, "bot_chat_token", None)), "depuis": int(self.demarre)},
             "live": {"en_live": en_live, "titre": getattr(live, "title", "") or "",
                      "categorie": getattr(live, "category", "") or "",
                      "debut": live.started_at.isoformat() if en_live else None},
             "ia": {"prompt": getattr(cfg, "ia_prompt", ""), "modele": getattr(cfg, "ollama_model", ""),
-                   "actif": getattr(b, "repondeur", None) is not None},
+                   "actif": getattr(b, "repondeur", None) is not None, "joignable": ia_ok},
             "voix": {"actif": oral is not None, "tts": getattr(getattr(oral, "tts", None), "nom", ""),
-                     "stt": getattr(getattr(oral, "stt", None), "nom", "")},
+                     "stt": getattr(getattr(oral, "stt", None), "nom", ""), "tts_ok": tts_ok, "stt_ok": stt_ok},
             "recompenses": {"actif": rec is not None, "modes": sorted(set((getattr(rec, "modes", {}) or {}).values())),
                             "dans_le_chat": bool(rec.dans_le_chat) if rec is not None else None},
             "overlay": {"pages": self.overlay.pages_ouvertes, "alertes": os.getenv("OVERLAY_ALERTES") == "1"},

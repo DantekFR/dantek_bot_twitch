@@ -360,17 +360,19 @@
   function voyant(id, ok) { const p = $(id); p.className = "point " + (ok === null ? "" : ok ? "ok" : "ko"); }
   async function etat() {
     let e; try { e = await api("etat"); } catch (err) { voyant("v-twitch", false); return; }
-    voyant("v-twitch", e.bot.twitch); voyant("v-ia", e.ia.actif); voyant("v-voix", e.voix.actif);
+    const iaOk = e.ia.actif && e.ia.joignable, voixOk = e.voix.actif && e.voix.tts_ok;
+    voyant("v-twitch", e.bot.twitch); voyant("v-ia", iaOk); voyant("v-voix", voixOk);
     voyant("v-overlay", e.overlay.pages > 0); $("v-overlay-t").textContent = `Overlay (${e.overlay.pages})`;
     $("live-point").className = "point " + (e.live.en_live ? "live" : "");
     $("live-etat").textContent = e.live.en_live ? "EN DIRECT" : "Hors ligne";
     $("live-titre").textContent = e.live.en_live ? `${e.live.categorie} · ${e.live.titre}` : "";
     $("t-twitch").textContent = e.bot.twitch ? "Connecté" : "Déconnecté";
     $("t-twitch-s").textContent = `bot lancé ${heure(e.bot.depuis)}`;
-    $("t-ia").textContent = e.ia.actif ? e.ia.modele : "Inactive";
-    $("t-ia-s").textContent = `prompt ${e.ia.prompt}`;
-    $("t-voix").textContent = e.voix.actif ? "Active" : "Coupée";
-    $("t-voix-s").textContent = e.voix.actif ? `écoute ${e.voix.stt || "?"} · parle ${e.voix.tts || "?"}` : "VOIX=1 dans le .env";
+    $("t-ia").textContent = !e.ia.actif ? "Inactive" : e.ia.joignable ? "En ligne" : "Injoignable";
+    $("t-ia-s").textContent = e.ia.actif && !e.ia.joignable ? `${e.ia.modele} · Steam Deck éteint ou Ollama arrêté` : `${e.ia.modele} · prompt ${e.ia.prompt}`;
+    $("t-voix").textContent = !e.voix.actif ? "Coupée" : voixOk ? "Active" : "Éteinte";
+    $("t-voix-s").textContent = !e.voix.actif ? "VOIX=1 dans le .env"
+      : `parole : ${e.voix.tts_ok ? "serveur en ligne" : "serveur de voix éteint (raccourci « Lancer la voix du bot »)"} · écoute : ${e.voix.stt_ok ? "en ligne" : "injoignable"}`;
     $("t-overlay").textContent = `${e.overlay.pages} page${e.overlay.pages > 1 ? "s" : ""}`;
     $("t-overlay-s").textContent = `sources OBS + aperçus · alertes maison ${e.overlay.alertes ? "actives" : "coupées"}`;
     $("t-rec").textContent = e.recompenses.actif ? `${e.recompenses.modes.length} active${e.recompenses.modes.length > 1 ? "s" : ""}` : "Coupées";
