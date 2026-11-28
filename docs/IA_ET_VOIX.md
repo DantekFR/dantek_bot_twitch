@@ -94,7 +94,7 @@ OVERLAY_PORT=8790
   | Alerte | Dev / tek | Gaming |
   | --- | --- | --- |
   | Follow (son) | « ding » de notification à deux notes | pièce ramassée 8-bit |
-  | Sub | `uv add abonnement` (`+ pseudo==1.0.0`) + « ding » | « 1-UP » + pièce |
+  | Sub | `uv add abonnement` (`+ pseudo==1.0.0`) + « ding » | « nouvelle classe débloquée : ABONNÉ NIV. 1 » sous le halo du level up (place prévue pour le perso du viewer) |
   | Réabonnement | `uptime` → `up 14 mois` + pseudo | « LEVEL UP ! NIV. 14 » + pseudo |
   | Bits | `mv -v` : les bits sont déplacés chez DanTek | coffre qui s'ouvre, « BUTIN PARTAGÉ ! » |
   | Raid | « INTRUSION DÉTECTÉE » : courbe + journal des connexions entrantes | RTS : « VOTRE BASE EST ENVAHIE ! », mini-carte |
@@ -103,7 +103,7 @@ OVERLAY_PORT=8790
 
   Fenêtre « Dantekos parle » : terminal fond vert aux couleurs bleues en dev, boîte de dialogue RPG en gaming.
   Bruitages (tous synthétisés, ils évoquent les références sans reprendre de vrais sons : pas de musique ni de son
-  protégé sur le stream) : gaming = « vie gagnée » 8-bit (sub), gerbe de cristal façon MMO (level up), coffre qui
+  protégé sur le stream) : gaming = « vie gagnée » 8-bit (sub), « quête accomplie » cor + harpe, CC0 (sub = nouvelle classe NIV. 1 et resub = level up), coffre qui
   résiste puis fanfare d'exploit de 3 s (bits), tambours + cor de guerre + klaxon (raid), coups de jeu de combat à chaque
   hit puis coup final (subs offerts) ; dev = vrai son de touche à chaque lettre tapée (enregistrement CC0, voir docs/CREDITS.md), flot de données gauche → droite
   (bits), capture de paquets qui s'emballe + alarme IDS (raid), un bip par conteneur + serveurs qui montent en régime
