@@ -127,7 +127,7 @@
   @keyframes rebond { from { transform: translateY(0); } to { transform: translateY(6px); } }
 
   /* --- Classement : trois lignes, sans blocs --- */
-  #classement { position: absolute; top: 44px; right: 52px; width: 380px; text-align: right; visibility: hidden;
+  #classement { position: absolute; top: 44px; left: 52px; width: 380px; text-align: left; visibility: hidden;
     text-shadow: var(--ombre); will-change: transform, opacity; }
   /* top 3 des correcteurs : les pseudos seuls, sans fond (affiché 1 minute quand quelqu'un tape !vote) */
   #classement ol { list-style: none; margin: 0; padding: 0; }
@@ -724,10 +724,10 @@
     const p = $("classement");
     if (p.style.visibility !== "visible") {
       gsap.set(p, { visibility: "visible" });
-      gsap.fromTo(p, { opacity: 0, x: 20 }, { opacity: 1, x: 0, duration: .5, ease: "power3.out" });
+      gsap.fromTo(p, { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: .5, ease: "power3.out" });
     }
     clearTimeout(minuteurPanneau);
-    if (!classementToujours) minuteurPanneau = setTimeout(() => gsap.to(p, { opacity: 0, x: 20, duration: .4,
+    if (!classementToujours) minuteurPanneau = setTimeout(() => gsap.to(p, { opacity: 0, x: -20, duration: .4,
       ease: "power2.in", onComplete: () => gsap.set(p, { visibility: "hidden" }) }), secondes * 1000);
   }
   function classement(c, evt) {
@@ -740,7 +740,7 @@
     // affiché seulement quand quelqu'un tape !vote (1 minute), et seulement s'il y a déjà des correcteurs
     if (c.top.length && (classementToujours || (evt && evt.evenement === "top3"))) {
       montrerPanneau(evt && evt.duree ? evt.duree : 60);
-      gsap.fromTo("#top li", { opacity: 0, x: 16 }, { opacity: 1, x: 0, duration: .4, ease: "power3.out", stagger: .12 });
+      gsap.fromTo("#top li", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: .4, ease: "power3.out", stagger: .12 });
     }
   }
 
