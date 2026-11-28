@@ -129,7 +129,8 @@ class Overlay:
         return web.json_response({"ok": True, "genre": request.query.get("genre", "follow")})
 
     async def demarrer(self) -> None:
-        self._runner = web.AppRunner(self.app())
+        # pas de journal d'accès : l'interface et les sources OBS interrogent sans arrêt, ça noierait le journal du bot
+        self._runner = web.AppRunner(self.app(), access_log=None)
         await self._runner.setup()
         await web.TCPSite(self._runner, self.hote, self.port).start()
         LOGGER.info("Overlay prêt : http://%s:%d/overlay", self.hote, self.port)
