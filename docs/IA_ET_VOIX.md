@@ -106,7 +106,7 @@ OVERLAY_PORT=8790
   protégé sur le stream) : gaming = « vie gagnée » 8-bit (sub), « quête accomplie » cor + harpe, CC0 (sub = nouvelle classe NIV. 1 et resub = level up), coffre qui
   résiste puis fanfare d'exploit de 3 s (bits), tambours + cor de guerre + klaxon (raid), coups de jeu de combat à chaque
   hit puis coup final (subs offerts) ; dev = vrai son de touche à chaque lettre tapée (enregistrement CC0, voir docs/CREDITS.md), flot de données gauche → droite
-  (bits), capture de paquets qui s'emballe + alarme IDS (raid), un bip par conteneur + serveurs qui montent en régime
+  (bits), modem 56k qui se connecte, CC0 (raid : connexions entrantes), un bip par conteneur + serveurs qui montent en régime
   (subs offerts). Sons (`E:\DanTek\Rushs\outils\bot\sons_overlay.py`).
 
   Hommages en texte et en formes seulement (aucun logo, image ni son repris). Essai :

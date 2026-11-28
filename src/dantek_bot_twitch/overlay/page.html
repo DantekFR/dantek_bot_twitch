@@ -166,7 +166,7 @@
 
   // ---------- Outils ----------
   const SONS = {}; ["pop", "whoosh", "succes", "impact", "tambours", "boom", "montee", "coin", "ding", "vie", "levelup", "suspense",
-    "exploit", "invasion", "coup", "coup_final", "clavier1", "clavier2", "clavier3", "clavier4", "clavier5", "clavier6", "clavier7", "transfert", "sniff", "conteneur", "deploy"].forEach(n => {
+    "exploit", "invasion", "coup", "coup_final", "clavier1", "clavier2", "clavier3", "clavier4", "clavier5", "clavier6", "clavier7", "transfert", "modem", "conteneur", "deploy"].forEach(n => {
     SONS[n] = new Audio(`/overlay/media/${n}.ogg`); SONS[n].preload = "auto"; });
   // son de notification reconnaissable de chaque univers (follow, sub) : pièce 8-bit en gaming, « ding » en dev
   const NOTIF = DEV ? "ding" : "coin";
@@ -318,7 +318,7 @@
       const maj = () => ligne.setAttribute("points", pts.map(([x, y], i) => `${x},${y + (pic[i][1] - y) * o.p}`).join(" "));
       maj();
       const heure = new Date().toLocaleTimeString("fr-FR"), source = paquet(a.nom);
-      son("sniff", .85);
+      son("modem", .85);  // connexion entrante : le modem 56k qui se connecte
       const tl = gsap.timeline()
         .fromTo(box, { opacity: 0 }, { opacity: 1, duration: .25 }, 0)
         .fromTo(box.querySelector(".ids-t"), { opacity: 1 }, { opacity: .35, duration: .22, repeat: 7, yoyo: true, ease: "steps(1)" }, .1)

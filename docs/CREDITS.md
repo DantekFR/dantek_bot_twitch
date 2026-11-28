@@ -14,3 +14,9 @@ Tous les sons de l'overlay sont synthétisés pour le bot (`overlay/media/*.ogg`
 - « Quest Complete » par **Qvantor** — https://freesound.org/people/Qvantor/sounds/878605/
 - Licence : **CC0** (domaine public), **sans crédit obligatoire**.
 - Modifications : silence de début coupé, ramené à 3 s avec un fondu, volume normalisé (-15 LUFS), converti en Ogg Vorbis.
+
+## Raid dev (`overlay/media/modem.ogg`)
+
+- « Handshake Early Internet » par **Boscoricardo17** — https://freesound.org/people/Boscoricardo17/sounds/868979/
+- Licence : **CC0** (domaine public), **sans crédit obligatoire**.
+- Modifications : extrait de 4,8 s (tonalité de réponse, ping-pong, « bong-bong », grésillement), fondu, -15 LUFS, Ogg Vorbis.
