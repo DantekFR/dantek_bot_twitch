@@ -149,7 +149,9 @@ const PAGE = `<!doctype html>
   header svg { width: 58px; height: 40px; flex: none; }
   h1 { margin: 0; font-size: clamp(26px, 5vw, 36px); font-style: italic; font-weight: 800; letter-spacing: .02em; line-height: 1.05; }
   h1 span { color: var(--or); }
-  .compte { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--doux); }
+  .compte { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--doux); flex-wrap: wrap; justify-content: flex-end; }
+  .compte .securite { flex-basis: 100%; text-align: right; font-size: 13px; color: var(--doux); margin-top: 2px; }
+  @media (max-width: 560px) { .compte { margin-left: 0; justify-content: flex-start; } .compte .securite { text-align: left; } }
   .intro { color: var(--doux); font-size: 17px; line-height: 1.5; margin: 0 0 22px; }
   .intro b { color: var(--texte); }
   .btn { cursor: pointer; border: 0; padding: 10px 18px; font: inherit; font-weight: 700; font-style: italic; letter-spacing: .04em;
@@ -208,7 +210,8 @@ const PAGE = `<!doctype html>
 <script>
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  let jeton = null, login = "", mesVotes = new Set(), donnees = [], tri = "votes";
+  let jeton = null, login = "", mesVotes = new Set(), donnees = [], tri = "votes", clientId = "";
+  const config = async () => clientId || (clientId = (await (await fetch("/config.json")).json()).client_id);
   try { jeton = sessionStorage.getItem("jeton"); } catch (e) {}
   // retour de la connexion Twitch : le jeton arrive dans l'adresse (#access_token=…)
   if (location.hash.includes("access_token")) {
@@ -222,18 +225,28 @@ const PAGE = `<!doctype html>
     clearTimeout(toast.m); toast.m = setTimeout(() => d.style.display = "none", 3500);
   }
   async function connexion() {
-    const { client_id } = await (await fetch("/config.json")).json();
+    const client_id = await config();
     const etat = crypto.randomUUID(); try { sessionStorage.setItem("etat", etat); } catch (e) {}
     const p = new URLSearchParams({ response_type: "token", client_id, redirect_uri: location.origin + "/", scope: "", state: etat });
     location.href = "https://id.twitch.tv/oauth2/authorize?" + p;
   }
-  function deconnexion() { jeton = null; login = ""; mesVotes = new Set(); try { sessionStorage.removeItem("jeton"); } catch (e) {} afficher(); }
+  async function deconnexion(annuler = true) {
+    const ancien = jeton;
+    jeton = null; login = ""; mesVotes = new Set(); try { sessionStorage.removeItem("jeton"); } catch (e) {}
+    afficher();
+    if (annuler && ancien) {  // révocation officielle chez Twitch
+      try { await fetch("https://id.twitch.tv/oauth2/revoke", { method: "POST", mode: "no-cors",
+        body: new URLSearchParams({ client_id: await config(), token: ancien }) }); } catch (e) {}
+      toast("Déconnecté : l'accès est annulé chez Twitch.");
+    }
+  }
   function compte() {
     $("compte").innerHTML = jeton && login
       ? \`connecté : <b style="color:var(--texte)">\${esc(login)}</b> <button class="btn fantome" id="deco">Déconnexion</button>\`
-      : \`<button class="btn twitch" id="co">Se connecter avec Twitch</button>\`;
+      : \`<button class="btn twitch" id="co">Se connecter avec Twitch</button>
+         <span class="securite">🔒 Connexion par Twitch : la page ne reçoit que ton pseudo, aucun accès à ton compte.</span>\`;
     if ($("co")) $("co").onclick = connexion;
-    if ($("deco")) $("deco").onclick = deconnexion;
+    if ($("deco")) $("deco").onclick = () => deconnexion(true);
   }
   function afficher() {
     compte();
@@ -256,7 +269,7 @@ const PAGE = `<!doctype html>
     try { donnees = (await (await fetch("/api/corrections")).json()).corrections || []; } catch (e) { donnees = []; }
     if (jeton) {
       const r = await fetch("/api/mes-votes", { headers: { Authorization: "Bearer " + jeton } });
-      if (r.ok) { const j = await r.json(); login = j.login; mesVotes = new Set(j.votes); } else { deconnexion(); return; }
+      if (r.ok) { const j = await r.json(); login = j.login; mesVotes = new Set(j.votes); } else { deconnexion(false); return; }
     }
     afficher();
   }
@@ -269,7 +282,7 @@ const PAGE = `<!doctype html>
       body: JSON.stringify({ id: Number(b.dataset.id) }) });
     const j = await r.json().catch(() => ({}));
     if (r.ok) { mesVotes.add(Number(b.dataset.id)); const c = donnees.find(x => x.id === Number(b.dataset.id)); if (c) c.votes = j.votes; toast("Vote enregistré, merci !"); afficher(); }
-    else { toast(j.erreur || "vote impossible", true); if (r.status === 401) deconnexion(); else b.disabled = false; }
+    else { toast(j.erreur || "vote impossible", true); if (r.status === 401) deconnexion(false); else b.disabled = false; }
   });
   charger(); setInterval(charger, 60000);
 </script>
