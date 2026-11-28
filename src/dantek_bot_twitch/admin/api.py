@@ -56,6 +56,26 @@ async def filtre_ip(request: web.Request, handler):
     return await handler(request)
 
 
+def lire_fin(chemin: Path, octets: int = 400_000) -> list[str]:
+    """Fin d'un journal texte. Sous Windows, la redirection de PowerShell l'écrit en UTF-16 : on le détecte."""
+    with open(chemin, "rb") as f:
+        debut = f.read(2)
+        f.seek(0, 2)
+        taille = f.tell()
+        utf16 = debut in (b"\xff\xfe", b"\xfe\xff")
+        if not utf16:  # UTF-16 sans BOM : beaucoup d'octets nuls
+            f.seek(max(0, taille - 2000))
+            ech = f.read()
+            utf16 = ech.count(b"\x00") > len(ech) // 4
+        pos = max(2 if utf16 else 0, taille - octets)
+        if utf16 and pos % 2:
+            pos += 1  # rester aligné sur les caractères de 2 octets
+        f.seek(pos)
+        brut = f.read()
+    texte = brut.decode("utf-16-be" if debut == b"\xfe\xff" else "utf-16-le" if utf16 else "utf-8", errors="replace")
+    return [l.rstrip("\r") for l in texte.splitlines() if l.strip("\x00 ")]
+
+
 def masquer(ligne: str) -> str:
     return SECRET.sub(lambda m: m.group(1) + " ***", ligne)
 
@@ -264,11 +284,7 @@ class Admin:
         n = min(int(request.query.get("n", "200") or 200), 2000)
         if not chemin.exists():
             return web.json_response({"lignes": [], "fichier": str(chemin), "erreur": "journal introuvable (BOT_LOG)"})
-        with open(chemin, "rb") as f:
-            f.seek(0, 2)
-            taille = f.tell()
-            f.seek(max(0, taille - 400_000))
-            lignes = f.read().decode("utf-8", errors="replace").splitlines()[-n:]
+        lignes = lire_fin(chemin)[-n:]
         return web.json_response({"lignes": [masquer(l) for l in lignes], "fichier": str(chemin)})
 
     @staticmethod

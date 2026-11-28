@@ -44,6 +44,16 @@ def test_ip_autorisee(monkeypatch):
     assert not ip_autorisee("192.168.1.50") and not ip_autorisee(None) and not ip_autorisee("n'importe quoi")
 
 
+def test_journal_utf16_de_powershell(tmp_path):
+    from dantek_bot_twitch.admin.api import lire_fin
+
+    p = tmp_path / "bot.log"
+    p.write_bytes("﻿[INFO] Overlay prêt\r\n[INFO] Bot: [OK] AutoBot prêt.\r\n".encode("utf-16-le"))
+    assert lire_fin(p) == ["[INFO] Overlay prêt", "[INFO] Bot: [OK] AutoBot prêt."]
+    fin = lire_fin(p, octets=31)[-1]  # coupe au milieu d'une ligne : le morceau reste lisible
+    assert fin.endswith("AutoBot prêt.") and "\x00" not in fin
+
+
 def test_masquer_les_secrets():
     assert "abc123" not in masquer("refresh ok access_token=abc123 fin")
     assert "zzz" not in masquer("Authorization: Bearer zzz")
