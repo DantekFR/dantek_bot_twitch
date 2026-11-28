@@ -333,7 +333,7 @@ class Database:
         """Corrections faites depuis depuis_ts, les plus récentes d'abord, avec leurs votes (interface d'admin)."""
         with self._lock:
             rows = self.conn.execute(
-                "SELECT e.id, e.viewer, e.answer, e.correction, e.correction_by, e.corrected_at, e.source, "
+                "SELECT e.id, e.viewer, e.answer, e.correction, e.correction_by, e.correction_by_id, e.corrected_at, e.source, "
                 "(SELECT COUNT(*) FROM votes_corrections v WHERE v.echange_id=e.id) AS votes "
                 "FROM ia_echanges e WHERE e.correction IS NOT NULL AND e.corrected_at>=? "
                 "ORDER BY e.corrected_at DESC LIMIT ?", (int(depuis_ts), int(limite))).fetchall()

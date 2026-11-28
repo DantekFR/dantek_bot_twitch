@@ -102,6 +102,12 @@ class Bot(commands.AutoBot):
                 await self.commandes_perso.demarrer()
             except Exception as exc:
                 LOGGER.error("Commandes perso non démarrées : %s", exc)
+        # Page de vote en ligne (Cloudflare) : envoi des corrections, récupération des votes (VOTE_URL + VOTE_CLE)
+        self.vote_en_ligne = None
+        if self.storage is not None:
+            from dantek_bot_twitch.modules.vote_en_ligne import VoteEnLigne
+            self.vote_en_ligne = VoteEnLigne(self)
+            self.vote_en_ligne.demarrer()
         # Demandes orales du streamer (VOIX=1, nécessite IA_PROMPT=v1)
         self.oral = None
         if os.getenv("VOIX") == "1":
@@ -134,6 +140,8 @@ class Bot(commands.AutoBot):
             self.oral.arreter()
         if getattr(self, "commandes_perso", None) is not None:
             self.commandes_perso.arreter()
+        if getattr(self, "vote_en_ligne", None) is not None:
+            self.vote_en_ligne.arreter()
         if getattr(self, "overlay", None) is not None:
             await self.overlay.arreter()
         if self.storage is not None:

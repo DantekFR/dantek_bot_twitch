@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+import time
 
 import aiohttp
 import twitchio
@@ -29,6 +30,7 @@ class ChatCommands(commands.Component):
         # anti-spam par viewer, modos et VIP compris (le streamer n'y est pas soumis)
         self.delai_corrige = Delai(float(os.getenv("CORRIGE_DELAI", "120")))
         self.delai_vote = Delai(float(os.getenv("VOTE_DELAI", "300")))
+        self._dernier_lien_vote = -1e9  # !vote avec la page en ligne : lien posté au plus toutes les 30 s
 
     def _overlay_classement(self, **evenement) -> None:
         overlay = getattr(self.bot, "overlay", None)
@@ -254,6 +256,8 @@ class ChatCommands(commands.Component):
         self._storage_call("corriger_ia_echange", None, numero, texte, display, vid)
         LOGGER.info("Correction de %s sur l'échange %s : %s", display, numero, texte)
         self._overlay_classement(evenement="correction", numero=numero, nom=display)
+        if os.getenv("VOTE_URL", "").strip():
+            return "noté, merci ! Je m'en servirai pour m'entraîner. Le chat peut voter pour les meilleures corrections : !vote"
         return f"noté (correction n°{numero}), merci ! Je m'en servirai pour m'entraîner. Vous la trouvez bonne ? !vote {numero}"
 
     def _voter(self, chatter, roles: set[str], display: str, argument: str) -> str | None:
@@ -282,6 +286,20 @@ class ChatCommands(commands.Component):
 
     @commands.command(name="vote")
     async def cmd_vote(self, ctx: commands.Context, *, argument: str = "") -> None:
+        """Avec la page de vote en ligne (VOTE_URL) : !vote donne seulement le lien et montre le top 3 à l'écran
+        pendant 1 minute ; le lien n'est posté qu'une fois toutes les 30 s (pas de pollution du chat).
+        Sans VOTE_URL : ancien vote dans le chat (!vote <n°>)."""
+        url = os.getenv("VOTE_URL", "").strip()
+        if url:
+            maintenant = time.monotonic()
+            if maintenant - self._dernier_lien_vote < 30:
+                return
+            self._dernier_lien_vote = maintenant
+            overlay = getattr(self.bot, "overlay", None)
+            if overlay is not None:
+                overlay.top3(60)
+            await ctx.reply(f"Votez pour les meilleures corrections de la semaine ici : {url}")
+            return
         roles, _ = self._roles(ctx.chatter)
         display = getattr(ctx.chatter, "display_name", None) or getattr(ctx.chatter, "name", "viewer")
         reponse = self._voter(ctx.chatter, roles, display, argument)

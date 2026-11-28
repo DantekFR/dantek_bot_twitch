@@ -67,6 +67,10 @@ class Overlay:
     def classement_change(self, **extra) -> None:
         self.diffuser("classement", classement=self.classement(), **extra)
 
+    def top3(self, duree_s: int = 60) -> None:
+        """Top 3 des correcteurs à l'écran (pseudos seuls), quand quelqu'un tape !vote."""
+        self.diffuser("classement", classement=self.classement(), evenement="top3", duree=duree_s)
+
     GENRES = ("follow", "sub", "resub", "cadeau", "raid", "bits")
 
     def alerte(self, genre: str, nom: str, **details) -> None:

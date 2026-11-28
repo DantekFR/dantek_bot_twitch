@@ -28,7 +28,7 @@ REGLAGES = ("IA_PROMPT", "OLLAMA_URL", "OLLAMA_MODEL", "IA_TEMPERATURE", "VOIX",
             "VOIX_CHAT", "WHISPER_URL", "TTS_URL", "RECOMPENSE_VOIX", "RECOMPENSE_COUT", "RECOMPENSE_LIRE_COUT",
             "RECOMPENSE_COOLDOWN", "RECOMPENSE_MAX_CARACTERES", "RECOMPENSE_FILTRE", "RECOMPENSE_CHAT", "COMMANDES_PERSO",
             "COMMANDE_PERSO_TITRE", "COMMANDE_PERSO_COUT", "COMMANDE_PERSO_JOURS", "COMMANDE_PERSO_DELAI", "OVERLAY",
-            "OVERLAY_PORT", "OVERLAY_ALERTES", "CORRIGE_DELAI", "VOTE_DELAI", "ADMIN_IPS")
+            "OVERLAY_PORT", "OVERLAY_ALERTES", "CORRIGE_DELAI", "VOTE_DELAI", "VOTE_URL", "ADMIN_IPS")
 SECRET = re.compile(r"(?i)(access_token|refresh_token|client_secret|password|mot de passe|oauth:|bearer)\S*[\s=:\"']*\S+")
 
 
@@ -164,6 +164,8 @@ class Admin:
             "recompenses": {"actif": rec is not None, "modes": sorted(set((getattr(rec, "modes", {}) or {}).values())),
                             "dans_le_chat": bool(rec.dans_le_chat) if rec is not None else None},
             "overlay": {"pages": self.overlay.pages_ouvertes, "alertes": os.getenv("OVERLAY_ALERTES") == "1"},
+            "vote": {"actif": bool(getattr(getattr(b, "vote_en_ligne", None), "actif", False)),
+                     "url": os.getenv("VOTE_URL", ""), "erreur": getattr(getattr(b, "vote_en_ligne", None), "erreur", "")},
             "classement": self.overlay.classement(),
         })
 

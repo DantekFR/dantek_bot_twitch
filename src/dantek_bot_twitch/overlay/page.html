@@ -108,14 +108,11 @@
   /* --- Classement : trois lignes, sans blocs --- */
   #classement { position: absolute; top: 44px; right: 52px; width: 380px; text-align: right; visibility: hidden;
     text-shadow: var(--ombre); will-change: transform, opacity; }
-  #classement .titre { font-size: 16px; font-weight: 700; font-style: italic; letter-spacing: .2em; color: var(--accent); }
-  #classement .compteur { font-size: 15px; letter-spacing: .1em; opacity: .85; }
-  #classement ol { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 2px solid var(--accent); }
-  #classement li { font-size: 24px; font-style: italic; line-height: 1.45; white-space: nowrap; }
-  #classement li .rang { color: var(--accent); font-weight: 700; margin-right: 8px; }
-  #classement li .votes { font-size: 17px; opacity: .8; margin-left: 8px; }
-  #classement .pied { margin-top: 6px; font-size: 17px; font-style: italic; color: var(--accent); }
-  body.dev #classement .titre, body.dev #classement .pied { font-family: var(--code); font-style: normal; letter-spacing: 0; }
+  /* top 3 des correcteurs : les pseudos seuls, sans fond (affiché 1 minute quand quelqu'un tape !vote) */
+  #classement ol { list-style: none; margin: 0; padding: 0; }
+  #classement li { font-size: 28px; font-weight: 700; font-style: italic; line-height: 1.35; white-space: nowrap; }
+  #classement li .rang { color: var(--accent); font-size: 20px; margin-right: 10px; vertical-align: 2px; }
+  body.dev #classement li .rang { font-family: var(--code); font-style: normal; }
 </style>
 </head>
 <body>
@@ -133,12 +130,7 @@
   <div id="alerte"></div>
 </div>
 <div id="carte"></div>
-<div id="classement">
-  <div class="titre">CORRECTIONS DE LA SEMAINE</div>
-  <div class="compteur"><span id="compteur">0</span> corrections</div>
-  <ol id="top"></ol>
-  <div class="pied" id="pied">« Répondre » + !corrige</div>
-</div>
+<div id="classement"><ol id="top"></ol></div>
 
 <script>
   gsap.ticker.lagSmoothing(0);  // pas de ralenti après une saccade : les animations restent à l'heure
@@ -496,17 +488,17 @@
       ease: "power2.in", onComplete: () => gsap.set(p, { visibility: "hidden" }) }), secondes * 1000);
   }
   function classement(c, evt) {
-    const e = $("compteur"), avant = parseInt(e.textContent, 10) || 0;
-    if (c.corrections !== avant) compter(e, avant, c.corrections, .8, v => v);
     const ol = $("top"); ol.innerHTML = "";
-    if (!c.top.length) ol.innerHTML = `<li style="font-size:19px;opacity:.85">personne pour l'instant…</li>`;
     c.top.forEach((p, i) => {
       const li = document.createElement("li");
-      li.innerHTML = `<span class="rang">${i + 1}</span><span class="n"></span><span class="votes">${p.votes} vote${s(p.votes)}</span>`;
+      li.innerHTML = `<span class="rang">${i + 1}</span><span class="n"></span>`;
       li.querySelector(".n").textContent = p.nom; ol.appendChild(li);
     });
-    $("pied").textContent = evt && evt.numero ? `!vote ${evt.numero}` : "« Répondre » + !corrige";
-    if (evt || classementToujours) montrerPanneau(12);
+    // affiché seulement quand quelqu'un tape !vote (1 minute), et seulement s'il y a déjà des correcteurs
+    if (c.top.length && (classementToujours || (evt && evt.evenement === "top3"))) {
+      montrerPanneau(evt && evt.duree ? evt.duree : 60);
+      gsap.fromTo("#top li", { opacity: 0, x: 16 }, { opacity: 1, x: 0, duration: .4, ease: "power3.out", stagger: .12 });
+    }
   }
 
   function connecter() {
@@ -531,7 +523,9 @@
      { genre: "bits", nom: "Moustik", nombre: 1500 }, { genre: "raid", nom: "Naliore", nombre: 42 },
      { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 20 }, { genre: "cadeau", nom: "Moustik", nombre: 100 }].forEach(alerte);
     setTimeout(() => { parle(EX_PARLE);
-      classement(EX, { numero: 12, nom: "Moustik" }); }, 42000);
+      classement(EX, { evenement: "top3", duree: 60 }); }, 42000);
+  } else if (demo === "top3") {
+    classement(EX, { evenement: "top3", duree: 60 });
   } else if (demo === "parle" || demo === "lire") {
     const m = demo === "lire" ? { texte: "coucou le stream, bonne soirée à tous !", duree: 3, mode: "lire", auteur: "Moustik" } : EX_PARLE;
     parle(m); setInterval(() => parle(m), 12000);
@@ -541,7 +535,6 @@
   } else {
     connecter();
     if (classementToujours) montrerPanneau(0);
-    else setInterval(() => montrerPanneau(12), 10 * 60 * 1000);  // rappel toutes les 10 min
   }
 </script>
 </body>

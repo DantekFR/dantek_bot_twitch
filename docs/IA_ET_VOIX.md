@@ -69,6 +69,11 @@ CORRIGE_DELAI=120   # secondes entre deux corrections d'un même viewer
 VOTE_DELAI=300      # secondes entre deux votes d'un même viewer
 ```
 
+**Page de vote en ligne** (`cloudflare/vote/`, mise en ligne : `cloudflare/vote/README.md`) : avec `VOTE_URL` et `VOTE_CLE`,
+les viewers votent sur la page (connexion Twitch) ; `!vote` donne seulement le lien (au plus toutes les 30 s) et affiche le
+top 3 à l'écran pendant 1 minute (pseudos seuls, sans fond). Le bot envoie les corrections et importe les votes chaque minute.
+Sans `VOTE_URL` : ancien vote dans le chat (`!vote <n°>`).
+
 ## Overlay OBS
 
 ```
