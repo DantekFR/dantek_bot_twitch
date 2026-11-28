@@ -84,7 +84,7 @@ async def test_reponse_dite_puis_validee(monkeypatch):
     bot, envoyes, journal = faux_bot()
     dit = []
 
-    async def parler(t):
+    async def parler(t, **k):
         dit.append(t)
         return True
     rec = RecompenseVoix(bot, SimpleNamespace(parler=parler))
@@ -103,7 +103,7 @@ async def test_lecture_du_message(monkeypatch):
     bot, envoyes, _ = faux_bot()
     dit = []
 
-    async def parler(t):
+    async def parler(t, **k):
         dit.append(t)
         return True
     rec = RecompenseVoix(bot, SimpleNamespace(parler=parler))
@@ -160,7 +160,7 @@ async def test_sans_filtre_par_defaut(monkeypatch):
     bot, _, _ = faux_bot()
     dit = []
 
-    async def parler(t):
+    async def parler(t, **k):
         dit.append(t)
         return True
     rec = RecompenseVoix(bot, SimpleNamespace(parler=parler))
@@ -178,3 +178,22 @@ async def test_sans_filtre_par_defaut(monkeypatch):
             break
     t.cancel()
     assert p.etat == "valide" and dit == ["Moustik dit : n'importe quoi"]
+
+
+@pytest.mark.asyncio
+async def test_avec_overlay_la_reponse_va_dans_la_fenetre(monkeypatch):
+    bot, envoyes, journal = faux_bot()
+    bot.overlay = object()  # overlay actif : fenêtre à l'écran au lieu du chat
+    vu = []
+
+    async def parler(t, **k):
+        vu.append((t, k))
+        return True
+    rec = RecompenseVoix(bot, SimpleNamespace(parler=parler))
+    p = FauxPaiement("c'est quoi le prochain jeu ?")
+    await traiter_un(rec, p)
+    assert p.etat == "valide" and envoyes == []
+    assert vu == [("Salut Moustik !", {"mode": "repondre", "auteur": "Moustik", "question": "c'est quoi le prochain jeu ?"})]
+    assert journal  # l'échange reste gardé pour l'apprentissage (et !corrige sans « Répondre »)
+    rec.chat_force = True  # RECOMPENSE_CHAT=1 : aussi dans le chat
+    assert rec.dans_le_chat

@@ -70,13 +70,40 @@
     text-shadow: var(--contour); }
   .vignette { inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.05) 30%, rgba(0,0,0,.6) 100%); }
 
-  /* --- « Dantekos parle » : texte sous-titré, sans plaque --- */
-  #carte { position: absolute; left: 50%; bottom: 70px; width: 1240px; margin-left: -620px; text-align: center;
-    visibility: hidden; text-shadow: var(--ombre); will-change: transform, opacity; }
-  #carte .nom { font-size: 20px; font-weight: 700; font-style: italic; letter-spacing: .24em; color: var(--accent); }
-  body.dev #carte .nom { font-family: var(--code); letter-spacing: 0; font-style: normal; }
-  #carte .texte { margin-top: 6px; font-size: 40px; line-height: 1.28; font-weight: 600; font-style: italic; }
-  #carte .mot { display: inline-block; margin-right: .26em; opacity: 0; }
+  /* --- « Dantekos parle » : une fenêtre s'ouvre (terminal en dev, boîte de dialogue RPG en gaming) --- */
+  #carte { position: absolute; left: 50%; bottom: 60px; width: 1100px; margin-left: -550px; visibility: hidden;
+    will-change: transform, opacity; }
+  /* --- Look « terminal Kali Linux » (zsh à deux lignes, fenêtre Xfce sombre) pour tout le dev --- */
+  .kf { color: #3ddc84; } .ku { color: #4c8dff; font-weight: 700; } .kp { color: #f2f4f8; font-weight: 700; }
+  .kali { background: rgba(27, 29, 35, .96); border: 1px solid #3a3d46; border-radius: 6px; overflow: hidden;
+    box-shadow: 0 14px 40px rgba(0,0,0,.55); text-shadow: none; font-family: var(--code); color: #e6e8ee; }
+  .kali .titre-k { height: 32px; display: flex; align-items: center; padding: 0 10px 0 14px; background: #2b2e36;
+    font-family: "Segoe UI", sans-serif; font-size: 14px; color: #c5c8d2; }
+  .kali .titre-k span { flex: 1; text-align: center; }
+  .kali .titre-k b { width: 26px; text-align: center; font-weight: 400; color: #9aa0ad; font-size: 15px; }
+  .kali .corps { padding: 12px 18px 16px; }
+  /* dev : terminal */
+  .term { background: rgba(10, 14, 24, .95); border: 1px solid rgba(147, 197, 253, .35); border-radius: 8px;
+    box-shadow: 0 14px 40px rgba(0,0,0,.55); overflow: hidden; font-family: var(--code); }
+  .term .barre-titre { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 15px;
+    color: #9fb2d4; background: rgba(255,255,255,.05); font-family: "Segoe UI", sans-serif; }
+  .term .barre-titre i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .term .barre-titre span { flex: 1; text-align: center; margin-right: 50px; }
+  .term .corps { padding: 16px 22px 20px; font-size: 26px; line-height: 1.45; color: #e6edf8; min-height: 80px; }
+  .term .cmd { color: #9fb2d4; font-size: 22px; margin-bottom: 8px; white-space: pre-wrap; }
+  .term .cmd .u { color: #34d399; } .term .cmd .q { color: #fbbf24; }
+  .term .sortie { white-space: pre-wrap; }
+  /* gaming : boîte de dialogue de RPG */
+  .rpg { position: relative; margin-top: 22px; padding: 26px 40px 30px; min-height: 110px;
+    background: linear-gradient(180deg, rgba(8, 30, 23, .96), rgba(4, 20, 15, .96));
+    border: 4px solid #e8a317; border-radius: 10px; box-shadow: inset 0 0 0 3px #3b2a08, inset 0 0 0 6px rgba(232,163,23,.35),
+    0 14px 40px rgba(0,0,0,.55); font-size: 34px; line-height: 1.4; font-weight: 600; color: #fbf7ec; }
+  .rpg .plaque-nom { position: absolute; top: -24px; left: 30px; padding: 4px 20px; background: #e8a317; color: #1b1306;
+    font-weight: 800; font-style: italic; font-size: 22px; letter-spacing: .16em; border-radius: 4px; }
+  .rpg .quest { font-size: 22px; font-style: italic; color: #d9c58f; margin-bottom: 6px; }
+  .rpg .suite { position: absolute; right: 26px; bottom: 12px; color: #e8a317; font-size: 24px; opacity: 0;
+    animation: rebond .7s ease-in-out infinite alternate; }
+  @keyframes rebond { from { transform: translateY(0); } to { transform: translateY(6px); } }
 
   /* --- Classement : trois lignes, sans blocs --- */
   #classement { position: absolute; top: 44px; right: 52px; width: 380px; text-align: right; visibility: hidden;
@@ -105,7 +132,7 @@
   </div>
   <div id="alerte"></div>
 </div>
-<div id="carte"><div class="nom" id="c-nom">DANTEKOS</div><div class="texte" id="texte"></div></div>
+<div id="carte"></div>
 <div id="classement">
   <div class="titre">CORRECTIONS DE LA SEMAINE</div>
   <div class="compteur"><span id="compteur">0</span> corrections</div>
@@ -123,7 +150,6 @@
   const avecSon = P.get("son") !== "0";
   const $ = id => document.getElementById(id);
   const Z = $("alerte");
-  if (DEV) $("c-nom").textContent = "> dantekos";
 
   // ---------- Outils ----------
   const SONS = {}; ["pop", "whoosh", "succes", "impact", "tambours", "boom", "montee"].forEach(n => {
@@ -150,6 +176,12 @@
     const o = { n: 0 };
     return gsap.to(o, { n: texte.length, duration: d, ease: "none", onUpdate() { e.textContent = texte.slice(0, Math.round(o.n)); } });
   }
+  // Terminal Kali Linux : invite zsh à deux lignes et fenêtre Xfce
+  const invite = (cmdHtml = "", dossier = "~") =>
+    `<div><span class="kf">┌──(</span><span class="ku">dantek㉿stream</span><span class="kf">)-[</span><span class="kp">${dossier}</span><span class="kf">]</span></div>` +
+    `<div><span class="kf">└─</span><span class="ku">$</span> ${cmdHtml}</div>`;
+  const fenKali = (titre, corps) =>
+    `<div class="titre-k"><span>${titre}</span><b>─</b><b>□</b><b>✕</b></div><div class="corps">${corps}</div>`;
   const sortie = (tl, cible, t) => tl.to(cible, { opacity: 0, y: -14, duration: .45, ease: "power2.in" }, t);
 
   // ---------- Follow (les deux univers) : le D et le T se réunissent ----------
@@ -172,7 +204,7 @@
   const D = {
     // sudo apt install : barre de progression ASCII, puis « installé »
     sub(a) {
-      const box = el(`<div class="code" style="font-size:26px"><span class="ok">dantek@stream</span>:<span class="acc">~</span>$ <span class="t"></span><span class="curseur"></span></div>
+      const box = el(`<div class="code" style="font-size:24px;display:inline-block;text-align:left">${invite('<span class="t"></span><span class="curseur"></span>')}</div>
         <div class="code" style="font-size:24px;margin-top:6px;opacity:0" data-l2></div>
         <div class="gras" style="font-size:44px;margin-top:4px;opacity:0" data-n>${esc(a.nom)}</div>`, "top:48px");
       box.className = "centre";
@@ -192,7 +224,7 @@
     // uptime : depuis combien de temps il est abonné
     resub(a) {
       const m = a.mois || 1;
-      const box = el(`<div class="code" style="font-size:26px"><span class="ok">dantek@stream</span>:<span class="acc">~</span>$ <span class="t"></span><span class="curseur"></span></div>
+      const box = el(`<div class="code" style="font-size:24px;display:inline-block;text-align:left">${invite('<span class="t"></span><span class="curseur"></span>')}</div>
         <div class="code" style="font-size:28px;margin-top:6px;opacity:0" data-l2> ${new Date().toLocaleTimeString("fr-FR")} up <b class="acc">${m} mois</b>, 1 user, load average: 0.42</div>
         <div class="gras" style="font-size:44px;margin-top:4px;opacity:0" data-n>${esc(a.nom)}</div>`, "top:48px");
       box.className = "centre"; son("pop", .5);
@@ -205,11 +237,11 @@
     // fenêtre de copie de fichiers : « Copie de 1 500 bits »
     bits(a) {
       const n = a.nombre || 0, gros = n >= 1000;
-      const box = el(`<div class="barre-titre"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>&nbsp;Copie de ${fr(n)} bits</div>
+      const box = el(`<div class="titre-k"><span>Copie de ${fr(n)} bits</span><b>─</b><b>□</b><b>✕</b></div>
         <div class="corps">De : <b>${esc(a.nom)}</b> &nbsp;→&nbsp; Vers : <b>DanTek</b><div class="prog"><b></b></div>
         <div style="margin-top:8px;font-size:14px;opacity:.8" data-r>Temps restant : calcul en cours…</div></div>`,
         `left:${960 - 210}px;top:${gros ? 60 : 50}px`);
-      box.className = "fen";
+      box.className = "fen kali";
       gsap.set(box, { scale: gros ? 1.25 : 1, transformOrigin: "top center" });
       son("whoosh", .5);
       const tl = gsap.timeline()
@@ -249,10 +281,9 @@
       const n = a.nombre || 1, k = Math.min(n, 18);
       const fens = [];
       for (let i = 0; i < k; i++) {
-        const f = el(`<div class="barre-titre"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i>&nbsp;terminal — offrirSub (${i + 1}/${n})</div>
-          <div class="corps code" style="font-size:15px"><span class="ok">$</span> ./offrir --to chat<br><span class="ok">✓</span> abonnement offert</div>`,
+        const f = el(`${fenKali(`dantek@stream: ~ (${i + 1}/${n})`, `<div class="code" style="font-size:14px;line-height:1.45">${invite("./offrir_sub --to chat")}<span class="ok">✓</span> abonnement offert</div>`)}`,
           `left:${560 + i * 26}px;top:${120 + i * 24}px`);
-        f.className = "fen"; f.style.width = "380px"; fens.push(f);
+        f.className = "kali"; f.style.width = "380px"; fens.push(f);
       }
       const titre = el(`<div class="gras" style="font-size:64px">${esc(a.nom)}</div>
         <div class="code" style="font-size:30px"><span class="ok">✓</span> <b class="acc">${fr(n)}</b> abonnement${s(n)} offert${s(n)}</div>`,
@@ -416,21 +447,39 @@
     if (tl) tl.eventCallback("onComplete", fini); else fini();
   }
 
-  // ---------- « Dantekos parle » : les mots apparaissent au rythme de la voix ----------
+  // ---------- « Dantekos parle » : une fenêtre s'ouvre, le texte s'écrit au rythme de la voix ----------
+  // m : { texte, duree, mode (repondre | lire | oral), auteur, question }
   let tlCarte = null;
-  function parle(t, duree) {
+  function parle(m) {
     if (!elements.includes("carte")) return;
     if (tlCarte) tlCarte.kill();
-    const zone = $("texte"); zone.innerHTML = "";
-    const mots = t.split(/\s+/).filter(Boolean).map(m => {
-      const sp = document.createElement("span"); sp.className = "mot"; sp.textContent = m; zone.appendChild(sp); return sp; });
-    const pas = duree / Math.max(1, mots.length);
-    gsap.set("#carte", { visibility: "visible", opacity: 1, y: 0 });
+    const c = $("carte"), auteur = m.auteur || "", q = m.question || "";
+    if (DEV) {
+      // la commande en haut du terminal dit d'où vient la demande
+      const cmd = m.mode === "lire" ? `cat ~/messages/${auteur || "viewer"}.txt | dantekos --lire`
+        : m.mode === "oral" ? `dantekos --micro${q ? ` "${q}"` : ""}`
+        : `dantekos ask --from ${auteur || "chat"}${q ? ` "${q}"` : ""}`;
+      c.innerHTML = `<div class="term kali">${fenKali("dantek@stream: ~",
+        `<div class="cmd">${invite('<span data-cmd></span>')}</div><div class="sortie"><span data-t></span><span class="curseur"></span></div>`)}</div>`;
+      c.querySelector("[data-cmd]").textContent = cmd;
+    } else {
+      const titre = m.mode === "lire" ? esc(auteur ? `${auteur.toUpperCase()} (via DANTEKOS)` : "DANTEKOS") : "DANTEKOS";
+      c.innerHTML = `<div class="rpg"><div class="plaque-nom">${titre}</div>
+        ${q && m.mode !== "lire" ? `<div class="quest"></div>` : ""}<div><span data-t></span></div><div class="suite">▼</div></div>`;
+      if (c.querySelector(".quest")) c.querySelector(".quest").textContent = `${auteur} : « ${q} »`;
+    }
+    const zone = c.querySelector("[data-t]"), texte = m.texte, o = { n: 0 };
+    gsap.set(c, { visibility: "visible", opacity: 1, y: 0 });
     tlCarte = gsap.timeline()
-      .fromTo("#c-nom", { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .3, ease: "power3.out" }, 0)
-      .fromTo(mots, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .2, ease: "power2.out", stagger: pas }, .15)
-      .to("#carte", { opacity: 0, y: 10, duration: .4, ease: "power2.in" }, duree + 2)
-      .set("#carte", { visibility: "hidden" });
+      .fromTo(c, DEV ? { opacity: 0, scale: .96, y: 20 } : { opacity: 0, scaleY: .2 },
+        { opacity: 1, scale: 1, scaleY: 1, y: 0, duration: .28, ease: "power3.out", transformOrigin: "bottom center" }, 0)
+      .call(() => son("pop", .35), null, 0)
+      // le texte s'écrit lettre à lettre sur toute la durée de la voix
+      .to(o, { n: texte.length, duration: Math.max(.4, m.duree || 2), ease: "none",
+        onUpdate() { zone.textContent = texte.slice(0, Math.round(o.n)); } }, .25);
+    if (!DEV) tlCarte.to(c.querySelector(".suite"), { opacity: 1, duration: .2 }, .3 + (m.duree || 2));
+    tlCarte.to(c, { opacity: 0, y: 12, duration: .35, ease: "power2.in" }, (m.duree || 2) + 2.6)
+      .set(c, { visibility: "hidden" });
   }
 
   // ---------- Classement des correcteurs ----------
@@ -464,7 +513,7 @@
     const es = new EventSource("/overlay/evenements");
     es.onmessage = e => {
       const m = JSON.parse(e.data);
-      if (m.type === "parle") parle(m.texte, m.duree);
+      if (m.type === "parle") parle(m);
       if (m.type === "classement") classement(m.classement, m.evenement ? m : null);
       if (m.type === "alerte") alerte(m);
     };
@@ -473,13 +522,18 @@
 
   // ?demo=anime : tout le catalogue, puis la carte et le classement ; ?demo=<genre>&nombre=N&mois=M : une alerte en boucle
   const demo = P.get("demo");
+  const EX_PARLE = { texte: "Ce soir c'est Sons of the Forest, en mode normal : on explore, on ne fait pas la course.",
+    duree: 5, mode: "repondre", auteur: "Moustik", question: "c'est quoi le jeu ce soir ?" };
   const EX = { corrections: 17, top: [{ nom: "Moustik", votes: 9 }, { nom: "Kiwi_Rouge", votes: 6 }, { nom: "LaCanardeuse", votes: 2 }] };
   if (demo === "anime") {
     [{ genre: "follow", nom: "Kiwi_Rouge" }, { genre: "sub", nom: "Moustik" }, { genre: "resub", nom: "LaCanardeuse", mois: 14 },
      { genre: "bits", nom: "Moustik", nombre: 1500 }, { genre: "raid", nom: "Naliore", nombre: 42 },
      { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 20 }, { genre: "cadeau", nom: "Moustik", nombre: 100 }].forEach(alerte);
-    setTimeout(() => { parle("Ce soir c'est Sons of the Forest, en mode normal : on explore, on ne fait pas la course.", 5);
+    setTimeout(() => { parle(EX_PARLE);
       classement(EX, { numero: 12, nom: "Moustik" }); }, 42000);
+  } else if (demo === "parle" || demo === "lire") {
+    const m = demo === "lire" ? { texte: "coucou le stream, bonne soirée à tous !", duree: 3, mode: "lire", auteur: "Moustik" } : EX_PARLE;
+    parle(m); setInterval(() => parle(m), 12000);
   } else if (demo) {
     const a = { genre: demo, nom: P.get("nom") || "Kiwi_Rouge", nombre: +(P.get("nombre") || 0), mois: +(P.get("mois") || 0) };
     alerte(a); setInterval(() => alerte(a), 12000);

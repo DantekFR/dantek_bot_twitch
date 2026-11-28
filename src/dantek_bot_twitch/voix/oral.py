@@ -108,24 +108,26 @@ class Oral:
             except Exception as exc:
                 LOGGER.exception("Échange oral en erreur : %s", exc)
 
-    async def parler(self, texte: str) -> bool:
-        """Dit un texte avec la voix du bot (OmniVoice -> VBAN -> Voicemeeter -> OBS). False si la voix est absente."""
+    async def parler(self, texte: str, affiche: str | None = None, **contexte) -> bool:
+        """Dit un texte avec la voix du bot (OmniVoice -> VBAN -> Voicemeeter -> OBS). False si la voix est absente.
+        `affiche` : texte montré dans la fenêtre de l'overlay (par défaut le texte dit) ; `contexte` : qui demande,
+        quelle question, quel mode (repondre, lire, oral) pour la fenêtre."""
         if not self.emetteur:
             return False
         audio, _ = await self.tts.dire(texte)
         if not audio:
             return False
-        await self._jouer(audio, texte)
+        await self._jouer(audio, affiche if affiche is not None else texte, **contexte)
         return True
 
-    async def _jouer(self, audio: bytes, texte: str) -> None:
-        """Envoie la voix vers Voicemeeter ; la carte « Dantekos parle » de l'overlay suit la durée de l'audio."""
+    async def _jouer(self, audio: bytes, texte: str, **contexte) -> None:
+        """Envoie la voix vers Voicemeeter ; la fenêtre « Dantekos parle » de l'overlay suit la durée de l'audio."""
         pcm, r, ch = from_wav(audio)
         # stéréo (même voix à gauche et à droite) : un flux mono n'arrive que sur le canal gauche de Voicemeeter
         stereo = to_stereo(resample(to_mono(pcm, ch), r, 48000))
         overlay = getattr(self.bot, "overlay", None)
         if overlay is not None:
-            overlay.parle(texte, len(stereo) / (48000 * 2 * 2))
+            overlay.parle(texte, len(stereo) / (48000 * 2 * 2), **contexte)
         await self.emetteur.envoyer(stereo, 48000, 2)
 
     async def echange(self, wav16k: bytes, duree: float) -> dict:
@@ -169,7 +171,7 @@ class Oral:
         mesures["tts_s"] = round(t_tts, 2)
         mesures["avant_voix_s"] = round(time.time() - t0, 2)
         if audio and self.emetteur:
-            await self._jouer(audio, reponse)
+            await self._jouer(audio, reponse, mode="oral", auteur=nom, question=texte)
         self.bot.storage.log_exchange(owner, nom, f"[oral] {texte}", reponse)
         LOGGER.info("Oral : « %s » -> « %s » | STT %.1f s, IA %.1f s, TTS %.1f s, avant la voix %.1f s",
                     texte, reponse, t_stt, t_ia, t_tts, mesures["avant_voix_s"])

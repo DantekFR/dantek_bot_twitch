@@ -40,6 +40,7 @@ class RecompenseVoix:
         self.max_car = int(e("RECOMPENSE_MAX_CARACTERES", "150"))
         self.cooldown = int(e("RECOMPENSE_COOLDOWN", "60"))
         self.filtre = e("RECOMPENSE_FILTRE", "0") == "1"
+        self.chat_force = e("RECOMPENSE_CHAT", "0") == "1"
         self.definitions = [{
             "mode": "repondre", "titre": e("RECOMPENSE_TITRE", "Pose une question à Dantekos (vocal)"),
             "cout": int(e("RECOMPENSE_COUT", "300")),
@@ -53,6 +54,11 @@ class RecompenseVoix:
         self.titre = self.definitions[0]["titre"]
         self.file: asyncio.Queue = asyncio.Queue()
         self._tache = None
+
+    @property
+    def dans_le_chat(self) -> bool:
+        """La réponse va dans le chat seulement sans overlay (ou si RECOMPENSE_CHAT=1) : sinon, fenêtre à l'écran."""
+        return self.chat_force or getattr(self.bot, "overlay", None) is None
 
     @property
     def reward_id(self):  # compatibilité : la récompense « question »
@@ -154,7 +160,7 @@ class RecompenseVoix:
                         f"@{nom} je ne peux pas dire ça à voix haute, tes points sont remboursés.", owner)
                     continue
                 if mode == "lire":
-                    if not await self.oral.parler(f"{nom} dit : {texte}"):
+                    if not await self.oral.parler(f"{nom} dit : {texte}", affiche=texte, mode="lire", auteur=nom):
                         LOGGER.warning("Points : voix indisponible, remboursement de %s.", nom)
                         await p.refund(token_for=owner)
                         continue
@@ -167,15 +173,18 @@ class RecompenseVoix:
                 inputs = await rep.build_inputs(Auteur(str(p.user.id), nom, roles, months), message, owner)
                 msgs = rep.messages(inputs)
                 reponse = await rep.ask(msgs)
-                if not reponse or not await self.oral.parler(reponse):
+                if not reponse or not await self.oral.parler(reponse, mode="repondre", auteur=nom, question=texte):
                     LOGGER.warning("Points : pas de réponse ou voix indisponible, remboursement de %s.", nom)
                     await p.refund(token_for=owner)
                     continue
-                envoi = f"@{nom} {reponse}"
-                envoye = await self.bot.commandes._send_bot_message(envoi, owner)
-                if envoye:
-                    self.bot.storage.log_chat_message_v1(owner, str(self.bot.config.bot_id), rep.chaine.bot_name,
-                                                         envoi, {"bot"}, 0, True)
+                envoye = None
+                # avec l'overlay, la réponse s'affiche dans la fenêtre à l'écran au lieu du chat (RECOMPENSE_CHAT=1 : les deux)
+                if self.dans_le_chat:
+                    envoi = f"@{nom} {reponse}"
+                    envoye = await self.bot.commandes._send_bot_message(envoi, owner)
+                    if envoye:
+                        self.bot.storage.log_chat_message_v1(owner, str(self.bot.config.bot_id), rep.chaine.bot_name,
+                                                             envoi, {"bot"}, 0, True)
                 rep.journaliser(owner, str(p.user.id), nom, "points", msgs, reponse,
                                 message_id=envoye if isinstance(envoye, str) else None)
                 await p.fulfill(token_for=owner)

@@ -114,6 +114,9 @@ RECOMPENSE_MAX_CARACTERES=150
 - Le bot crée les récompenses **désactivées** au premier démarrage : les activer dans le tableau de bord Twitch.
 - Token streamer avec `channel:manage:redemptions` :
   `http://localhost:4343/oauth?scopes=channel:bot%20moderator:read:followers%20channel:manage:redemptions&force_verify=true`
+- **Avec l'overlay (OVERLAY=1), la réponse ne va plus dans le chat** : une fenêtre s'ouvre à l'écran et le texte s'y écrit
+  au rythme de la voix (dev : terminal Kali Linux avec la question en commande ; gaming : boîte de dialogue de RPG).
+  `RECOMPENSE_CHAT=1` : aussi dans le chat. `!corrige` sans « Répondre » corrige toujours la dernière réponse.
 - Pas de filtre de contenu (Twitch modère déjà) ; `RECOMPENSE_FILTRE=1` remet le contrôle par le modèle. Texte vide
   ou voix éteinte : points remboursés. Pour la question, les jetons de contrôle sont neutralisés (anti-injection). Réponse dite par OmniVoice et écrite dans le chat. Même circuit prévu pour les bits.
 

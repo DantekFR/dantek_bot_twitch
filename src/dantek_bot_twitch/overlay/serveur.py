@@ -57,8 +57,11 @@ class Overlay:
             if q.qsize() < 50:
                 q.put_nowait(msg)
 
-    def parle(self, texte: str, duree_s: float) -> None:
-        self.diffuser("parle", texte=texte, duree=round(max(0.5, duree_s), 2))
+    def parle(self, texte: str, duree_s: float, mode: str = "", auteur: str = "", question: str = "") -> None:
+        """Fenêtre « Dantekos parle » (terminal en dev, boîte de dialogue RPG en gaming), au rythme de la voix.
+        mode : repondre (question payée en points), lire (« Dantekos lit ton message »), oral (DanTek au micro)."""
+        extra = {k: v for k, v in (("mode", mode), ("auteur", auteur), ("question", question[:200])) if v}
+        self.diffuser("parle", texte=texte, duree=round(max(0.5, duree_s), 2), **extra)
 
     def classement_change(self, **extra) -> None:
         self.diffuser("classement", classement=self.classement(), **extra)
