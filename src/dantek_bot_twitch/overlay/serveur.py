@@ -10,6 +10,7 @@ Dans OBS (PC fixe) : source navigateur 1920x1080, URL http://<IP du portable>:87
   ?elements=chat,derniers   scène DISCUSSION : chat permanent (à droite) + derniers follow / sub / sub offert qui tournent
                          (gardés dans data/overlay_derniers.json : ils survivent au redémarrage du bot)
   ?elements=chat&chat=ephemere   autres scènes : le chat sans fond, chaque message s'efface au bout de 10 s
+  &seul=1                petite source à placer dans chaque scène (chat 340x460, derniers 440x150)
   ?demo=1 (image figée) ou ?demo=anime (boucle) pour régler la source ; /overlay/test?genre=raid&nom=X&nombre=42
 Le bot pousse les événements en direct (Server-Sent Events) : la page n'a rien à interroger.
 Réseau local seulement : ne jamais ouvrir ce port sur Internet.

@@ -152,13 +152,23 @@
   body.gaming #chat .zone { left: 22px; right: 18px; top: 26px; bottom: 18px; }
   body.gaming #chat .msg { font-size: 23px; line-height: 1.32; font-weight: 600; color: #fbf7ec; margin-top: 9px; }
   body.gaming #chat .msg .n { font-style: italic; }
+  body.gaming #derniers .boite { overflow: hidden; }
+  body.gaming #derniers .reflet-d { position: absolute; top: -10px; bottom: -10px; left: 0; width: 110px; transform: translateX(-180px) skewX(-18deg);
+    background: linear-gradient(90deg, transparent, rgba(255, 226, 150, .38), transparent); }
   body.gaming #derniers .contenu { position: absolute; left: 26px; right: 22px; top: 28px; bottom: 16px; perspective: 500px; }
   body.gaming #derniers .titre-d { font-size: 18px; font-weight: 800; font-style: italic; letter-spacing: .2em; color: #e8a317; }
   body.gaming #derniers .nom-d { font-size: 40px; font-weight: 800; font-style: italic; line-height: 1.15; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; text-shadow: var(--contour); }
   body.gaming #derniers .nom-d small { font-size: 24px; color: #d9c58f; margin-left: 10px; text-shadow: none; }
   /* dev : terminaux Kali (tail -f du chat, last) */
-  body.dev #chat .kali, body.dev #derniers .kali { position: absolute; inset: 0; background: rgba(27, 29, 35, .93); }
+  /* même fenêtre que « Dantekos parle » en dev : fond vert profond, cadre et barre de titre bleus */
+  body.dev #chat .kali, body.dev #derniers .kali { position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(9, 62, 44, .93), rgba(5, 40, 29, .93)); border: 1px solid rgba(96, 165, 250, .6); }
+  body.dev #chat .titre-k, body.dev #derniers .titre-k { background: rgba(37, 99, 235, .32); color: #dbe7ff; }
+  body.dev #chat .titre-k b, body.dev #derniers .titre-k b { color: #bcd3f5; }
+  body.dev #chat .msg .h { color: rgba(219, 231, 255, .5); }
+  body.dev #derniers .kf { color: #93c5fd; }
+  body.dev #derniers .cmd-d { color: #b6c7e3; }
   body.dev #chat .zone { left: 16px; right: 14px; top: 44px; bottom: 12px; }
   body.dev #chat .msg { font-family: var(--code); font-size: 19px; line-height: 1.4; color: #e6e8ee; margin-top: 7px; }
   body.dev #chat .msg .h { color: #6b7280; margin-right: 8px; }
@@ -175,6 +185,9 @@
     text-shadow: var(--contour); }
   body.ephemere.dev #chat .msg { font-family: var(--code); font-size: 19px; }
   body.ephemere #chat .msg .h { display: none; }
+  /* ?seul=1 : petite source à placer librement dans chaque scène d'OBS (chat 340x460, derniers 440x150) */
+  body.seul #chat { left: 0; top: 0; }
+  body.seul #derniers { left: 5px; top: 10px; }
 </style>
 </head>
 <body>
@@ -736,6 +749,7 @@
   const heure = () => new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   const EPHEMERE = P.get("chat") === "ephemere";   // autres scènes : sans fond, 10 s par message
   if (EPHEMERE) document.body.classList.add("ephemere");
+  if (P.get("seul") === "1") document.body.classList.add("seul");
   if (CHAT && EPHEMERE) { $("chat").style.display = "block"; $("chat").innerHTML = `<div class="zone"><div class="fil" id="fil"></div></div>`; }
   else if (CHAT) {
     const c = $("chat"); c.style.display = "block";
@@ -794,7 +808,7 @@
     if (d.style.display !== "block") {
       d.style.display = "block";
       d.innerHTML = DEV ? `<div class="kali">${fenKali("dantek@twitch: ~", "")}</div><div class="contenu"></div>`
-        : `<div class="boite"></div><div class="contenu"></div>`;
+        : `<div class="boite"><div class="reflet-d"></div></div><div class="contenu"></div>`;
       if (DEV) d.querySelector(".corps").remove();
     }
     const c = d.querySelector(".contenu");
@@ -807,11 +821,39 @@
       c.querySelector("[data-n]").textContent = f.nom; c.querySelector("[data-p]").textContent = f.plus;
     };
     if (DEV) {
-      gsap.timeline().to(c, { opacity: 0, duration: .15 }).call(remplir).to(c, { opacity: 1, duration: .15 })
-        .from(c.querySelector(".nom-d") || {}, { opacity: 0, duration: .01 }, "+=.35");
+      // l'ancienne sortie s'efface, la commande se tape lettre à lettre, puis le résultat tombe avec le curseur
+      const tl = gsap.timeline();
+      tl.to(c, { opacity: 0, duration: .18 }).call(() => {
+        remplir();
+        const cmd = c.querySelector("[data-c]"), texte = cmd.textContent, n = c.querySelector(".nom-d");
+        cmd.textContent = ""; cmd.insertAdjacentHTML("afterend", '<span class="curseur"></span>');
+        gsap.set(n, { opacity: 0 }); gsap.set(c, { opacity: 1 });
+        const o = { k: 0 }, cur = c.querySelector(".curseur");
+        gsap.timeline()
+          .to(o, { k: texte.length, duration: texte.length * .045, ease: "none",
+            onUpdate() { cmd.textContent = texte.slice(0, Math.round(o.k)); } })
+          .call(() => { n.appendChild(cur); }, null, "+=.25")
+          .fromTo(n, { opacity: 0, x: -8 }, { opacity: 1, x: 0, duration: .25, ease: "power2.out" }, "<")
+          .fromTo(n, { textShadow: "0 0 18px rgba(147,197,253,.9)" }, { textShadow: "0 0 0 rgba(147,197,253,0)", duration: .8 }, "<");
+      });
     } else {
-      gsap.timeline().to(c, { rotationX: -90, opacity: 0, duration: .3, ease: "power2.in", transformOrigin: "50% 50% -20px" })
-        .call(remplir).fromTo(c, { rotationX: 90, opacity: 0 }, { rotationX: 0, opacity: 1, duration: .45, ease: "back.out(1.6)" });
+      // la boîte pulse, un reflet doré la traverse, le titre glisse et le pseudo arrive lettre par lettre
+      const boite = d.querySelector(".boite"), reflet = d.querySelector(".reflet-d");
+      gsap.timeline()
+        .to(c, { opacity: 0, y: -10, duration: .22, ease: "power2.in" })
+        .call(() => {
+          remplir();
+          const nom = c.querySelector("[data-n]"), lettres = [...nom.textContent];
+          nom.innerHTML = ""; lettres.forEach(ch => { const s = document.createElement("span");
+            s.textContent = ch; s.style.display = "inline-block"; if (ch === " ") s.style.width = ".3em"; nom.appendChild(s); });
+          gsap.set(c, { opacity: 1, y: 0 });
+          gsap.timeline()
+            .fromTo(boite, { scale: 1 }, { scale: 1.04, duration: .16, ease: "power2.out", yoyo: true, repeat: 1 }, 0)
+            .fromTo(reflet, { x: -180, skewX: -18 }, { x: 640, skewX: -18, duration: .7, ease: "power2.inOut" }, 0)
+            .from(c.querySelector(".titre-d"), { x: -30, opacity: 0, duration: .35, ease: "power3.out" }, .05)
+            .from(nom.children, { y: 22, scale: .4, opacity: 0, duration: .4, ease: "back.out(2.2)", stagger: .035 }, .15)
+            .from(c.querySelector("[data-p]"), { opacity: 0, x: 10, duration: .3 }, ">-.1");
+        });
     }
   }
   function majDerniers(d) { derniers = d || {}; if (DERNIERS) montrerDernier(); }
