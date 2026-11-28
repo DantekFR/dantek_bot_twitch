@@ -110,9 +110,10 @@ points (activer, pause, coût), réglages (lecture seule, sans secrets), journal
 
 - Récompense « **Crée ta commande texte (7 jours)** » (7 000 points), créée **désactivée** par le bot : l'activer dans
   l'interface (Récompenses). Le viewer écrit `!nom le texte` : la commande **attend la validation** de DanTek ou d'un modo
-  (interface, page Commandes : Accepter / Refuser ; ou `!accepte nom` / `!refuse nom` dans le chat, `!accepte` seul liste
+  (interface, page Commandes : Accepter / Refuser ; ou `!accepte nom` / `!accepte @viewer` / `!refuse …` dans le chat, `!accepte` seul liste
   l'attente). Acceptée : active 7 jours à partir de là, échange validé ; refusée : Twitch rend les points.
   Nom invalide, réservé (commandes du bot) ou déjà pris, ou lien dans le texte : points remboursés.
+- **Une seule commande par personne** (active ou en attente) : une deuxième demande est remboursée.
 - Chaque personne peut utiliser une commande **une fois par heure** (modos compris, pas le streamer) ; un
   avertissement puis silence. `!commandes` liste celles qui sont actives.
 - Au bout de **7 jours**, le bot la désactive tout seul et le dit dans le chat. Interface (Commandes) : supprimer, +7 jours.

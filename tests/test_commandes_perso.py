@@ -124,3 +124,28 @@ async def test_validation_par_dantek(tmp_path):
     assert await cp.refuser("pirate") is None
     assert statuts[-1] == ("R", "E2", "CANCELED") and "remboursés" in envoyes[-1]
     assert bot.storage.commande_active("pirate") is None and not bot.storage.prolonger_commande("pirate", 86400)
+
+@pytest.mark.asyncio
+async def test_une_commande_par_personne_et_accepte_arobase(tmp_path):
+    bot, envoyes = faux_bot(tmp_path)
+    cp = CommandesPerso(bot)
+    cp.reward_id = "R"
+
+    async def statut(*a):
+        return True
+    cp._statut_twitch = statut
+    p = Paiement("!capitaine Mon capitaine", uid="42", nom="Capitainenox_TV")
+    await cp.traiter(p)
+    deuxieme = Paiement("!pirate Arrr", uid="42", nom="Capitainenox_TV")
+    await cp.traiter(deuxieme)
+    assert deuxieme.etat == "rembourse" and "une seule par personne" in envoyes[-1] and "en attente" in envoyes[-1]
+    assert "pas de commande en attente pour @Inconnu" in await cp.accepter("@Inconnu")
+    assert await cp.accepter("@capitainenox_tv") is None  # par le pseudo du viewer, sans tenir compte des majuscules
+    assert bot.storage.commande_active("capitaine") is not None
+    troisieme = Paiement("!pirate Arrr", uid="42", nom="Capitainenox_TV")
+    await cp.traiter(troisieme)
+    assert troisieme.etat == "rembourse" and "encore active" in envoyes[-1]
+    autre = Paiement("!pirate Arrr", uid="43", nom="Moustik")
+    await cp.traiter(autre)
+    assert autre.etat is None and "en attente" in envoyes[-1]  # un autre viewer, lui, peut
+    assert await cp.refuser("@Moustik") is None

@@ -3,7 +3,8 @@
 Le viewer échange la récompense « Crée ta commande texte (7 jours) » en écrivant `!nom le texte`. La commande attend
 la validation de DanTek (interface /admin, ou !accepte nom / !refuse nom dans le chat) : acceptée, elle est active 7 jours
 puis se désactive toute seule (message dans le chat) ; refusée, Twitch rend les points au viewer.
-Chaque personne peut l'utiliser une fois par heure (le streamer n'y est pas soumis). Nom déjà pris ou invalide :
+Une seule commande par personne (active ou en attente). Chaque personne peut l'utiliser une fois par heure
+(le streamer n'y est pas soumis). Validation : !accepte nom ou !accepte @viewer. Nom déjà pris ou invalide :
 points remboursés. La récompense est créée DÉSACTIVÉE : DanTek l'active dans l'interface (/admin, Récompenses).
 
 Réglages (.env) :
@@ -145,6 +146,14 @@ class CommandesPerso:
                 await envoyer(f"@{nom_viewer} {r}. Tes points sont remboursés.", owner)
                 return
             nom, texte = r
+            # une seule commande par personne (active ou en attente de validation)
+            deja = self.bot.storage.commande_du_viewer(str(p.user.id), nom_viewer)
+            if deja is not None:
+                etat = "en attente de validation" if deja["statut"] == "attente" else "encore active"
+                await p.refund(token_for=owner)
+                await envoyer(f"@{nom_viewer} tu as déjà une commande (!{deja['nom']}, {etat}) : une seule par personne. "
+                              f"Tes points sont remboursés.", owner)
+                return
             if not self.bot.storage.creer_commande(nom, texte, nom_viewer, str(p.user.id), self.duree_s,
                                                    attente=self.validation, reward_id=self.reward_id or "",
                                                    redemption_id=str(getattr(p, "id", "") or "")):
@@ -196,11 +205,19 @@ class CommandesPerso:
             LOGGER.warning("Échange %s -> %s : %s", redemption_id, statut, exc)
             return False
 
+    def _nom_en_attente(self, cible: str) -> str:
+        """« capitaine », « !capitaine » ou « @Capitainenox_TV » (la commande en attente de ce viewer) -> nom."""
+        cible = (cible or "").strip()
+        if cible.startswith("@"):
+            c = self.bot.storage.commande_du_viewer(createur=cible[1:])
+            return c["nom"] if c and c["statut"] == "attente" else cible
+        return cible.lower().lstrip("!")
+
     async def accepter(self, nom: str) -> str | None:
         """DanTek accepte : active 7 jours à partir de maintenant, échange validé. Renvoie une erreur ou None."""
-        c = self.bot.storage.accepter_commande(nom.lower().lstrip("!"), self.duree_s)
+        c = self.bot.storage.accepter_commande(self._nom_en_attente(nom), self.duree_s)
         if c is None:
-            return f"pas de commande !{nom} en attente"
+            return f"pas de commande en attente pour {nom}" if nom.startswith("@") else f"pas de commande !{nom.lstrip('!')} en attente"
         await self._statut_twitch(c.get("reward_id") or "", c.get("redemption_id") or "", "FULFILLED")
         await self.bot.commandes._send_bot_message(
             f"@{c['createur']} ta commande !{c['nom']} est validée et active jusqu'au {self._fin(self.duree_s)} "
@@ -210,9 +227,9 @@ class CommandesPerso:
 
     async def refuser(self, nom: str) -> str | None:
         """DanTek refuse : l'échange est annulé, Twitch rend les points au viewer."""
-        c = self.bot.storage.refuser_commande(nom.lower().lstrip("!"))
+        c = self.bot.storage.refuser_commande(self._nom_en_attente(nom))
         if c is None:
-            return f"pas de commande !{nom} en attente"
+            return f"pas de commande en attente pour {nom}" if nom.startswith("@") else f"pas de commande !{nom.lstrip('!')} en attente"
         rembourse = await self._statut_twitch(c.get("reward_id") or "", c.get("redemption_id") or "", "CANCELED")
         await self.bot.commandes._send_bot_message(
             f"@{c['createur']} ta commande !{c['nom']} n'a pas été retenue"

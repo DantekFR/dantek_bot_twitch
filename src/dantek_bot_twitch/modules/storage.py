@@ -256,6 +256,15 @@ class Database:
             self.conn.commit()
             return True
 
+    def commande_du_viewer(self, createur_id: str = "", createur: str = "") -> dict | None:
+        """Commande active ou en attente d'un viewer (par identifiant Twitch, sinon par pseudo) : une par personne."""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT * FROM commandes_perso WHERE (createur_id=? AND ?<>'' OR createur=? COLLATE NOCASE) "
+                "AND (statut='attente' OR (actif=1 AND expire_le>?)) ORDER BY cree_le DESC LIMIT 1",
+                (str(createur_id), str(createur_id), str(createur), int(time.time()))).fetchone()
+        return dict(row) if row else None
+
     def accepter_commande(self, nom: str, duree_s: int) -> dict | None:
         """Validation par DanTek : la commande devient active pour duree_s à partir de maintenant."""
         maintenant = int(time.time())
