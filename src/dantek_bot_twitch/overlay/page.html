@@ -165,7 +165,7 @@
 
   // ---------- Outils ----------
   const SONS = {}; ["pop", "whoosh", "succes", "impact", "tambours", "boom", "montee", "coin", "ding", "vie", "levelup", "suspense",
-    "exploit", "invasion", "coup", "coup_final", "clavier1", "clavier2", "clavier3", "clavier4", "clavier5", "clavier6", "transfert", "sniff", "conteneur", "deploy"].forEach(n => {
+    "exploit", "invasion", "coup", "coup_final", "clavier1", "clavier2", "clavier3", "clavier4", "clavier5", "clavier6", "clavier7", "transfert", "sniff", "conteneur", "deploy"].forEach(n => {
     SONS[n] = new Audio(`/overlay/media/${n}.ogg`); SONS[n].preload = "auto"; });
   // son de notification reconnaissable de chaque univers (follow, sub) : pièce 8-bit en gaming, « ding » en dev
   const NOTIF = DEV ? "ding" : "coin";
@@ -193,7 +193,7 @@
     return gsap.to(o, { n: a, duration: d, ease: "power2.out", onUpdate() { e.textContent = f(Math.round(o.n)); } });
   }
   // frappe au clavier : ~15 lettres par seconde (2,6 s au plus), rythme humain irrégulier (un peu plus lent après
-  // un espace ou un symbole) ; en dev, une touche de clavier mécanique par lettre (6 touches différentes)
+  // un espace ou un symbole) ; en dev, un vrai son de touche par lettre (7 touches enregistrées, CC0 : docs/CREDITS.md)
   const FRAPPE = .065;
   const dureeFrappe = texte => Math.min(2.6, FRAPPE * texte.length);
   function taper(e, texte) {
@@ -204,7 +204,7 @@
     let t = 0;
     c.forEach((x, i) => {
       tl.call(() => { e.textContent = texte.slice(0, i + 1);
-        if (DEV && x !== " ") son(`clavier${1 + Math.floor(Math.random() * 6)}`, .5, .96 + Math.random() * .08); }, null, t);
+        if (DEV && x !== " ") son(`clavier${1 + Math.floor(Math.random() * 7)}`, .5, .96 + Math.random() * .08); }, null, t);
       t += poids[i] / total * d;
     });
     return tl.set({}, {}, d);
