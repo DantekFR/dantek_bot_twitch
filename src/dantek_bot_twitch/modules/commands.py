@@ -145,6 +145,13 @@ class ChatCommands(commands.Component):
             return
         text = payload.text or ""
         LOGGER.info("[CHAT] %s: %s", name, text)
+        # commandes texte créées par les viewers (!nom), une fois par heure par personne
+        perso = getattr(self.bot, "commandes_perso", None)
+        if perso is not None and text.startswith("!"):
+            roles, _ = self._roles(chatter)
+            reponse = perso.reponse(text, str(getattr(chatter, "id", "") or ""), name, roles)
+            if reponse:
+                await self._send_bot_message(reponse, self._resolve_broadcaster_id(payload) or "")
         cheer = getattr(payload, "cheer", None)
         if cheer is not None and (overlay := self._alertes()) is not None:
             overlay.alerte("bits", getattr(chatter, "display_name", None) or name, nombre=int(getattr(cheer, "bits", 0)))
@@ -324,10 +331,23 @@ class ChatCommands(commands.Component):
 
     @commands.Component.listener()
     async def event_custom_redemption_add(self, payload) -> None:
-        """Échange de points de chaîne : transmis à la récompense vocale si c'est la sienne."""
+        """Échange de points de chaîne : transmis à la commande perso ou à la récompense vocale si c'est la leur."""
+        perso = getattr(self.bot, "commandes_perso", None)
+        if perso is not None and perso.recevoir(payload):
+            return
         recompense = getattr(self.bot, "recompense", None)
         if recompense is not None:
             recompense.recevoir(payload)
+
+    @commands.command(name="commandes")
+    async def cmd_commandes(self, ctx: commands.Context) -> None:
+        """Liste des commandes texte créées par les viewers (actives)."""
+        storage = getattr(self.bot, "storage", None)
+        actives = storage.liste_commandes() if storage is not None else []
+        if not actives:
+            await ctx.reply("Aucune commande perso active. Crée la tienne avec tes points de chaîne !")
+            return
+        await ctx.reply("Commandes des viewers : " + " ".join(f"!{c['nom']}" for c in actives[:25]))
 
     @commands.command(name="corrige")
     async def cmd_corrige(self, ctx: commands.Context, *, texte: str = "") -> None:

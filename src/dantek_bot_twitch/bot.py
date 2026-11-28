@@ -93,6 +93,15 @@ class Bot(commands.AutoBot):
             except Exception as exc:
                 LOGGER.error("Overlay non démarré : %s", exc)
                 self.overlay = None
+        # Commandes texte créées par les viewers avec leurs points (COMMANDES_PERSO=0 pour couper)
+        self.commandes_perso = None
+        if self.storage is not None and os.getenv("COMMANDES_PERSO", "1") == "1":
+            from dantek_bot_twitch.modules.commandes_perso import CommandesPerso
+            try:
+                self.commandes_perso = CommandesPerso(self)
+                await self.commandes_perso.demarrer()
+            except Exception as exc:
+                LOGGER.error("Commandes perso non démarrées : %s", exc)
         # Demandes orales du streamer (VOIX=1, nécessite IA_PROMPT=v1)
         self.oral = None
         if os.getenv("VOIX") == "1":
@@ -109,6 +118,12 @@ class Bot(commands.AutoBot):
             self.recompense = RecompenseVoix(self, self.oral)
             await self.recompense.demarrer()
 
+    async def event_command_error(self, payload) -> None:
+        """Commande inconnue de twitchio (ex. !capitaine, une commande perso des viewers) : pas une erreur."""
+        if isinstance(getattr(payload, "exception", None), commands.CommandNotFound):
+            return
+        await super().event_command_error(payload)
+
     async def close(self, **options: Any) -> None:
         for task in (self._refresh_task, self._stream_context_task):
             if task is not None:
@@ -117,6 +132,8 @@ class Bot(commands.AutoBot):
             self.recompense.arreter()
         if getattr(self, "oral", None) is not None:
             self.oral.arreter()
+        if getattr(self, "commandes_perso", None) is not None:
+            self.commandes_perso.arreter()
         if getattr(self, "overlay", None) is not None:
             await self.overlay.arreter()
         if self.storage is not None:

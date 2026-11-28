@@ -26,7 +26,8 @@ HELIX_RECOMPENSES = "https://api.twitch.tv/helix/channel_points/custom_rewards"
 # Réglages montrés dans l'interface (lecture seule). Jamais de secret : pas de token, mot de passe ni clé.
 REGLAGES = ("IA_PROMPT", "OLLAMA_URL", "OLLAMA_MODEL", "IA_TEMPERATURE", "VOIX", "VOIX_STT", "VOIX_TTS", "VOIX_MODE",
             "VOIX_CHAT", "WHISPER_URL", "TTS_URL", "RECOMPENSE_VOIX", "RECOMPENSE_COUT", "RECOMPENSE_LIRE_COUT",
-            "RECOMPENSE_COOLDOWN", "RECOMPENSE_MAX_CARACTERES", "RECOMPENSE_FILTRE", "RECOMPENSE_CHAT", "OVERLAY",
+            "RECOMPENSE_COOLDOWN", "RECOMPENSE_MAX_CARACTERES", "RECOMPENSE_FILTRE", "RECOMPENSE_CHAT", "COMMANDES_PERSO",
+            "COMMANDE_PERSO_TITRE", "COMMANDE_PERSO_COUT", "COMMANDE_PERSO_JOURS", "COMMANDE_PERSO_DELAI", "OVERLAY",
             "OVERLAY_PORT", "OVERLAY_ALERTES", "CORRIGE_DELAI", "VOTE_DELAI", "ADMIN_IPS")
 SECRET = re.compile(r"(?i)(access_token|refresh_token|client_secret|password|mot de passe|oauth:|bearer)\S*[\s=:\"']*\S+")
 
@@ -120,6 +121,8 @@ class Admin:
         r.add_get("/admin/api/echanges", self.echanges)
         r.add_get("/admin/api/recompenses", self.recompenses)
         r.add_post("/admin/api/recompenses/{rid}", self.modifier_recompense)
+        r.add_get("/admin/api/commandes", self.commandes)
+        r.add_post("/admin/api/commandes/{nom}", self.modifier_commande)
         r.add_get("/admin/api/reglages", self.reglages)
         r.add_get("/admin/api/journal", self.journal)
 
@@ -303,6 +306,35 @@ class Admin:
                                              status=502)
         LOGGER.info("Interface : récompense %s modifiée %s", params["id"], corps)
         return web.json_response({"recompense": self._recompense((data.get("data") or [{}])[0])})
+
+    # --- commandes texte des viewers ---
+
+    async def commandes(self, request: web.Request) -> web.Response:
+        storage = getattr(self.bot, "storage", None)
+        perso = getattr(self.bot, "commandes_perso", None)
+        return web.json_response({
+            "commandes": storage.liste_commandes(toutes=True)[:200] if storage is not None else [],
+            "maintenant": int(time.time()),
+            "actif": perso is not None, "recompense": bool(getattr(perso, "reward_id", None)),
+            "jours": getattr(perso, "jours", 7), "delai_s": getattr(getattr(perso, "delai", None), "secondes", 3600)})
+
+    async def modifier_commande(self, request: web.Request) -> web.Response:
+        """supprimer : la désactive tout de suite ; prolonger : +N jours (réactive une commande expirée)."""
+        storage = getattr(self.bot, "storage", None)
+        if storage is None:
+            return web.json_response({"erreur": "mémoire du bot indisponible"}, status=409)
+        nom, p = request.match_info["nom"].lower(), await self._json(request)
+        action = p.get("action")
+        if action == "supprimer":
+            ok = storage.supprimer_commande(nom)
+        elif action == "prolonger":
+            ok = storage.prolonger_commande(nom, int(p.get("jours", 7)) * 86400)
+        else:
+            return web.json_response({"erreur": "action : supprimer ou prolonger"}, status=400)
+        if not ok:
+            return web.json_response({"erreur": f"!{nom} introuvable (ou déjà inactive)"}, status=404)
+        LOGGER.info("Interface : commande perso !%s : %s", nom, action)
+        return web.json_response({"ok": True})
 
     # --- réglages et journal ---
 

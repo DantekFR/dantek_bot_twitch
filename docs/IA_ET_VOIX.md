@@ -106,6 +106,18 @@ alertes (catalogue + aperçu gaming/dev ; les essais restent dans l'aperçu sauf
 Dantekos (le faire parler, lui poser une question, dernières réponses), classement de la semaine, récompenses de
 points (activer, pause, coût), réglages (lecture seule, sans secrets), journal (`BOT_LOG`, secrets masqués).
 
+## Commandes texte des viewers (récompense de points)
+
+- Récompense « **Crée ta commande texte (7 jours)** » (7 000 points), créée **désactivée** par le bot : l'activer dans
+  l'interface (Récompenses). Le viewer écrit `!nom le texte` ; le bot crée la commande et le confirme dans le chat.
+  Nom invalide, réservé (commandes du bot) ou déjà pris, ou lien dans le texte : points remboursés.
+- Chaque personne peut utiliser une commande **une fois par heure** (modos compris, pas le streamer) ; un
+  avertissement puis silence. `!commandes` liste celles qui sont actives.
+- Au bout de **7 jours**, le bot la désactive tout seul et le dit dans le chat. Interface (Commandes) : supprimer, +7 jours.
+
+```n COMMANDES_PERSO=1   COMMANDE_PERSO_COUT=7000   COMMANDE_PERSO_JOURS=7   COMMANDE_PERSO_DELAI=3600
+```
+
 ## Récompenses de points vocales
 
 - « **Pose une question à Dantekos (vocal)** » : le bot répond avec sa voix et dans le chat.

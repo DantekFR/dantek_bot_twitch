@@ -163,6 +163,7 @@
   <a href="#alertes" data-lien="alertes"><i>⚡</i>Alertes</a>
   <a href="#dantekos" data-lien="dantekos"><i>›_</i>Dantekos</a>
   <a href="#classement" data-lien="classement"><i>★</i>Classement</a>
+  <a href="#commandes" data-lien="commandes"><i>!</i>Commandes</a>
   <a href="#recompenses" data-lien="recompenses"><i>◈</i>Récompenses</a>
   <a href="#reglages" data-lien="reglages"><i>⚙</i>Réglages</a>
   <a href="#journal" data-lien="journal"><i>≡</i>Journal</a>
@@ -286,6 +287,15 @@
       <tbody id="corrections"></tbody></table></div></div>
   </section>
 
+  <!-- ================= COMMANDES DES VIEWERS ================= -->
+  <section data-vue="commandes">
+    <div class="carte"><div class="rangee" style="justify-content:space-between"><h2 style="margin:0">Commandes texte des viewers</h2>
+      <button class="btn fantome petit" id="c-rafraichir">Actualiser</button></div>
+      <div class="sous" id="c-info" style="margin:6px 0 12px"></div>
+      <div style="overflow:auto"><table><thead><tr><th>Commande</th><th>Texte</th><th>Créée par</th><th>Reste</th><th>Utilisations</th><th></th></tr></thead>
+      <tbody id="commandes"></tbody></table></div></div>
+  </section>
+
   <!-- ================= RÉCOMPENSES ================= -->
   <section data-vue="recompenses">
     <div class="carte"><div class="rangee" style="justify-content:space-between"><h2 style="margin:0">Récompenses de points du bot</h2>
@@ -343,8 +353,8 @@
   // ---------- navigation ----------
   const TITRES = { tableau: "Tableau de <span>bord</span>", alertes: "Les <span>alertes</span>", dantekos: "Parler à <span>Dantekos</span>",
     classement: "Classement des <span>correcteurs</span>", recompenses: "Récompenses de <span>points</span>",
-    reglages: "<span>Réglages</span>", journal: "<span>Journal</span> du bot" };
-  const CHARGER = { tableau: etat, alertes: () => {}, dantekos: echanges, classement, recompenses, reglages, journal };
+    commandes: "Commandes des <span>viewers</span>", reglages: "<span>Réglages</span>", journal: "<span>Journal</span> du bot" };
+  const CHARGER = { tableau: etat, alertes: () => {}, dantekos: echanges, classement, commandes, recompenses, reglages, journal };
   function aller() {
     const v = (location.hash || "#tableau").slice(1);
     const vue = TITRES[v] ? v : "tableau";
@@ -396,6 +406,7 @@
       const m = JSON.parse(ev.data);
       if (m.type === "alerte") activite(`<span class="pastille or">${esc(NOMS[m.genre] || m.genre)}</span> <b>${esc(m.nom)}</b>` +
         (m.nombre ? ` · ${esc(m.nombre)}` : "") + (m.mois ? ` · ${esc(m.mois)} mois` : ""));
+      if (m.type === "commande") activite(`<span class="pastille or">commande</span> <b>!${esc(m.nom)}</b> créée par ${esc(m.auteur)}`);
       if (m.type === "parle") activite(`<span class="pastille bleu">Dantekos</span> ${m.auteur ? `<b>${esc(m.auteur)}</b> · ` : ""}${esc(m.texte)}`);
       if (m.type === "classement") { if (!premier && m.evenement) activite(`<span class="pastille">${esc(m.evenement)}</span> ` +
         `${m.nom ? `<b>${esc(m.nom)}</b> ` : ""}${m.numero ? `· correction n°${esc(m.numero)}` : ""}`); premier = false; }
@@ -536,6 +547,39 @@
     catch (err) { toast(err.message, true); }
   });
   $("r-rafraichir").onclick = recompenses;
+
+  // ---------- commandes des viewers ----------
+  function reste(s) {
+    if (s <= 0) return "expirée";
+    const j = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    return j ? `${j} j ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+  }
+  async function commandes() {
+    try {
+      const r = await api("commandes");
+      $("c-info").textContent = !r.actif ? "Commandes perso coupées (COMMANDES_PERSO=0)."
+        : `Créées avec la récompense « Crée ta commande texte » (${r.recompense ? "prête, à activer dans Récompenses" : "absente"}) · `
+          + `valables ${r.jours} jours · une utilisation par heure et par personne.`;
+      $("commandes").innerHTML = r.commandes.length ? r.commandes.map(c => {
+        const s = c.expire_le - r.maintenant, active = c.actif && s > 0;
+        return `<tr data-nom="${esc(c.nom)}"><td><b class="mono">!${esc(c.nom)}</b></td><td>${esc(c.texte)}</td>
+          <td>${esc(c.createur)}<div class="legende">${heure(c.cree_le)}</div></td>
+          <td class="num"><span class="pastille ${active ? (s < 86400 ? "or" : "") : "gris"}">${active ? reste(s) : "expirée"}</span></td>
+          <td class="num">${c.utilisations}</td>
+          <td><div class="rangee">${active ? `<button class="btn petit fantome" data-action="supprimer">Supprimer</button>` : ""}
+            <button class="btn petit" data-action="prolonger">+7 jours</button></div></td></tr>`; }).join("")
+        : `<tr><td colspan="6" class="vide">Aucune commande pour l'instant.</td></tr>`;
+    } catch (e) { toast(e.message, true); }
+  }
+  $("commandes").addEventListener("click", async e => {
+    const b = e.target.closest("[data-action]"); if (!b) return;
+    const nom = b.closest("tr").dataset.nom, action = b.dataset.action;
+    if (action === "supprimer" && !confirm(`Supprimer !${nom} tout de suite ?`)) return;
+    try { await api(`commandes/${encodeURIComponent(nom)}`, { action, jours: 7 });
+      toast(action === "supprimer" ? `!${nom} supprimée` : `!${nom} prolongée de 7 jours`); commandes(); }
+    catch (err) { toast(err.message, true); }
+  });
+  $("c-rafraichir").onclick = commandes;
 
   // ---------- réglages et journal ----------
   async function reglages() {

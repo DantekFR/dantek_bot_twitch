@@ -88,6 +88,19 @@ class Database:
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN message_id TEXT")
             if "correction_by_id" not in cols_ia:  # identifiant Twitch du correcteur (classement des correcteurs)
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN correction_by_id TEXT")
+            # Commandes texte créées par les viewers avec leurs points (valables N jours)
+            self.conn.executescript("""
+                CREATE TABLE IF NOT EXISTS commandes_perso (
+                    nom TEXT PRIMARY KEY,
+                    texte TEXT NOT NULL,
+                    createur TEXT NOT NULL,
+                    createur_id TEXT NOT NULL,
+                    cree_le INTEGER NOT NULL,
+                    expire_le INTEGER NOT NULL,
+                    actif INTEGER NOT NULL DEFAULT 1,
+                    utilisations INTEGER NOT NULL DEFAULT 0
+                );
+            """)
             # Votes du chat pour les meilleures corrections (top 3 des correcteurs de la semaine)
             self.conn.executescript("""
                 CREATE TABLE IF NOT EXISTS votes_corrections (
@@ -217,6 +230,65 @@ class Database:
                 (int(depuis_ts), int(depuis_ts), int(n))).fetchall()
         return {"corrections": int(total),
                 "top": [{"nom": r["nom"], "votes": int(r["votes"]), "corrections": int(r["corrections"])} for r in rows]}
+
+    # --- Commandes texte des viewers ---
+
+    def creer_commande(self, nom: str, texte: str, createur: str, createur_id: str, duree_s: int) -> bool:
+        """Crée !nom. False si une commande active porte déjà ce nom (une commande expirée peut être reprise)."""
+        maintenant = int(time.time())
+        with self._lock:
+            row = self.conn.execute("SELECT actif, expire_le FROM commandes_perso WHERE nom=?", (nom,)).fetchone()
+            if row and row["actif"] and row["expire_le"] > maintenant:
+                return False
+            self.conn.execute(
+                "INSERT OR REPLACE INTO commandes_perso (nom, texte, createur, createur_id, cree_le, expire_le, actif, "
+                "utilisations) VALUES (?, ?, ?, ?, ?, ?, 1, 0)",
+                (nom, texte, createur, str(createur_id), maintenant, maintenant + int(duree_s)))
+            self.conn.commit()
+            return True
+
+    def commande_active(self, nom: str) -> sqlite3.Row | None:
+        with self._lock:
+            return self.conn.execute("SELECT * FROM commandes_perso WHERE nom=? AND actif=1 AND expire_le>?",
+                                     (nom, int(time.time()))).fetchone()
+
+    def utiliser_commande(self, nom: str) -> None:
+        with self._lock:
+            self.conn.execute("UPDATE commandes_perso SET utilisations=utilisations+1 WHERE nom=?", (nom,))
+            self.conn.commit()
+
+    def expirer_commandes(self) -> list[dict]:
+        """Désactive les commandes arrivées au bout de leur durée ; renvoie celles qui viennent d'expirer."""
+        with self._lock:
+            rows = self.conn.execute("SELECT * FROM commandes_perso WHERE actif=1 AND expire_le<=?",
+                                     (int(time.time()),)).fetchall()
+            if rows:
+                self.conn.execute("UPDATE commandes_perso SET actif=0 WHERE actif=1 AND expire_le<=?", (int(time.time()),))
+                self.conn.commit()
+        return [dict(r) for r in rows]
+
+    def liste_commandes(self, toutes: bool = False) -> list[dict]:
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM commandes_perso " + ("" if toutes else "WHERE actif=1 AND expire_le>? ") +
+                "ORDER BY actif DESC, expire_le DESC", () if toutes else (int(time.time()),)).fetchall()
+        return [dict(r) for r in rows]
+
+    def supprimer_commande(self, nom: str) -> bool:
+        with self._lock:
+            cur = self.conn.execute("UPDATE commandes_perso SET actif=0 WHERE nom=? AND actif=1", (nom,))
+            self.conn.commit()
+            return cur.rowcount == 1
+
+    def prolonger_commande(self, nom: str, duree_s: int) -> bool:
+        """Ajoute du temps (depuis maintenant si elle avait expiré) et la réactive."""
+        maintenant = int(time.time())
+        with self._lock:
+            cur = self.conn.execute(
+                "UPDATE commandes_perso SET expire_le=MAX(expire_le, ?)+?, actif=1 WHERE nom=?",
+                (maintenant, int(duree_s), nom))
+            self.conn.commit()
+            return cur.rowcount == 1
 
     def corrections_depuis(self, depuis_ts: int, limite: int = 100) -> list[dict]:
         """Corrections faites depuis depuis_ts, les plus récentes d'abord, avec leurs votes (interface d'admin)."""
