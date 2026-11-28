@@ -142,7 +142,7 @@ async def test_overlay_pousse_les_evenements(tmp_path):
         assert json.loads(ligne.decode()[6:]) == {"type": "alerte", "genre": "raid", "nom": "Moustik", "nombre": 42}
         assert (await client.get("/overlay/test?genre=pizza")).status == 400
         flux.close()
-        for media in ("gsap.min.js", "pop.ogg", "whoosh.ogg", "succes.ogg", "impact.ogg", "tambours.ogg", "boom.ogg", "montee.ogg"):
+        for media in ("gsap.min.js", "pop.ogg", "whoosh.ogg", "succes.ogg", "impact.ogg", "tambours.ogg", "boom.ogg", "montee.ogg", "coin.ogg", "ding.ogg"):
             assert (await client.get(f"/overlay/media/{media}")).status == 200, media
     finally:
         await client.close()

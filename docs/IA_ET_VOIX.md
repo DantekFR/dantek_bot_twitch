@@ -93,12 +93,16 @@ OVERLAY_PORT=8790
 
   | Alerte | Dev / tek | Gaming |
   | --- | --- | --- |
-  | Sub | `sudo apt install abonnement` + barre ASCII | « 1-UP » |
-  | Réabonnement | `uptime` → `up 14 mois` | « LEVEL UP ! », niveau = mois |
-  | Bits | fenêtre « Copie de 1 500 bits » | pièces + compteur |
-  | Raid | alerte supervision, courbe de trafic | « UN NOUVEAU CHALLENGER APPROCHE ! » |
-  | Abonnements offerts 2-49 | fenêtres de terminal en cascade | compteur de combo « 20 HITS » |
-  | Abonnements offerts 50+ | écran bleu « :( » | « MISSION ACCOMPLIE — RESPECT + » |
+  | Follow (son) | « ding » de notification à deux notes | pièce ramassée 8-bit |
+  | Sub | `uv add abonnement` (`+ pseudo==1.0.0`) + « ding » | « 1-UP » + pièce |
+  | Réabonnement | `uptime` → `up 14 mois` + pseudo | « LEVEL UP ! NIV. 14 » + pseudo |
+  | Bits | `mv -v` : les bits sont déplacés chez DanTek | coffre qui s'ouvre, « BUTIN PARTAGÉ ! » |
+  | Raid | « INTRUSION DÉTECTÉE » : courbe + journal des connexions entrantes | RTS : « VOTRE BASE EST ENVAHIE ! », mini-carte |
+  | Abonnements offerts 1-49 | `docker compose up --scale abonne=N` | combo « 20 HITS » + rang D / C / B / A / S |
+  | Abonnements offerts 50+ | écran bleu « :( », pseudo et nombre en très gros | « MISSION ACCOMPLIE — RESPECT + » |
+
+  Fenêtre « Dantekos parle » : terminal fond vert aux couleurs bleues en dev, boîte de dialogue RPG en gaming.
+  Sons `coin.ogg` / `ding.ogg` synthétisés (`E:\DanTek\Rushs\outils\bot\sons_overlay.py`).
 
   Hommages en texte et en formes seulement (aucun logo, image ni son repris). Essai :
   `http://<IP>:8790/overlay/test?genre=cadeau&nom=X&nombre=100`, ou dans la page `?demo=anime` (tout le catalogue) /
