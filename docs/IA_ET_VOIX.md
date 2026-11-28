@@ -99,7 +99,7 @@ OVERLAY_PORT=8790
   | Bits | `mv -v` : les bits sont déplacés chez DanTek | coffre qui s'ouvre, « BUTIN PARTAGÉ ! » |
   | Raid | « INTRUSION DÉTECTÉE » : courbe + journal des connexions entrantes | RTS : « VOTRE BASE EST ENVAHIE ! », mini-carte |
   | Abonnements offerts 1-49 | `docker compose up --scale abonne=N` | combo « 20 HITS » + rang D / C / B / A / S |
-  | Abonnements offerts 50+ | écran bleu « :( », pseudo et nombre en très gros | « MISSION ACCOMPLIE — RESPECT + » |
+  | Abonnements offerts 50+ | écran bleu « :( », pseudo et nombre en très gros | combo, rang SS (50+) puis SSS (100+), flash et secousse |
 
   Fenêtre « Dantekos parle » : terminal fond vert aux couleurs bleues en dev, boîte de dialogue RPG en gaming.
   Sons `coin.ogg` / `ding.ogg` synthétisés (`E:\DanTek\Rushs\outils\bot\sons_overlay.py`).

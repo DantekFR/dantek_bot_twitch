@@ -76,8 +76,6 @@
   .hits .n { font-size: 170px; font-weight: 800; font-style: italic; color: var(--accent); line-height: .85; text-shadow: var(--contour);
     font-variant-numeric: tabular-nums; }
   .hits .h { font-size: 54px; font-weight: 800; font-style: italic; letter-spacing: .06em; }
-  .mission { font-size: 120px; font-weight: 800; letter-spacing: .04em; color: var(--accent);
-    text-shadow: var(--contour); }
   .rayons { width: 560px; height: 560px; left: 680px; top: -176px; border-radius: 50%;
     background: repeating-conic-gradient(rgba(255,214,120,.42) 0 7deg, rgba(255,214,120,0) 7deg 20deg);
     -webkit-mask: radial-gradient(circle, #000 14%, transparent 66%); mask: radial-gradient(circle, #000 14%, transparent 66%); }
@@ -85,7 +83,6 @@
   .rang-c { text-align: center; padding-top: 6px; }
   .rang-c span { display: block; font-size: 34px; font-weight: 800; font-style: italic; letter-spacing: .2em; }
   .rang-c b { display: block; font-size: 150px; font-weight: 800; font-style: italic; line-height: .9; text-shadow: var(--contour); }
-  .vignette { inset: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,.05) 30%, rgba(0,0,0,.6) 100%); }
 
   /* --- « Dantekos parle » : une fenêtre s'ouvre (terminal en dev, boîte de dialogue RPG en gaming) --- */
   #carte { position: absolute; left: 50%; bottom: 60px; width: 1100px; margin-left: -550px; visibility: hidden;
@@ -502,10 +499,10 @@
       tl.to(alarme, { opacity: 0, duration: .5 }, 4.4);
       return sortie(tl, box, 5.2);
     },
-    // abonnements offerts (1 à 49) : compteur de combo façon jeu de combat, avec le rang atteint
+    // abonnements offerts : compteur de combo façon jeu de combat, avec le rang atteint (D … S, puis SS dès 50, SSS dès 100)
     combo(a) {
       const n = a.nombre || 1;
-      const RANGS = [[20, "S", "#ff4d4d"], [10, "A", "#e8a317"], [5, "B", "#3b82f6"], [2, "C", "#10b981"], [1, "D", "#a3a9b5"]];
+      const RANGS = [[100, "SSS", "#ff2bd6"], [50, "SS", "#ff7a1a"], [20, "S", "#ff4d4d"], [10, "A", "#e8a317"], [5, "B", "#3b82f6"], [2, "C", "#10b981"], [1, "D", "#a3a9b5"]];
       const rang = v => RANGS.find(([seuil]) => v >= seuil);
       const box = el(`<div style="display:flex;align-items:flex-start;gap:34px"><div><div class="n" data-c>1</div>
           <div class="h">HIT${n > 1 ? "S" : ""}</div></div>
@@ -529,27 +526,11 @@
         poser(i, t);
         if (i % 4 === 1) tl.call(() => son("pop", .3), null, t);
       }
-      tl.call(() => { son(NOTIF, .6); son("succes", .5); secouer(n >= 20 ? 6 : 3, .4); }, null, .35 + d)
+      const enorme = n >= 50;
+      tl.call(() => { son(NOTIF, .6); son("succes", .5); if (enorme) { son("impact", .7); flash(n >= 100 ? .5 : .3, .4); }
+        secouer(enorme ? 10 : n >= 20 ? 6 : 3, enorme ? .6 : .4); }, null, .35 + d)
         .fromTo(r, { scale: 1.5 }, { scale: 1, duration: .3, ease: "back.out(3)" }, .35 + d);
-      return tl.to(box, { x: -260, opacity: 0, duration: .35, ease: "power3.in" }, Math.max(4.4, d + 2.4));
-    },
-    // 50 abonnements offerts et plus : MISSION ACCOMPLIE
-    mission(a) {
-      const n = a.nombre || 0;
-      const v = el("", ""); v.className = "vignette";
-      const t = el(`MISSION ACCOMPLIE`, "top:380px"); t.className = "centre mission";
-      const r = el(`<div class="gras" style="font-size:56px;letter-spacing:.08em">RESPECT +</div>
-        <div class="gras" style="font-size:40px;margin-top:10px">${esc(a.nom)} <span style="font-size:.7em;opacity:.9">offre <b class="acc">${fr(n)}</b> abonnements</span></div>`,
-        "top:540px");
-      r.className = "centre";
-      son("montee", .7);
-      const tl = gsap.timeline()
-        .fromTo(v, { opacity: 0 }, { opacity: 1, duration: .8 }, 0)
-        .call(() => { son("succes", .8); flash(.25, .6); }, null, .9)
-        .fromTo(t, { opacity: 0, scale: 1.25 }, { opacity: 1, scale: 1, duration: 1, ease: "power2.out" }, .9)
-        .fromTo(r, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .6 }, 1.6)
-        .to([t, r, v], { opacity: 0, duration: .8 }, 6.6);
-      return tl.to({}, { duration: .01 }, 7.5);
+      return tl.to(box, { x: -260, opacity: 0, duration: .35, ease: "power3.in" }, Math.max(enorme ? 5.6 : 4.4, d + 2.4));
     },
   };
 
@@ -557,7 +538,7 @@
     if (a.genre === "follow") return follow(a);
     const n = a.nombre || 0, U = DEV ? D : G;
     if (a.genre === "cadeau") {
-      if (n >= 50) return DEV ? D.bsod(a) : G.mission(a);
+      if (n >= 50 && DEV) return D.bsod(a);
       return DEV ? D.docker(a) : G.combo(a);  // même pour 1 : un sub offert n'est pas un sub normal
     }
     return U[a.genre] ? U[a.genre](a) : null;
