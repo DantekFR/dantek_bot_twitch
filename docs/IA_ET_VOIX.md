@@ -83,13 +83,21 @@ OVERLAY_PORT=8790
   la semaine » à chaque correction ou vote (15 s) et toutes les 10 min. `?classement=toujours` : panneau fixe ;
   `?elements=alertes,carte,classement` : ce que la source affiche ; `?son=0` : alertes muettes ;
   `?demo=1` (image figée) ou `?demo=anime` (boucle) pour placer la source.
-- **Alertes maison** (`OVERLAY_ALERTES=1`) : sobres, sans panneau. Le **follow** = le D et le T du logo qui se réunissent
-  (le plus calme). Les autres suivent l'**univers de la scène** : gaming = succès débloqué, niveau supérieur, XP, combo,
-  éclats △ ○ ✕ □ ; dev = commande tapée dans un terminal, `✓ build réussi`, `200 OK`, éclats `{ } </> ;`.
-  **Intensité croissante** : sub < réabonnement 12 mois+ < bits (100 → 10 000) < raid (10, 50+) < abonnements offerts
-  (5, 20, 50, **100 = tout l'écran**). Essai : `http://<IP>:8790/overlay/test?genre=cadeau&nom=X&nombre=100`, ou dans
-  la page `?demo=anime` (tout le catalogue) / `?demo=raid&nombre=42` (une seule en boucle).
+- **Alertes maison** (`OVERLAY_ALERTES=1`) : sobres, sans panneau ni explosion d'icônes. Le **follow** = le D et le T du
+  logo qui se réunissent. Les autres reprennent des références connues de tous, selon l'**univers de la scène** :
 
+  | Alerte | Dev / tek | Gaming |
+  | --- | --- | --- |
+  | Sub | `sudo apt install abonnement` + barre ASCII | « 1-UP » |
+  | Réabonnement | `uptime` → `up 14 mois` | « LEVEL UP ! », niveau = mois |
+  | Bits | fenêtre « Copie de 1 500 bits » | pièces + compteur |
+  | Raid | alerte supervision, courbe de trafic | « UN NOUVEAU CHALLENGER APPROCHE ! » |
+  | Abonnements offerts 2-49 | fenêtres de terminal en cascade | compteur de combo « 20 HITS » |
+  | Abonnements offerts 50+ | écran bleu « :( » | « MISSION ACCOMPLIE — RESPECT + » |
+
+  Hommages en texte et en formes seulement (aucun logo, image ni son repris). Essai :
+  `http://<IP>:8790/overlay/test?genre=cadeau&nom=X&nombre=100`, ou dans la page `?demo=anime` (tout le catalogue) /
+  `?demo=raid&nombre=42` (une seule en boucle).
 ## Récompenses de points vocales
 
 - « **Pose une question à Dantekos (vocal)** » : le bot répond avec sa voix et dans le chat.
