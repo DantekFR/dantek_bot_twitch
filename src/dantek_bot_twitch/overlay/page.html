@@ -165,7 +165,7 @@
 
   // ---------- Outils ----------
   const SONS = {}; ["pop", "whoosh", "succes", "impact", "tambours", "boom", "montee", "coin", "ding", "vie", "levelup", "suspense",
-    "exploit", "invasion", "coup", "coup_final", "clavier", "transfert", "sniff", "conteneur", "deploy"].forEach(n => {
+    "exploit", "invasion", "coup", "coup_final", "clavier1", "clavier2", "clavier3", "clavier4", "clavier5", "clavier6", "transfert", "sniff", "conteneur", "deploy"].forEach(n => {
     SONS[n] = new Audio(`/overlay/media/${n}.ogg`); SONS[n].preload = "auto"; });
   // son de notification reconnaissable de chaque univers (follow, sub) : pièce 8-bit en gaming, « ding » en dev
   const NOTIF = DEV ? "ding" : "coin";
@@ -192,12 +192,22 @@
     const o = { n: de };
     return gsap.to(o, { n: a, duration: d, ease: "power2.out", onUpdate() { e.textContent = f(Math.round(o.n)); } });
   }
-  function taper(e, texte, d) {  // machine à écrire ; en dev, une touche de clavier mécanique par lettre
-    const o = { n: 0 }; let vu = 0;
-    return gsap.to(o, { n: texte.length, duration: d, ease: "none", onUpdate() {
-      const k = Math.round(o.n); e.textContent = texte.slice(0, k);
-      if (DEV && k > vu && texte[k - 1] !== " ") son("clavier", .45, .85 + Math.random() * .35);
-      vu = k; } });
+  // frappe au clavier : ~15 lettres par seconde (2,6 s au plus), rythme humain irrégulier (un peu plus lent après
+  // un espace ou un symbole) ; en dev, une touche de clavier mécanique par lettre (6 touches différentes)
+  const FRAPPE = .065;
+  const dureeFrappe = texte => Math.min(2.6, FRAPPE * texte.length);
+  function taper(e, texte) {
+    const d = dureeFrappe(texte), c = [...texte];
+    const poids = c.map(x => (x === " " ? 1.7 : /[a-z0-9]/i.test(x) ? 1 : 1.3) * (.6 + Math.random() * .8));
+    const total = poids.reduce((a, b) => a + b, 0);
+    const tl = gsap.timeline();
+    let t = 0;
+    c.forEach((x, i) => {
+      tl.call(() => { e.textContent = texte.slice(0, i + 1);
+        if (DEV && x !== " ") son(`clavier${1 + Math.floor(Math.random() * 6)}`, .5, .96 + Math.random() * .08); }, null, t);
+      t += poids[i] / total * d;
+    });
+    return tl.set({}, {}, d);
   }
   // Terminal Kali Linux : invite zsh à deux lignes et fenêtre Xfce
   const invite = (cmdHtml = "", dossier = "~") =>
@@ -236,13 +246,14 @@
       box.className = "centre";
       const l = box.querySelectorAll(".uvl"), n = box.querySelector("[data-n]");
       gsap.set([...l, n], { opacity: 0 });
+      const cmd = "uv add abonnement", r = dureeFrappe(cmd) - .6;   // r : retard dû à la frappe
       const tl = gsap.timeline()
-        .add(taper(box.querySelector(".t"), "uv add abonnement", .6), 0)
-        .set(box.querySelector(".curseur"), { display: "none" }, .75)
-        .set(l[0], { opacity: 1 }, .9).set(l[1], { opacity: 1 }, 1.2).set(l[2], { opacity: 1 }, 1.4)
-        .call(() => son(NOTIF, .6), null, 1.4)
-        .fromTo(n, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .4, ease: "power3.out" }, 1.45);
-      return sortie(tl, box, 4.8);
+        .add(taper(box.querySelector(".t"), cmd), 0)
+        .set(box.querySelector(".curseur"), { display: "none" }, .75 + r)
+        .set(l[0], { opacity: 1 }, .9 + r).set(l[1], { opacity: 1 }, 1.2 + r).set(l[2], { opacity: 1 }, 1.4 + r)
+        .call(() => son(NOTIF, .6), null, 1.4 + r)
+        .fromTo(n, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .4, ease: "power3.out" }, 1.45 + r);
+      return sortie(tl, box, 4.8 + r);
     },
     // uptime : depuis combien de temps il est abonné, rien de plus
     resub(a) {
@@ -253,12 +264,13 @@
       box.className = "centre";
       const l2 = box.querySelector("[data-l2]"), n = box.querySelector("[data-n]");
       gsap.set([l2, n], { opacity: 0 });
-      const tl = gsap.timeline().add(taper(box.querySelector(".t"), "uptime", .35), 0)
-        .set(box.querySelector(".curseur"), { display: "none" }, .5)
-        .fromTo(l2, { opacity: 0 }, { opacity: 1, duration: .12 }, .6)
-        .call(() => son(NOTIF, .55), null, .6)
-        .fromTo(n, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .4, ease: "power3.out" }, .8);
-      return sortie(tl, box, 4.6);
+      const r = dureeFrappe("uptime") - .35;
+      const tl = gsap.timeline().add(taper(box.querySelector(".t"), "uptime"), 0)
+        .set(box.querySelector(".curseur"), { display: "none" }, .5 + r)
+        .fromTo(l2, { opacity: 0 }, { opacity: 1, duration: .12 }, .6 + r)
+        .call(() => son(NOTIF, .55), null, .6 + r)
+        .fromTo(n, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .4, ease: "power3.out" }, .8 + r);
+      return sortie(tl, box, 4.6 + r);
     },
     // les bits ne sont pas copiés mais déplacés : mv -v de chez le viewer vers chez DanTek
     bits(a) {
@@ -273,16 +285,17 @@
       titre.className = "centre";
       const r = box.querySelector("[data-r]");
       gsap.set([r, titre], { opacity: 0 });
+      const cmd = `mv -v /home/${src}/${f} ~/`, q = dureeFrappe(cmd) - .8;
       const tl = gsap.timeline()
         .fromTo(box, { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: .3, ease: "power3.out" }, 0)
-        .add(taper(box.querySelector(".t"), `mv -v /home/${src}/${f} ~/`, .8), .25)
-        .set(box.querySelector(".curseur"), { display: "none" }, 1.15)
-        .call(() => son("transfert", .8), null, 1.15)
-        .fromTo(r, { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: .3, ease: "power3.out" }, 1.2)
-        .fromTo(titre, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .35, ease: "power3.out" }, 1.45)
-        .add(compter(titre.querySelector("[data-c]"), 0, n, 1.1, v => "+" + fr(v)), 1.45);
-      sortie(tl, titre, gros ? 5.3 : 4.6);
-      return sortie(tl, box, gros ? 5.3 : 4.6);
+        .add(taper(box.querySelector(".t"), cmd), .25)
+        .set(box.querySelector(".curseur"), { display: "none" }, 1.15 + q)
+        .call(() => son("transfert", .8), null, 1.15 + q)
+        .fromTo(r, { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: .3, ease: "power3.out" }, 1.2 + q)
+        .fromTo(titre, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .35, ease: "power3.out" }, 1.45 + q)
+        .add(compter(titre.querySelector("[data-c]"), 0, n, 1.1, v => "+" + fr(v)), 1.45 + q);
+      sortie(tl, titre, (gros ? 5.3 : 4.6) + q);
+      return sortie(tl, box, (gros ? 5.3 : 4.6) + q);
     },
     // raid : la sonde de détection d'intrusion s'affole, connexions entrantes en rafale
     raid(a) {
@@ -334,14 +347,14 @@
       titre.className = "centre";
       const run = box.querySelector("[data-run]"), liste = box.querySelector("[data-liste]"), cpt = box.querySelector("[data-k]");
       gsap.set([run, titre], { opacity: 0 });
-      const d = Math.min(2.4, .16 * n);
+      const d = Math.min(2.4, .16 * n), cmd = `docker compose up -d --scale abonne=${n}`, r = dureeFrappe(cmd) - .8;
       const tl = gsap.timeline()
         .fromTo(box, { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: .3, ease: "power3.out" }, 0)
-        .add(taper(box.querySelector(".t"), `docker compose up -d --scale abonne=${n}`, .8), .2)
-        .set(box.querySelector(".curseur"), { display: "none" }, 1.05)
-        .set(run, { opacity: 1 }, 1.1);
+        .add(taper(box.querySelector(".t"), cmd), .2)
+        .set(box.querySelector(".curseur"), { display: "none" }, 1.05 + r)
+        .set(run, { opacity: 1 }, 1.1 + r);
       for (let i = 1; i <= n; i++) {
-        const t = 1.15 + (n > 1 ? (i - 1) / (n - 1) : 0) * d;
+        const t = 1.15 + r + (n > 1 ? (i - 1) / (n - 1) : 0) * d;
         tl.call(() => {
           const l = document.createElement("div");
           l.innerHTML = `&nbsp;<span class="ok">✔</span> Container stream-abonne-${i}&nbsp;&nbsp;<span class="ok">Started</span>`;
@@ -350,7 +363,7 @@
           son("conteneur", .4, .8 + .7 * (n > 1 ? (i - 1) / (n - 1) : 0));
         }, null, t);
       }
-      const fin = 1.3 + d;
+      const fin = 1.3 + r + d;
       tl.fromTo(titre, { opacity: 0, scale: 1.3 }, { opacity: 1, scale: 1, duration: .4, ease: "back.out(2)" }, fin)
         .call(() => { son("deploy", .85); if (n >= 20) secouer(4, .4); }, null, fin - .55);
       const sortieT = Math.max(5, fin + 3.2);

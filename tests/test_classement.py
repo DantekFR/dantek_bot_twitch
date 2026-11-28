@@ -144,7 +144,7 @@ async def test_overlay_pousse_les_evenements(tmp_path):
         flux.close()
         for media in ("gsap.min.js", "pop.ogg", "whoosh.ogg", "succes.ogg", "impact.ogg", "tambours.ogg", "boom.ogg", "montee.ogg", "coin.ogg", "ding.ogg",
                       "vie.ogg", "levelup.ogg", "suspense.ogg", "exploit.ogg", "invasion.ogg", "coup.ogg",
-                      "coup_final.ogg", "clavier.ogg", "transfert.ogg", "sniff.ogg", "conteneur.ogg", "deploy.ogg"):
+                      "coup_final.ogg", "clavier1.ogg", "clavier2.ogg", "clavier3.ogg", "clavier4.ogg", "clavier5.ogg", "clavier6.ogg", "transfert.ogg", "sniff.ogg", "conteneur.ogg", "deploy.ogg"):
             assert (await client.get(f"/overlay/media/{media}")).status == 200, media
     finally:
         await client.close()
