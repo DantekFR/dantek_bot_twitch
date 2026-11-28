@@ -160,3 +160,35 @@ def test_overlay_univers_auto(tmp_path):
     ov = Overlay(SimpleNamespace(live=SimpleNamespace(category="Science & Technology")))
     assert ov.univers() == "dev"
     assert Overlay(SimpleNamespace()).univers() == "gaming"
+
+
+def test_overlay_derniers_et_chat(tmp_path):
+    from types import SimpleNamespace
+    from dantek_bot_twitch.overlay.serveur import Overlay
+    ov = Overlay(SimpleNamespace(config=SimpleNamespace(data_dir=tmp_path)))
+    ov.alerte("follow", "Kiwi_Rouge")
+    ov.alerte("resub", "Moustik", mois=14)
+    ov.alerte("cadeau", "LaCanardeuse", nombre=5)
+    ov.alerte("raid", "Naliore", nombre=42)            # pas un « dernier »
+    ov.alerte("follow", "Viewer_Test", essai=True)     # alerte d'essai : ignorée
+    attendu = {"follow": {"nom": "Kiwi_Rouge"}, "sub": {"nom": "Moustik", "mois": 14},
+               "cadeau": {"nom": "LaCanardeuse", "nombre": 5}}
+    assert ov.derniers == attendu
+    # relu après un redémarrage du bot
+    assert Overlay(SimpleNamespace(config=SimpleNamespace(data_dir=tmp_path))).derniers == attendu
+    ov.chat("m1", "u1", "Moustik", "#FF4500", [{"t": "salut"}])
+    ov.chat("m2", "u2", "Kiwi", "", [{"t": "yo "}, {"e": "25", "t": "Kappa"}])
+    ov.chat("m3", "u1", "Moustik", "#FF4500", [{"t": "spam"}])
+    ov.chat_retire(auteur_id="u1")
+    assert [m["id"] for m in ov._chat] == ["m2"]
+    ov.chat_retire(tout=True)
+    assert not ov._chat
+
+
+def test_morceaux_emotes():
+    from types import SimpleNamespace as N
+    from dantek_bot_twitch.overlay.alertes import morceaux
+    p = N(text="yo Kappa", fragments=[N(type="text", text="yo ", emote=None),
+                                      N(type="emote", text="Kappa", emote=N(id="25"))])
+    assert morceaux(p) == [{"t": "yo "}, {"e": "25", "t": "Kappa"}]
+    assert morceaux(N(text="brut", fragments=[])) == [{"t": "brut"}]

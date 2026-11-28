@@ -143,9 +143,10 @@ class ChatCommands(commands.Component):
     async def event_message(self, payload: twitchio.ChatMessage) -> None:
         chatter = payload.chatter
         name = getattr(chatter, "name", "") or ""
+        text = payload.text or ""
+        self._overlay_chat(payload, chatter, name, text)
         if name.lower() == BOT_LOGIN:
             return
-        text = payload.text or ""
         LOGGER.info("[CHAT] %s: %s", name, text)
         # commandes texte créées par les viewers (!nom), une fois par heure par personne
         perso = getattr(self.bot, "commandes_perso", None)
@@ -318,6 +319,35 @@ class ChatCommands(commands.Component):
                         for i, p in enumerate(c["top"]))
         await ctx.reply(f"{c['corrections']} corrections cette semaine. Top : {top}")
         self._overlay_classement(evenement="classement")
+
+    # --- Chat de la scène DISCUSSION (overlay ?elements=chat) ---
+
+    def _overlay_chat(self, payload, chatter, name: str, text: str) -> None:
+        overlay = getattr(self.bot, "overlay", None)
+        if overlay is None or text.startswith("!"):  # les commandes (!vote, !corrige…) restent hors de l'écran
+            return
+        try:
+            from dantek_bot_twitch.overlay.alertes import morceaux
+            couleur = getattr(getattr(payload, "colour", None), "html", "") or ""
+            overlay.chat(str(getattr(payload, "id", "") or ""), str(getattr(chatter, "id", "") or ""),
+                         getattr(chatter, "display_name", None) or name, couleur, morceaux(payload))
+        except Exception as exc:
+            LOGGER.debug("Chat de l'overlay : %s", exc)
+
+    @commands.Component.listener()
+    async def event_message_delete(self, payload) -> None:
+        if (overlay := getattr(self.bot, "overlay", None)) is not None:
+            overlay.chat_retire(message_id=str(getattr(payload, "message_id", "") or ""))
+
+    @commands.Component.listener()
+    async def event_chat_clear_user(self, payload) -> None:
+        if (overlay := getattr(self.bot, "overlay", None)) is not None:
+            overlay.chat_retire(auteur_id=str(getattr(getattr(payload, "user", None), "id", "") or ""))
+
+    @commands.Component.listener()
+    async def event_chat_clear(self, payload) -> None:
+        if (overlay := getattr(self.bot, "overlay", None)) is not None:
+            overlay.chat_retire(tout=True)
 
     # --- Alertes maison de l'overlay (OVERLAY_ALERTES=1) ---
 

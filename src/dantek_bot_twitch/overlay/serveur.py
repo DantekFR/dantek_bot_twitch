@@ -6,7 +6,10 @@ Dans OBS (PC fixe) : source navigateur 1920x1080, URL http://<IP du portable>:87
   ?univers=gaming|dev|auto   accent or ou bleu (le gamedev passe en dev) ; auto = selon la catégorie Twitch de la
                          chaîne (OVERLAY_CATEGORIES_DEV, séparées par des virgules), la page suit les changements
   ?classement=toujours   le panneau des correcteurs reste affiché (sinon : à chaque correction/vote et toutes les 10 min)
-  ?elements=alertes,carte,classement   ce que la source affiche (tout par défaut) ; ?son=0 : alertes muettes
+  ?elements=alertes,carte,classement   ce que la source affiche (par défaut) ; ?son=0 : alertes muettes
+  ?elements=chat,derniers   scène DISCUSSION : chat permanent (à droite) + derniers follow / sub / sub offert qui tournent
+                         (gardés dans data/overlay_derniers.json : ils survivent au redémarrage du bot)
+  ?elements=chat&chat=ephemere   autres scènes : le chat sans fond, chaque message s'efface au bout de 10 s
   ?demo=1 (image figée) ou ?demo=anime (boucle) pour régler la source ; /overlay/test?genre=raid&nom=X&nombre=42
 Le bot pousse les événements en direct (Server-Sent Events) : la page n'a rien à interroger.
 Réseau local seulement : ne jamais ouvrir ce port sur Internet.
@@ -16,6 +19,7 @@ import asyncio
 import json
 import logging
 import os
+from collections import deque
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -42,6 +46,9 @@ class Overlay:
         self.hote, self.port = hote, int(port)
         self._abonnes: set[asyncio.Queue] = set()
         self._runner: web.AppRunner | None = None
+        self._chat: deque = deque(maxlen=30)   # derniers messages : une page rechargée retrouve le chat
+        self._fichier_derniers = self._chemin_derniers()
+        self.derniers = self._lire_derniers()
         self.categories_dev = {c.strip().lower() for c in os.getenv("OVERLAY_CATEGORIES_DEV", CATEGORIES_DEV).split(",")
                                if c.strip()}
 
@@ -50,6 +57,46 @@ class Overlay:
         live = getattr(self.bot, "live", None)
         cat = getattr(self.bot, "categorie_chaine", "") or getattr(live, "category", "") or ""
         return "dev" if cat.strip().lower() in self.categories_dev else "gaming"
+
+    # --- scène DISCUSSION : derniers follow / sub / sub offert, chat ---
+
+    def _chemin_derniers(self) -> Path | None:
+        dossier = getattr(getattr(self.bot, "config", None), "data_dir", None)
+        return Path(dossier) / "overlay_derniers.json" if dossier else None
+
+    def _lire_derniers(self) -> dict:
+        try:
+            d = json.loads(self._fichier_derniers.read_text(encoding="utf-8")) if self._fichier_derniers else {}
+            return {k: v for k, v in d.items() if k in ("follow", "sub", "cadeau") and isinstance(v, dict)}
+        except (OSError, ValueError):
+            return {}
+
+    def noter_dernier(self, genre: str, nom: str, **details) -> None:
+        """follow, sub (resub compris) ou cadeau : retenu, enregistré et envoyé aux pages."""
+        cle = {"follow": "follow", "sub": "sub", "resub": "sub", "cadeau": "cadeau"}.get(genre)
+        if not cle or not nom:
+            return
+        self.derniers[cle] = {"nom": str(nom)[:25], **{k: int(v) for k, v in details.items() if k in ("mois", "nombre")}}
+        if self._fichier_derniers:
+            try:
+                self._fichier_derniers.write_text(json.dumps(self.derniers, ensure_ascii=False), encoding="utf-8")
+            except OSError as exc:
+                LOGGER.debug("Derniers non enregistrés : %s", exc)
+        self.diffuser("derniers", derniers=self.derniers)
+
+    def chat(self, id_: str, auteur_id: str, nom: str, couleur: str, morceaux: list[dict]) -> None:
+        """Message du chat affiché dans la scène DISCUSSION. morceaux : [{"t": texte} | {"e": id d'emote}]"""
+        m = {"id": id_, "auteur_id": auteur_id, "nom": str(nom)[:25], "couleur": couleur, "morceaux": morceaux[:60]}
+        self._chat.append(m)
+        self.diffuser("chat", **m)
+
+    def chat_retire(self, message_id: str = "", auteur_id: str = "", tout: bool = False) -> None:
+        """Modération : un message supprimé, un viewer banni / exclu, ou le chat vidé disparaissent aussi de l'écran."""
+        garder = [m for m in self._chat if not (tout or (message_id and m["id"] == message_id)
+                                                or (auteur_id and m["auteur_id"] == auteur_id))]
+        self._chat.clear()
+        self._chat.extend(garder)
+        self.diffuser("chat_retire", id=message_id, auteur_id=auteur_id, tout=tout)
 
     def classement(self) -> dict:
         storage = getattr(self.bot, "storage", None)
@@ -84,10 +131,13 @@ class Overlay:
 
     GENRES = ("follow", "sub", "resub", "cadeau", "raid", "bits")
 
-    def alerte(self, genre: str, nom: str, **details) -> None:
-        """Alerte maison (follow, sub, resub, cadeau, raid, bits) : plaque EffectCraft + texte animé dans la page."""
+    def alerte(self, genre: str, nom: str, essai: bool = False, **details) -> None:
+        """Alerte maison (follow, sub, resub, cadeau, raid, bits) : plaque EffectCraft + texte animé dans la page.
+        essai : alerte de test (interface, /overlay/test) qui ne compte pas dans les « derniers »."""
         if genre in self.GENRES and nom:
             self.diffuser("alerte", genre=genre, nom=str(nom)[:25], **details)
+            if not essai:
+                self.noter_dernier(genre, nom, **details)
 
     # --- serveur web ---
 
@@ -133,7 +183,7 @@ class Overlay:
                 details[k] = min(int(v), 1_000_000)
         if apercu:
             details["apercu"] = True
-        self.alerte(genre, nom, **details)
+        self.alerte(genre, nom, essai=True, **details)
         return None
 
     async def _test(self, request: web.Request) -> web.Response:
@@ -159,7 +209,8 @@ class Overlay:
                             headers={"Cache-Control": "no-store"})
 
     async def _etat(self, request: web.Request) -> web.Response:
-        return web.json_response({"classement": self.classement(), "univers": self.univers()})
+        return web.json_response({"classement": self.classement(), "univers": self.univers(), "derniers": self.derniers,
+                                  "chat": list(self._chat)})
 
     async def _evenements(self, request: web.Request) -> web.StreamResponse:
         rep = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store"})

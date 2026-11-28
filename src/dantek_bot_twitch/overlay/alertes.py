@@ -48,3 +48,28 @@ async def abonner(bot) -> None:
         except Exception as exc:
             LOGGER.info("Abonnement %s : %s", type(sub).__name__, exc)
     LOGGER.info("Alertes maison actives (follow, sub, cadeaux, raid, bits).")
+
+
+async def abonner_moderation(bot) -> None:
+    """Suppressions de messages, bans / exclusions, chat vidé : le chat de la scène DISCUSSION suit la modération."""
+    from twitchio import eventsub
+
+    owner, bot_id = str(bot.config.owner_id), str(getattr(bot, "bot_id", "") or bot.config.bot_id)
+    for cls in (eventsub.ChatMessageDeleteSubscription, eventsub.ChatClearUserMessagesSubscription,
+                eventsub.ChatClearSubscription):
+        try:
+            await bot.multi_subscribe([cls(broadcaster_user_id=owner, user_id=bot_id)])
+        except Exception as exc:
+            LOGGER.info("Abonnement %s : %s", cls.__name__, exc)
+
+
+def morceaux(payload) -> list[dict]:
+    """Message du chat -> morceaux affichables : texte, ou emote (id Twitch, image servie par le CDN de Twitch)."""
+    out = []
+    for f in getattr(payload, "fragments", None) or []:
+        emote = getattr(f, "emote", None)
+        if getattr(f, "type", "") == "emote" and emote is not None and getattr(emote, "id", None):
+            out.append({"e": str(emote.id), "t": getattr(f, "text", "")})
+        elif getattr(f, "text", ""):
+            out.append({"t": f.text})
+    return out or [{"t": getattr(payload, "text", "") or ""}]

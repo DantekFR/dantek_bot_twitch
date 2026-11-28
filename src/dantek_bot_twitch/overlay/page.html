@@ -134,6 +134,47 @@
   #classement li { font-size: 28px; font-weight: 700; font-style: italic; line-height: 1.35; white-space: nowrap; }
   #classement li .rang { color: var(--accent); font-size: 20px; margin-right: 10px; vertical-align: 2px; }
   body.dev #classement li .rang { font-family: var(--code); font-style: normal; }
+  /* --- Scène DISCUSSION (?elements=chat,derniers) : chat permanent à droite, derniers follow / sub / sub offert --- */
+  #chat { position: absolute; left: 1452px; top: 214px; width: 430px; height: 640px; display: none; }
+  #derniers { position: absolute; left: 1452px; top: 880px; width: 430px; height: 128px; display: none; }
+  #chat .fil { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+  #chat .zone { position: absolute; overflow: hidden;
+    -webkit-mask: linear-gradient(180deg, transparent 0, #000 70px); mask: linear-gradient(180deg, transparent 0, #000 70px); }
+  #chat .msg { overflow-wrap: anywhere; will-change: transform, opacity; }
+  #chat .msg img { height: 1.35em; vertical-align: -.32em; margin: 0 1px; }
+  #chat .msg .n { font-weight: 700; }
+  /* gaming : boîte de RPG (comme « Dantekos parle ») */
+  body.gaming #chat .boite, body.gaming #derniers .boite { position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(8, 30, 23, .9), rgba(4, 20, 15, .92)); border: 4px solid #e8a317; border-radius: 10px;
+    box-shadow: inset 0 0 0 3px #3b2a08, inset 0 0 0 6px rgba(232,163,23,.3), 0 14px 40px rgba(0,0,0,.55); }
+  body.gaming #chat .plaque, body.gaming #derniers .plaque { position: absolute; top: -20px; left: 24px; padding: 3px 16px;
+    background: #e8a317; color: #1b1306; font-weight: 800; font-style: italic; font-size: 19px; letter-spacing: .16em; border-radius: 4px; z-index: 2; }
+  body.gaming #chat .zone { left: 22px; right: 18px; top: 26px; bottom: 18px; }
+  body.gaming #chat .msg { font-size: 23px; line-height: 1.32; font-weight: 600; color: #fbf7ec; margin-top: 9px; }
+  body.gaming #chat .msg .n { font-style: italic; }
+  body.gaming #derniers .contenu { position: absolute; left: 26px; right: 22px; top: 28px; bottom: 16px; perspective: 500px; }
+  body.gaming #derniers .titre-d { font-size: 18px; font-weight: 800; font-style: italic; letter-spacing: .2em; color: #e8a317; }
+  body.gaming #derniers .nom-d { font-size: 40px; font-weight: 800; font-style: italic; line-height: 1.15; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; text-shadow: var(--contour); }
+  body.gaming #derniers .nom-d small { font-size: 24px; color: #d9c58f; margin-left: 10px; text-shadow: none; }
+  /* dev : terminaux Kali (tail -f du chat, last) */
+  body.dev #chat .kali, body.dev #derniers .kali { position: absolute; inset: 0; background: rgba(27, 29, 35, .93); }
+  body.dev #chat .zone { left: 16px; right: 14px; top: 44px; bottom: 12px; }
+  body.dev #chat .msg { font-family: var(--code); font-size: 19px; line-height: 1.4; color: #e6e8ee; margin-top: 7px; }
+  body.dev #chat .msg .h { color: #6b7280; margin-right: 8px; }
+  body.dev #derniers .contenu { position: absolute; left: 18px; right: 14px; top: 44px; bottom: 10px; font-family: var(--code); }
+  body.dev #derniers .cmd-d { font-size: 18px; color: #9aa0ad; white-space: nowrap; }
+  body.dev #derniers .nom-d { font-size: 32px; font-weight: 700; color: #f2f4f8; margin-top: 4px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  body.dev #derniers .nom-d small { font-size: 20px; color: #9aa0ad; margin-left: 10px; font-weight: 400; }
+  /* autres scènes (?chat=ephemere) : pas de fond, chaque message s'efface au bout de 10 s ; colonne de droite,
+     au-dessus de la caméra en GAMEPLAY, dans la marge à droite de VS Code en DEV (source à part : réglable dans OBS) */
+  body.ephemere #chat { left: 1570px; top: 120px; width: 330px; height: 440px; }
+  body.ephemere #chat .zone { inset: 0; -webkit-mask: none; mask: none; }
+  body.ephemere #chat .msg { font-size: 22px; line-height: 1.3; font-weight: 600; color: #fff; margin-top: 8px;
+    text-shadow: var(--contour); }
+  body.ephemere.dev #chat .msg { font-family: var(--code); font-size: 19px; }
+  body.ephemere #chat .msg .h { display: none; }
 </style>
 </head>
 <body>
@@ -152,6 +193,8 @@
 </div>
 <div id="carte"></div>
 <div id="classement"><ol id="top"></ol></div>
+<div id="chat"></div>
+<div id="derniers"></div>
 
 <script>
   gsap.ticker.lagSmoothing(0);  // pas de ralenti après une saccade : les animations restent à l'heure
@@ -688,14 +731,108 @@
     }
   }
 
+  // ---------- Scène DISCUSSION : chat permanent + derniers follow / sub / sub offert qui tournent ----------
+  const CHAT = elements.includes("chat"), DERNIERS = elements.includes("derniers");
+  const heure = () => new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const EPHEMERE = P.get("chat") === "ephemere";   // autres scènes : sans fond, 10 s par message
+  if (EPHEMERE) document.body.classList.add("ephemere");
+  if (CHAT && EPHEMERE) { $("chat").style.display = "block"; $("chat").innerHTML = `<div class="zone"><div class="fil" id="fil"></div></div>`; }
+  else if (CHAT) {
+    const c = $("chat"); c.style.display = "block";
+    c.innerHTML = DEV ? `<div class="kali">${fenKali("dantek@twitch: ~/chat", "")}</div><div class="zone"><div class="fil" id="fil"></div></div>`
+      : `<div class="boite"></div><div class="plaque">CHAT</div><div class="zone"><div class="fil" id="fil"></div></div>`;
+    if (DEV) c.querySelector(".corps").remove();
+  }
+  // couleur du pseudo : celle de Twitch, éclaircie si elle est trop sombre pour le fond
+  function lisible(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); if (!m) return DEV ? "#4c8dff" : "#e8a317";
+    const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, l = .2126 * r + .7152 * g + .0722 * b;
+    if (l >= 110) return "#" + m[1];
+    const k = 110 / Math.max(l, 1), f = v => Math.min(255, Math.round(v * k + 40));
+    return `rgb(${f(r)},${f(g)},${f(b)})`;
+  }
+  function ligneChat(m, anime = true) {
+    if (!CHAT) return;
+    const fil = $("fil"), d = document.createElement("div");
+    d.className = "msg"; d.dataset.id = m.id || ""; d.dataset.auteur = m.auteur_id || "";
+    const n = document.createElement("span"); n.className = "n"; n.style.color = lisible(m.couleur);
+    n.textContent = m.nom + (DEV ? ">" : " :");
+    if (DEV) { const h = document.createElement("span"); h.className = "h"; h.textContent = heure(); d.appendChild(h); }
+    d.appendChild(n); d.appendChild(document.createTextNode(" "));
+    (m.morceaux || []).forEach(p => {
+      if (p.e) { const i = document.createElement("img"); i.alt = p.t || "";
+        i.src = `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(p.e)}/default/dark/2.0`; d.appendChild(i); }
+      else d.appendChild(document.createTextNode(p.t));
+    });
+    fil.appendChild(d);
+    while (fil.children.length > 18) fil.firstElementChild.remove();
+    if (EPHEMERE) {
+      if (!anime) { d.remove(); return; }   // l'historique ne revient pas : seuls les nouveaux messages passent
+      gsap.to(d, { opacity: 0, duration: .5, delay: 10, onComplete: () => d.remove() });
+    }
+    if (anime) gsap.from(d, DEV ? { opacity: 0, duration: .25 } : { opacity: 0, x: 30, duration: .35, ease: "power3.out" });
+  }
+  function retirerChat(r) {
+    if (!CHAT) return;
+    [...$("fil").children].forEach(d => {
+      if (r.tout || (r.id && d.dataset.id === r.id) || (r.auteur_id && d.dataset.auteur === r.auteur_id))
+        gsap.to(d, { opacity: 0, height: 0, marginTop: 0, duration: .3, onComplete: () => d.remove() });
+    });
+  }
+  let derniers = {}, iDernier = 0;
+  const FICHES = [["follow", "DERNIER FOLLOW", "follow"], ["sub", "DERNIER SUB", "sub"], ["cadeau", "DERNIER SUB OFFERT", "subgift"]];
+  function ficheDernier() {
+    const dispo = FICHES.filter(f => derniers[f[0]] && derniers[f[0]].nom);
+    if (!dispo.length) return null;
+    const [cle, titre, cmd] = dispo[iDernier++ % dispo.length], v = derniers[cle];
+    const plus = cle === "cadeau" && v.nombre > 1 ? `×${v.nombre}` : cle === "sub" && v.mois > 1 ? `${v.mois} mois` : "";
+    return { titre, cmd, nom: v.nom, plus };
+  }
+  function montrerDernier() {
+    const f = ficheDernier(), d = $("derniers");
+    if (!f) { d.style.display = "none"; return; }
+    if (d.style.display !== "block") {
+      d.style.display = "block";
+      d.innerHTML = DEV ? `<div class="kali">${fenKali("dantek@twitch: ~", "")}</div><div class="contenu"></div>`
+        : `<div class="boite"></div><div class="contenu"></div>`;
+      if (DEV) d.querySelector(".corps").remove();
+    }
+    const c = d.querySelector(".contenu");
+    const remplir = () => {
+      if (DEV) {
+        c.innerHTML = `<div class="cmd-d"><span class="kf">$</span> <span data-c></span></div><div class="nom-d"><span data-n></span><small data-p></small></div>`;
+        c.querySelector("[data-c]").textContent = `last -n1 ${f.cmd}`;
+      } else c.innerHTML = `<div class="titre-d"></div><div class="nom-d"><span data-n></span><small data-p></small></div>`;
+      if (!DEV) c.querySelector(".titre-d").textContent = f.titre;
+      c.querySelector("[data-n]").textContent = f.nom; c.querySelector("[data-p]").textContent = f.plus;
+    };
+    if (DEV) {
+      gsap.timeline().to(c, { opacity: 0, duration: .15 }).call(remplir).to(c, { opacity: 1, duration: .15 })
+        .from(c.querySelector(".nom-d") || {}, { opacity: 0, duration: .01 }, "+=.35");
+    } else {
+      gsap.timeline().to(c, { rotationX: -90, opacity: 0, duration: .3, ease: "power2.in", transformOrigin: "50% 50% -20px" })
+        .call(remplir).fromTo(c, { rotationX: 90, opacity: 0 }, { rotationX: 0, opacity: 1, duration: .45, ease: "back.out(1.6)" });
+    }
+  }
+  function majDerniers(d) { derniers = d || {}; if (DERNIERS) montrerDernier(); }
+  if (DERNIERS) setInterval(montrerDernier, 8000);
+
   function connecter() {
     const es = new EventSource("/overlay/evenements");
+    // à chaque (re)connexion : derniers follow / sub / sub offert et messages récents du chat
+    if (CHAT || DERNIERS) es.onopen = () => fetch("/overlay/etat").then(r => r.json()).then(e => {
+      majDerniers(e.derniers);
+      if (CHAT) { $("fil").innerHTML = ""; (e.chat || []).forEach(x => ligneChat(x, false)); }
+    }).catch(() => {});
     es.onmessage = e => {
       const m = JSON.parse(e.data);
       if (m.apercu && P.get("apercu") !== "1") return;  // essai « aperçu seulement » : pas sur le stream
       if (m.type === "parle") parle(m);
       if (m.type === "classement") classement(m.classement, m.evenement ? m : null);
       if (m.type === "alerte") alerte(m);
+      if (m.type === "chat") ligneChat(m);
+      if (m.type === "chat_retire") retirerChat(m);
+      if (m.type === "derniers") majDerniers(m.derniers);
     };
     es.onerror = () => { es.close(); setTimeout(connecter, 3000); };  // bot relancé : on se reconnecte
   }
@@ -711,6 +848,13 @@
      { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 20 }, { genre: "cadeau", nom: "Moustik", nombre: 100 }].forEach(alerte);
     setTimeout(() => { parle(EX_PARLE);
       classement(EX, { evenement: "top3", duree: 60 }); }, 42000);
+  } else if (demo === "discussion") {
+    majDerniers({ follow: { nom: "Kiwi_Rouge" }, sub: { nom: "LaCanardeuse", mois: 14 }, cadeau: { nom: "Moustik", nombre: 5 } });
+    [["Moustik", "#FF4500", "salut DanTek ! ça parle de quoi ce soir ?"], ["Kiwi_Rouge", "#1E90FF", "le stinger entre les scènes est trop propre"],
+     ["LaCanardeuse", "#9ACD32", "on veut le retour de la soirée The Forest"], ["Naliore", "#8A2BE2", "première fois ici, bonsoir tout le monde"],
+     ["dantekos_bot", "#10B981", "@Naliore bienvenue ! Tape !vote pour donner ton avis sur mes réponses."],
+     ["Moustik", "#FF4500", "GG pour le tournoi de LLM"], ["Kiwi_Rouge", "#1E90FF", "le 3B sur le Steam Deck c'était fou"]]
+      .forEach(([nom, couleur, t], i) => ligneChat({ id: "d" + i, nom, couleur, morceaux: [{ t }] }, EPHEMERE));
   } else if (demo === "top3") {
     classement(EX, { evenement: "top3", duree: 60 });
   } else if (demo === "parle" || demo === "lire") {
