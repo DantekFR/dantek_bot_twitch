@@ -794,7 +794,7 @@
     });
   }
   let derniers = {}, iDernier = 0;
-  const FICHES = [["follow", "DERNIER FOLLOW", "follow"], ["sub", "DERNIER SUB", "sub"], ["cadeau", "DERNIER SUB OFFERT", "subgift"]];
+  const FICHES = [["follow", "DERNIER FOLLOW", "dernier --follow"], ["sub", "DERNIER SUB", "dernier --sub"], ["cadeau", "DERNIER SUB OFFERT", "dernier --sub-offert"]];
   function ficheDernier() {
     const dispo = FICHES.filter(f => derniers[f[0]] && derniers[f[0]].nom);
     if (!dispo.length) return null;
@@ -815,7 +815,7 @@
     const remplir = () => {
       if (DEV) {
         c.innerHTML = `<div class="cmd-d"><span class="kf">$</span> <span data-c></span></div><div class="nom-d"><span data-n></span><small data-p></small></div>`;
-        c.querySelector("[data-c]").textContent = `last -n1 ${f.cmd}`;
+        c.querySelector("[data-c]").textContent = f.cmd;  // en français, comme en gaming
       } else c.innerHTML = `<div class="titre-d"></div><div class="nom-d"><span data-n></span><small data-p></small></div>`;
       if (!DEV) c.querySelector(".titre-d").textContent = f.titre;
       c.querySelector("[data-n]").textContent = f.nom; c.querySelector("[data-p]").textContent = f.plus;
