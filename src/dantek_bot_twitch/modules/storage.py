@@ -218,6 +218,24 @@ class Database:
         return {"corrections": int(total),
                 "top": [{"nom": r["nom"], "votes": int(r["votes"]), "corrections": int(r["corrections"])} for r in rows]}
 
+    def corrections_depuis(self, depuis_ts: int, limite: int = 100) -> list[dict]:
+        """Corrections faites depuis depuis_ts, les plus récentes d'abord, avec leurs votes (interface d'admin)."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT e.id, e.viewer, e.answer, e.correction, e.correction_by, e.corrected_at, e.source, "
+                "(SELECT COUNT(*) FROM votes_corrections v WHERE v.echange_id=e.id) AS votes "
+                "FROM ia_echanges e WHERE e.correction IS NOT NULL AND e.corrected_at>=? "
+                "ORDER BY e.corrected_at DESC LIMIT ?", (int(depuis_ts), int(limite))).fetchall()
+        return [dict(r) for r in rows]
+
+    def echanges_recents(self, limite: int = 30) -> list[dict]:
+        """Dernières réponses de l'IA (sans le prompt complet) : question vue côté viewer, réponse, correction."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT id, created_at, viewer, source, model, answer, correction, correction_by, latency_ms "
+                "FROM ia_echanges ORDER BY id DESC LIMIT ?", (int(limite),)).fetchall()
+        return [dict(r) for r in rows]
+
     def ia_echanges_depuis(self, since_ts: int) -> list[sqlite3.Row]:
         with self._lock:
             return self.conn.execute(

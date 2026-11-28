@@ -1,0 +1,169 @@
+"""Interface web de gestion : accès limité au PC de DanTek, état, essais, Dantekos, classement, journal sans secrets."""
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import pytest
+from aiohttp.test_utils import TestClient, TestServer
+
+from dantek_bot_twitch.admin.api import ip_autorisee, masquer
+from dantek_bot_twitch.modules.storage import Database
+from dantek_bot_twitch.overlay.serveur import Overlay
+
+
+def faux_bot(tmp_path, repondeur=None, oral=None):
+    db = Database(tmp_path / "bot.db")
+    return SimpleNamespace(storage=db, config=SimpleNamespace(owner_id="1", bot_id="9", twitch_client_id="c",
+                                                              ia_prompt="v1", ollama_model="dantek-gemma4-v0-q5"),
+                           bot_chat_token="x", live=SimpleNamespace(started_at=None, title="", category=None),
+                           repondeur=repondeur, oral=oral, recompense=None,
+                           token_store=SimpleNamespace(get=lambda r: {}))
+
+
+async def client_pour(bot):
+    ov = Overlay(bot)
+    c = TestClient(TestServer(ov.app()))
+    await c.start_server()
+    return ov, c
+
+
+async def prochain(flux, n=1):
+    """Lit n événements (en sautant les lignes vides et les pings)."""
+    out = []
+    while len(out) < n:
+        ligne = (await asyncio.wait_for(flux.content.readline(), 3)).decode().strip()
+        if ligne.startswith("data: "):
+            out.append(json.loads(ligne[6:]))
+    return out
+
+
+def test_ip_autorisee(monkeypatch):
+    monkeypatch.setenv("ADMIN_IPS", "127.0.0.1,192.168.1.39")
+    assert ip_autorisee("192.168.1.39") and ip_autorisee("::ffff:192.168.1.39") and ip_autorisee("127.0.0.1")
+    assert not ip_autorisee("192.168.1.50") and not ip_autorisee(None) and not ip_autorisee("n'importe quoi")
+
+
+def test_masquer_les_secrets():
+    assert "abc123" not in masquer("refresh ok access_token=abc123 fin")
+    assert "zzz" not in masquer("Authorization: Bearer zzz")
+    assert masquer("Overlay prêt : http://0.0.0.0:8790/overlay") == "Overlay prêt : http://0.0.0.0:8790/overlay"
+
+
+@pytest.mark.asyncio
+async def test_acces_refuse_hors_du_pc(tmp_path, monkeypatch):
+    monkeypatch.setenv("ADMIN_IPS", "192.168.1.39")  # le client de test vient de 127.0.0.1
+    _, c = await client_pour(faux_bot(tmp_path))
+    try:
+        assert (await c.get("/admin")).status == 403
+        assert (await c.get("/overlay/test?genre=follow")).status == 403
+        assert (await c.get("/overlay")).status == 200  # OBS lit toujours la page
+    finally:
+        await c.close()
+
+
+@pytest.mark.asyncio
+async def test_page_etat_et_essais(tmp_path, monkeypatch):
+    monkeypatch.delenv("ADMIN_IPS", raising=False)
+    ov, c = await client_pour(faux_bot(tmp_path))
+    try:
+        page = await c.get("/admin")
+        assert page.status == 200 and "DANTEKOS" in await page.text()
+        e = await (await c.get("/admin/api/etat")).json()
+        assert e["bot"]["twitch"] and e["ia"]["modele"] == "dantek-gemma4-v0-q5" and not e["live"]["en_live"]
+        assert e["overlay"]["pages"] == 0 and e["classement"] == {"corrections": 0, "top": []}
+
+        flux = await c.get("/overlay/evenements")
+        await prochain(flux)  # classement initial
+        assert (await c.post("/admin/api/test", json={"genre": "raid", "nom": "Naliore", "nombre": "42", "apercu": True})).status == 200
+        assert (await prochain(flux))[0] == {"type": "alerte", "genre": "raid", "nom": "Naliore", "nombre": 42, "apercu": True}
+        assert (await c.post("/admin/api/test", json={"genre": "parle", "nom": "Moustik"})).status == 200
+        m = (await prochain(flux))[0]
+        assert m["type"] == "parle" and m["mode"] == "repondre" and m["auteur"] == "Moustik" and "apercu" not in m
+        assert (await c.post("/admin/api/test", json={"genre": "pizza"})).status == 400
+        flux.close()
+    finally:
+        await c.close()
+
+
+@pytest.mark.asyncio
+async def test_dire_sans_voix_montre_la_fenetre(tmp_path, monkeypatch):
+    monkeypatch.delenv("ADMIN_IPS", raising=False)
+    _, c = await client_pour(faux_bot(tmp_path))
+    try:
+        flux = await c.get("/overlay/evenements")
+        await prochain(flux)
+        r = await (await c.post("/admin/api/dire", json={"texte": "Bonsoir le chat"})).json()
+        assert r == {"ok": True, "voix": False}
+        m = (await prochain(flux))[0]
+        assert m["type"] == "parle" and m["texte"] == "Bonsoir le chat" and m["mode"] == "oral"
+        assert (await c.post("/admin/api/dire", json={"texte": "  "})).status == 400
+        flux.close()
+    finally:
+        await c.close()
+
+
+@pytest.mark.asyncio
+async def test_dire_avec_voix(tmp_path, monkeypatch):
+    monkeypatch.delenv("ADMIN_IPS", raising=False)
+    dit = []
+
+    async def parler(t, **k):
+        dit.append((t, k))
+        return True
+    _, c = await client_pour(faux_bot(tmp_path, oral=SimpleNamespace(parler=parler)))
+    try:
+        r = await (await c.post("/admin/api/dire", json={"texte": "Salut"})).json()
+        assert r == {"ok": True, "voix": True}
+        await asyncio.sleep(0.05)
+        assert dit == [("Salut", {"mode": "oral", "auteur": "DanTek"})]
+    finally:
+        await c.close()
+
+
+@pytest.mark.asyncio
+async def test_demander(tmp_path, monkeypatch):
+    monkeypatch.delenv("ADMIN_IPS", raising=False)
+    journal = []
+
+    async def build_inputs(*a):
+        return "inputs"
+
+    async def ask(msgs):
+        return "Ce soir c'est un live dev."
+    rep = SimpleNamespace(chaine=SimpleNamespace(bot_name="Dantekos_Bot"), build_inputs=build_inputs,
+                          messages=lambda i: [{"role": "user", "content": "q"}], ask=ask,
+                          journaliser=lambda *a, **k: journal.append(a))
+    _, c = await client_pour(faux_bot(tmp_path, repondeur=rep))
+    try:
+        r = await (await c.post("/admin/api/demander", json={"question": "c'est quoi le live ?"})).json()
+        assert r["reponse"] == "Ce soir c'est un live dev." and journal and journal[0][3] == "admin"
+        assert (await c.post("/admin/api/demander", json={"question": ""})).status == 400
+    finally:
+        await c.close()
+
+
+@pytest.mark.asyncio
+async def test_classement_echanges_reglages_journal(tmp_path, monkeypatch):
+    monkeypatch.delenv("ADMIN_IPS", raising=False)
+    log = tmp_path / "bot.log"
+    log.write_text("ligne normale\nrefresh access_token=abc123secret\nOverlay prêt\n", encoding="utf-8")
+    monkeypatch.setenv("BOT_LOG", str(log))
+    monkeypatch.setenv("TWITCH_CLIENT_SECRET", "ne-doit-pas-sortir")
+    bot = faux_bot(tmp_path)
+    n = bot.storage.log_ia_echange("1", "10", "Moustik", "chat", "m", [], "faux")
+    bot.storage.corriger_ia_echange(n, "la bonne", "Moustik", "10")
+    bot.storage.voter_correction(n, "20", "Kiwi")
+    _, c = await client_pour(bot)
+    try:
+        cl = await (await c.get("/admin/api/classement")).json()
+        assert cl["corrections"][0]["votes"] == 1 and cl["classement"]["top"][0]["nom"] == "Moustik"
+        ech = await (await c.get("/admin/api/echanges")).json()
+        assert ech["echanges"][0]["correction"] == "la bonne" and "messages" not in ech["echanges"][0]
+        reg = await (await c.get("/admin/api/reglages")).text()
+        assert "ne-doit-pas-sortir" not in reg and "OVERLAY_ALERTES" in reg
+        j = await (await c.get("/admin/api/journal")).json()
+        assert len(j["lignes"]) == 3 and "abc123secret" not in json.dumps(j)
+        assert (await c.get("/admin/api/recompenses")).status == 409  # pas de token streamer dans le faux bot
+    finally:
+        await c.close()

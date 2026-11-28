@@ -98,6 +98,14 @@ OVERLAY_PORT=8790
   Hommages en texte et en formes seulement (aucun logo, image ni son repris). Essai :
   `http://<IP>:8790/overlay/test?genre=cadeau&nom=X&nombre=100`, ou dans la page `?demo=anime` (tout le catalogue) /
   `?demo=raid&nombre=42` (une seule en boucle).
+## Interface de gestion (façon Streamlabs / WizeBot)
+
+`http://<IP du portable>:8790/admin` (avec `OVERLAY=1`). Réservée aux adresses de `ADMIN_IPS` (par défaut le portable
+et le PC fixe `192.168.1.39`), comme `/overlay/test`. Pages : tableau de bord (état, live, activité en direct),
+alertes (catalogue + aperçu gaming/dev ; les essais restent dans l'aperçu sauf si « Essais aussi sur le stream »),
+Dantekos (le faire parler, lui poser une question, dernières réponses), classement de la semaine, récompenses de
+points (activer, pause, coût), réglages (lecture seule, sans secrets), journal (`BOT_LOG`, secrets masqués).
+
 ## Récompenses de points vocales
 
 - « **Pose une question à Dantekos (vocal)** » : le bot répond avec sa voix et dans le chat.

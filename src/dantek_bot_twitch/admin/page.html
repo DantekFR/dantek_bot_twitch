@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dantekos · Panneau</title>
+<style>
+  /* Identité 2026 : fond vert profond, accents or (gaming) et bleu (dev), Bahnschrift italique, angles coupés à 15°. */
+  :root {
+    --fond: #04110d; --surface: #0a2019; --surface2: #0f2c22; --ligne: #1c4234; --ligne2: #2a5a47;
+    --texte: #eef4f1; --doux: #93b0a4; --or: #e8a317; --or2: #f5c451; --bleu: #3b82f6; --vert: #10b981; --rouge: #ef4444;
+    --titre: Bahnschrift, "Segoe UI", sans-serif; --code: "Cascadia Code", Consolas, monospace;
+    --coupe: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--fond); color: var(--texte); font-family: var(--titre); }
+  body { display: grid; grid-template-columns: 236px 1fr; min-height: 100vh;
+    background: radial-gradient(1200px 600px at 85% -10%, rgba(16,185,129,.10), transparent 60%),
+                radial-gradient(900px 500px at -10% 110%, rgba(232,163,23,.07), transparent 60%), var(--fond); }
+  a { color: inherit; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+
+  /* --- barre latérale --- */
+  nav { position: sticky; top: 0; height: 100vh; padding: 22px 16px; border-right: 1px solid var(--ligne);
+    background: linear-gradient(180deg, #071812, #04110d); display: flex; flex-direction: column; gap: 4px; }
+  .marque { display: flex; align-items: center; gap: 12px; padding: 0 6px 20px; }
+  .marque svg { width: 52px; height: 36px; }
+  .marque b { display: block; font-size: 20px; font-style: italic; letter-spacing: .08em; }
+  .marque small { color: var(--doux); font-size: 12px; letter-spacing: .18em; }
+  nav a { display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-decoration: none; color: var(--doux);
+    font-size: 15px; font-weight: 600; letter-spacing: .04em; border-left: 3px solid transparent; }
+  nav a:hover { color: var(--texte); background: rgba(255,255,255,.03); }
+  nav a.actif { color: var(--texte); border-left-color: var(--or); background: linear-gradient(90deg, rgba(232,163,23,.12), transparent); }
+  nav a i { width: 18px; text-align: center; font-style: normal; }
+  .voyants { margin-top: auto; display: grid; gap: 6px; font-size: 13px; color: var(--doux); padding: 0 6px; }
+  .voyant { display: flex; align-items: center; gap: 8px; }
+  .point { width: 8px; height: 8px; border-radius: 50%; background: #4b5a54; flex: none; }
+  .point.ok { background: var(--vert); box-shadow: 0 0 8px rgba(16,185,129,.7); }
+  .point.ko { background: var(--rouge); }
+  .point.live { background: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,.9); animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+
+  /* --- contenu --- */
+  main { padding: 26px 34px 60px; min-width: 0; }
+  header.haut { display: flex; align-items: center; gap: 18px; margin-bottom: 22px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 30px; font-style: italic; letter-spacing: .03em; }
+  h1 span { color: var(--or); }
+  h2 { margin: 0 0 14px; font-size: 15px; font-weight: 700; font-style: italic; letter-spacing: .16em; color: var(--or);
+    text-transform: uppercase; }
+  .live-bandeau { margin-left: auto; display: flex; align-items: center; gap: 10px; padding: 8px 14px; font-size: 14px;
+    background: var(--surface); border: 1px solid var(--ligne); clip-path: var(--coupe); max-width: 620px; }
+  .live-bandeau .titre-live { color: var(--doux); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grille { display: grid; gap: 18px; }
+  .g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .g-apercu { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: start; }
+  @media (max-width: 1300px) { .g-apercu, .g3 { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { body { grid-template-columns: 1fr; } nav { position: static; height: auto; } .g2 { grid-template-columns: 1fr; } }
+  .carte { background: linear-gradient(180deg, var(--surface2), var(--surface)); border: 1px solid var(--ligne);
+    padding: 18px 20px; clip-path: var(--coupe); position: relative; min-width: 0; }
+  .carte::before { content: ""; position: absolute; left: 0; top: 0; width: 46px; height: 3px; background: var(--or); }
+  .carte.bleu::before { background: var(--bleu); } .carte.vert::before { background: var(--vert); }
+  .stat { font-size: 13px; color: var(--doux); letter-spacing: .08em; text-transform: uppercase; }
+  .valeur { font-size: 26px; font-weight: 700; font-style: italic; margin-top: 4px; }
+  .sous { color: var(--doux); font-size: 14px; margin-top: 2px; }
+  .collant { position: sticky; top: 20px; }
+
+  /* --- boutons et champs --- */
+  .btn { cursor: pointer; border: 0; padding: 9px 16px; font-weight: 700; font-style: italic; letter-spacing: .05em;
+    background: var(--or); color: #1b1306; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+    transition: filter .15s, transform .05s; white-space: nowrap; }
+  .btn:hover { filter: brightness(1.12); } .btn:active { transform: translateY(1px); }
+  .btn.bleu { background: var(--bleu); color: #fff; } .btn.vert { background: var(--vert); color: #042b1e; }
+  .btn.fantome { background: transparent; color: var(--texte); box-shadow: inset 0 0 0 1px var(--ligne2); }
+  .btn.petit { padding: 6px 12px; font-size: 13px; }
+  .btn:disabled { opacity: .5; cursor: wait; }
+  input[type=text], input[type=number], select, textarea { background: #061812; border: 1px solid var(--ligne2);
+    padding: 9px 11px; outline: none; min-width: 0; }
+  input:focus, select:focus, textarea:focus { border-color: var(--or); }
+  textarea { width: 100%; resize: vertical; min-height: 78px; }
+  .rangee { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  label.case { display: inline-flex; gap: 8px; align-items: center; color: var(--doux); font-size: 14px; cursor: pointer; }
+  .bascule { appearance: none; width: 40px; height: 22px; border-radius: 22px; background: #23392f; position: relative;
+    cursor: pointer; transition: background .2s; flex: none; }
+  .bascule::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+    background: #cfe0d8; transition: left .2s; }
+  .bascule:checked { background: var(--vert); } .bascule:checked::after { left: 21px; }
+  .onglets { display: inline-flex; border: 1px solid var(--ligne2); }
+  .onglets button { background: transparent; border: 0; padding: 7px 14px; cursor: pointer; color: var(--doux);
+    font-weight: 700; font-style: italic; letter-spacing: .05em; }
+  .onglets button.on { background: var(--or); color: #1b1306; }
+  .onglets button.on.dev { background: var(--bleu); color: #fff; }
+
+  /* --- catalogue d'alertes --- */
+  .groupe { margin-bottom: 18px; }
+  .groupe h3 { margin: 0 0 8px; font-size: 14px; color: var(--doux); letter-spacing: .12em; text-transform: uppercase; }
+  .alerte-ligne { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 10px 12px;
+    border-top: 1px solid var(--ligne); }
+  .alerte-ligne:first-of-type { border-top: 0; }
+  .alerte-ligne b { font-style: italic; }
+  .alerte-ligne .ref { color: var(--doux); font-size: 13px; margin-top: 2px; }
+  .ref .g { color: var(--or2); } .ref .d { color: #93c5fd; }
+
+  /* --- aperçu de l'overlay --- */
+  .apercu { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--ligne2);
+    background: #0b0f14; }
+  .apercu.jeu { background: linear-gradient(160deg, #3d5a4a 0%, #26352f 45%, #1a2226 100%); }
+  .apercu.jeu::before { content: ""; position: absolute; inset: 0;
+    background: radial-gradient(circle at 70% 30%, rgba(255,220,150,.18), transparent 40%),
+                repeating-linear-gradient(115deg, rgba(255,255,255,.02) 0 2px, transparent 2px 60px); }
+  .apercu.damier { background: repeating-conic-gradient(#1b2321 0 25%, #222c29 0 50%) 0 0 / 32px 32px; }
+  .apercu iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0;
+    pointer-events: none; background: transparent; }
+  .legende { color: var(--doux); font-size: 13px; margin-top: 8px; }
+
+  /* --- tableaux, journal, activité --- */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; color: var(--doux); font-weight: 600; font-size: 12px; letter-spacing: .1em; text-transform: uppercase;
+    padding: 8px 10px; border-bottom: 1px solid var(--ligne2); }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--ligne); vertical-align: top; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .pastille { display: inline-block; padding: 2px 8px; font-size: 12px; font-weight: 700; font-style: italic;
+    background: #17352a; color: var(--vert); }
+  .pastille.or { background: #3a2c0b; color: var(--or2); } .pastille.bleu { background: #13264a; color: #93c5fd; }
+  .pastille.gris { background: #1b2622; color: var(--doux); }
+  pre.journal { margin: 0; max-height: 70vh; overflow: auto; font-family: var(--code); font-size: 12.5px; line-height: 1.5;
+    background: #03100c; border: 1px solid var(--ligne); padding: 12px 14px; white-space: pre-wrap; word-break: break-word; }
+  .journal .w { color: #fbbf24; } .journal .e { color: #f87171; } .journal .i { color: #c9d8d1; }
+  .activite { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow: auto; }
+  .activite li { display: grid; grid-template-columns: 62px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--ligne);
+    font-size: 14px; }
+  .activite time { color: var(--doux); font-variant-numeric: tabular-nums; font-size: 13px; }
+  .vide { color: var(--doux); font-style: italic; padding: 10px 0; }
+  .activite li.vide { display: block; border: 0; }
+  .podium { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+  .podium .p { padding: 14px; background: #08201a; border: 1px solid var(--ligne); text-align: center; }
+  .podium .rang { font-size: 34px; font-weight: 800; font-style: italic; color: var(--or); line-height: 1; }
+  .podium .nom { font-size: 20px; font-weight: 700; font-style: italic; margin-top: 6px; }
+  .reponse { margin-top: 12px; padding: 12px 14px; background: #061812; border-left: 3px solid var(--or); font-size: 16px;
+    line-height: 1.45; white-space: pre-wrap; }
+  .reponse.erreur { border-left-color: var(--rouge); color: #fecaca; }
+  .toast { position: fixed; right: 22px; bottom: 22px; display: grid; gap: 8px; z-index: 10; }
+  .toast div { background: var(--surface2); border: 1px solid var(--ligne2); border-left: 3px solid var(--vert); padding: 10px 14px;
+    font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: entre .25s ease-out; }
+  .toast div.erreur { border-left-color: var(--rouge); }
+  @keyframes entre { from { transform: translateY(10px); opacity: 0; } }
+  section[data-vue] { display: none; } section[data-vue].on { display: block; }
+  .mono { font-family: var(--code); font-size: 13px; }
+</style>
+</head>
+<body>
+<nav>
+  <div class="marque">
+    <svg viewBox="0 0 462 320" aria-hidden="true">
+      <polygon points="196.284,0 462.284,0 435.772,39.2 341.972,39.2 296.056,299.6 253.4,319.2 302.772,39.2 189.372,39.2" fill="#2563eb"/>
+      <path d="M56.284 0 L260.402 0 L333.282 88.481 L308.202 230.719 L204.119 319.2 L0 319.2 Z M88.572 39.2 L46.112 280 L194.793 280 L271.865 214.481 L291.219 104.719 L237.253 39.2 Z" fill="#e8a317"/>
+      <path d="M189.372 39.2 L196.284 0 L260.402 0 L292.69 39.2 L237.253 39.2 Z M291.219 104.719 L300.994 49.281 L333.282 88.481 L308.202 230.719 L262.09 269.919 L271.865 214.481 Z" fill="#10b981"/>
+    </svg>
+    <div><b>DANTEKOS</b><small>PANNEAU DU BOT</small></div>
+  </div>
+  <a href="#tableau" data-lien="tableau"><i>◆</i>Tableau de bord</a>
+  <a href="#alertes" data-lien="alertes"><i>⚡</i>Alertes</a>
+  <a href="#dantekos" data-lien="dantekos"><i>›_</i>Dantekos</a>
+  <a href="#classement" data-lien="classement"><i>★</i>Classement</a>
+  <a href="#recompenses" data-lien="recompenses"><i>◈</i>Récompenses</a>
+  <a href="#reglages" data-lien="reglages"><i>⚙</i>Réglages</a>
+  <a href="#journal" data-lien="journal"><i>≡</i>Journal</a>
+  <div class="voyants">
+    <div class="voyant"><span class="point" id="v-twitch"></span>Twitch</div>
+    <div class="voyant"><span class="point" id="v-ia"></span>IA</div>
+    <div class="voyant"><span class="point" id="v-voix"></span>Voix</div>
+    <div class="voyant"><span class="point" id="v-overlay"></span><span id="v-overlay-t">Overlay</span></div>
+  </div>
+</nav>
+
+<main>
+  <header class="haut">
+    <h1 id="titre-vue">Tableau de <span>bord</span></h1>
+    <label class="case" title="Coupé : les essais ne passent que dans l'aperçu de cette page. Allumé : aussi sur le stream (OBS)."><input type="checkbox" class="bascule" id="vers-obs"> Essais aussi sur le stream</label>
+    <div class="live-bandeau"><span class="point" id="live-point"></span><b id="live-etat">Hors ligne</b>
+      <span class="titre-live" id="live-titre"></span></div>
+  </header>
+
+  <!-- ================= TABLEAU DE BORD ================= -->
+  <section data-vue="tableau">
+    <div class="grille g3" style="margin-bottom:18px">
+      <div class="carte"><div class="stat">Twitch</div><div class="valeur" id="t-twitch">…</div><div class="sous" id="t-twitch-s"></div></div>
+      <div class="carte bleu"><div class="stat">IA de Dantekos</div><div class="valeur" id="t-ia">…</div><div class="sous" id="t-ia-s"></div></div>
+      <div class="carte vert"><div class="stat">Voix</div><div class="valeur" id="t-voix">…</div><div class="sous" id="t-voix-s"></div></div>
+      <div class="carte"><div class="stat">Overlay</div><div class="valeur" id="t-overlay">…</div><div class="sous" id="t-overlay-s"></div></div>
+      <div class="carte bleu"><div class="stat">Récompenses de points</div><div class="valeur" id="t-rec">…</div><div class="sous" id="t-rec-s"></div></div>
+      <div class="carte vert"><div class="stat">Corrections de la semaine</div><div class="valeur" id="t-corr">…</div><div class="sous" id="t-corr-s"></div></div>
+    </div>
+    <div class="grille g2">
+      <div class="carte"><h2>Activité en direct</h2><ul class="activite" id="activite"><li class="vide">Les alertes, les fenêtres
+        de Dantekos et les corrections s'afficheront ici en direct.</li></ul></div>
+      <div class="carte bleu"><h2>Raccourcis</h2>
+        <div class="grille" style="gap:12px">
+          <div class="rangee"><a class="btn" href="#alertes" style="text-decoration:none">Tester les alertes</a>
+            <a class="btn bleu" href="#dantekos" style="text-decoration:none">Parler à Dantekos</a></div>
+          <div class="rangee"><input type="text" id="raccourci-dire" placeholder="Faire dire quelque chose à Dantekos…" style="flex:1">
+            <button class="btn vert" id="raccourci-dire-btn">Dire</button></div>
+          <div class="sous">Les essais passent dans l'aperçu (onglet Alertes), et sur le stream si « Essais aussi sur le stream » est allumé. Rien n'est écrit dans le chat.
+            « Dire » utilise la voix du bot : elle passe sur le stream.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ALERTES ================= -->
+  <section data-vue="alertes">
+    <div class="grille g-apercu">
+      <div>
+        <div class="carte" style="margin-bottom:18px"><h2>Tester une alerte</h2>
+          <div class="rangee">
+            <select id="f-genre">
+              <option value="follow">Follow</option><option value="sub">Sub</option><option value="resub">Réabonnement</option>
+              <option value="bits">Bits</option><option value="raid">Raid</option><option value="cadeau">Abonnements offerts</option>
+              <option value="parle">Fenêtre : question payée</option><option value="lire">Fenêtre : lecture de message</option>
+            </select>
+            <input type="text" id="f-nom" value="Moustik" placeholder="Pseudo" style="width:150px">
+            <input type="number" id="f-nombre" value="10" min="1" title="Nombre (bits, viewers, abonnements)" style="width:110px">
+            <input type="number" id="f-mois" value="6" min="1" title="Mois d'abonnement" style="width:90px">
+            <button class="btn" id="f-envoyer">Envoyer</button>
+          </div>
+          <div class="sous" style="margin-top:8px">Nombre = bits, viewers du raid ou abonnements offerts · mois = réabonnement.</div>
+        </div>
+        <div class="carte bleu"><div class="rangee" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Toutes les alertes</h2>
+          <button class="btn fantome petit" id="tout-tester">Tout tester à la suite</button></div>
+          <div id="catalogue"></div></div>
+      </div>
+      <div class="collant">
+        <div class="carte vert"><div class="rangee" style="justify-content:space-between;margin-bottom:12px">
+          <h2 style="margin:0">Aperçu de l'overlay</h2>
+          <div class="onglets" id="univers"><button data-u="gaming" class="on">GAMING</button><button data-u="dev">DEV</button></div></div>
+          <div class="apercu jeu" id="apercu"><iframe id="cadre" title="Aperçu de l'overlay"></iframe></div>
+          <div class="rangee" style="justify-content:space-between;margin-top:10px">
+            <div class="onglets" id="fond"><button data-f="jeu" class="on">Jeu</button><button data-f="sombre">Sombre</button><button data-f="damier">Damier</button></div>
+            <label class="case"><input type="checkbox" class="bascule" id="son-apercu"> Son dans l'aperçu</label></div>
+          <div class="legende">Même page que la source OBS. Par défaut, les essais ne passent qu'ici ; « Essais aussi sur le stream » (en haut) les envoie dans OBS.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DANTEKOS ================= -->
+  <section data-vue="dantekos">
+    <div class="grille g-apercu">
+      <div class="grille">
+        <div class="carte"><h2>Faire parler Dantekos</h2>
+          <textarea id="d-texte" maxlength="300" placeholder="Ce que Dantekos doit dire à voix haute…"></textarea>
+          <div class="rangee" style="margin-top:10px"><button class="btn" id="d-dire">Dire avec sa voix</button>
+            <span class="sous">Voix sur le stream + fenêtre à l'écran (terminal ou dialogue selon la scène).</span></div>
+        </div>
+        <div class="carte bleu"><h2>Lui poser une question</h2>
+          <div class="rangee"><input type="text" id="q-texte" maxlength="300" placeholder="Ta question, comme si tu lui parlais au micro" style="flex:1">
+            <button class="btn bleu" id="q-envoyer">Demander</button></div>
+          <div class="rangee" style="margin-top:10px">
+            <label class="case"><input type="checkbox" class="bascule" id="q-voix"> Répondre avec sa voix</label>
+            <label class="case"><input type="checkbox" class="bascule" id="q-fenetre"> Afficher la fenêtre à l'écran</label></div>
+          <div id="q-reponse"></div>
+        </div>
+        <div class="carte vert"><div class="rangee" style="justify-content:space-between"><h2 style="margin:0">Dernières réponses de l'IA</h2>
+          <button class="btn fantome petit" id="e-rafraichir">Actualiser</button></div>
+          <div style="overflow:auto;margin-top:10px"><table><thead><tr><th>Heure</th><th>Viewer</th><th>Source</th><th>Réponse</th><th>Correction</th></tr></thead>
+          <tbody id="echanges"></tbody></table></div></div>
+      </div>
+      <div class="collant">
+        <div class="carte vert"><div class="rangee" style="justify-content:space-between;margin-bottom:12px">
+          <h2 style="margin:0">Aperçu</h2><div class="onglets" id="univers2"><button data-u="gaming" class="on">GAMING</button><button data-u="dev">DEV</button></div></div>
+          <div class="apercu jeu" id="apercu2"><iframe id="cadre2" title="Aperçu de l'overlay"></iframe></div>
+          <div class="rangee" style="margin-top:10px"><button class="btn fantome petit" data-essai='{"genre":"parle","nom":"Moustik"}'>Essai : question payée</button>
+            <button class="btn fantome petit" data-essai='{"genre":"lire","nom":"Moustik"}'>Essai : lecture de message</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= CLASSEMENT ================= -->
+  <section data-vue="classement">
+    <div class="carte" style="margin-bottom:18px"><h2>Top 3 de la semaine</h2><div class="podium" id="podium"></div>
+      <div class="sous" id="classement-total"></div></div>
+    <div class="carte bleu"><h2>Corrections de la semaine</h2>
+      <div style="overflow:auto"><table><thead><tr><th>N°</th><th>Date</th><th>Par</th><th>Réponse du bot</th><th>Correction</th><th>Votes</th></tr></thead>
+      <tbody id="corrections"></tbody></table></div></div>
+  </section>
+
+  <!-- ================= RÉCOMPENSES ================= -->
+  <section data-vue="recompenses">
+    <div class="carte"><div class="rangee" style="justify-content:space-between"><h2 style="margin:0">Récompenses de points du bot</h2>
+      <button class="btn fantome petit" id="r-rafraichir">Actualiser</button></div>
+      <div class="sous" style="margin:6px 0 12px">Seules les récompenses créées par le bot sont modifiables ici (règle de Twitch).</div>
+      <div style="overflow:auto"><table><thead><tr><th>Récompense</th><th>Active</th><th>En pause</th><th>Coût</th><th>Délai</th></tr></thead>
+      <tbody id="recompenses"></tbody></table></div></div>
+  </section>
+
+  <!-- ================= RÉGLAGES ================= -->
+  <section data-vue="reglages">
+    <div class="carte"><h2>Réglages du bot</h2>
+      <div class="sous" style="margin-bottom:12px">Lecture seule : ils se changent dans le fichier .env du portable, puis on relance le bot.
+        Les secrets (tokens, mots de passe) ne sont jamais affichés.</div>
+      <div style="overflow:auto"><table><thead><tr><th>Réglage</th><th>Valeur</th></tr></thead><tbody id="reglages"></tbody></table></div></div>
+  </section>
+
+  <!-- ================= JOURNAL ================= -->
+  <section data-vue="journal">
+    <div class="carte"><div class="rangee" style="justify-content:space-between;margin-bottom:12px">
+      <h2 style="margin:0">Journal du bot</h2>
+      <div class="rangee"><input type="text" id="j-filtre" placeholder="Filtrer…" style="width:220px">
+        <label class="case"><input type="checkbox" class="bascule" id="j-auto" checked> Suivre en direct</label>
+        <button class="btn fantome petit" id="j-rafraichir">Actualiser</button></div></div>
+      <pre class="journal" id="journal">Chargement…</pre>
+      <div class="legende" id="j-fichier"></div></div>
+  </section>
+</main>
+<div class="toast" id="toasts"></div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const heure = ts => new Date(ts * 1000).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  async function api(chemin, corps) {
+    const r = await fetch("/admin/api/" + chemin, corps === undefined ? {} :
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error(j.erreur || `HTTP ${r.status}`);
+    return j;
+  }
+  function toast(msg, erreur = false) {
+    const d = document.createElement("div"); d.textContent = msg; if (erreur) d.className = "erreur";
+    $("toasts").appendChild(d); setTimeout(() => d.remove(), erreur ? 6000 : 3000);
+  }
+  const versObs = () => $("vers-obs").checked;
+  async function essai(p) {
+    try { await api("test", { ...p, apercu: !versObs() }); toast(`Essai ${versObs() ? "sur le stream" : "dans l'aperçu"} : ${p.genre}`); }
+    catch (e) { toast(e.message, true); }
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-essai]"); if (b) essai(JSON.parse(b.dataset.essai));
+  });
+
+  // ---------- navigation ----------
+  const TITRES = { tableau: "Tableau de <span>bord</span>", alertes: "Les <span>alertes</span>", dantekos: "Parler à <span>Dantekos</span>",
+    classement: "Classement des <span>correcteurs</span>", recompenses: "Récompenses de <span>points</span>",
+    reglages: "<span>Réglages</span>", journal: "<span>Journal</span> du bot" };
+  const CHARGER = { tableau: etat, alertes: () => {}, dantekos: echanges, classement, recompenses, reglages, journal };
+  function aller() {
+    const v = (location.hash || "#tableau").slice(1);
+    const vue = TITRES[v] ? v : "tableau";
+    document.querySelectorAll("section[data-vue]").forEach(s => s.classList.toggle("on", s.dataset.vue === vue));
+    document.querySelectorAll("nav a").forEach(a => a.classList.toggle("actif", a.dataset.lien === vue));
+    $("titre-vue").innerHTML = TITRES[vue];
+    CHARGER[vue]();
+    ajuster();
+  }
+  window.addEventListener("hashchange", aller);
+
+  // ---------- état ----------
+  function voyant(id, ok) { const p = $(id); p.className = "point " + (ok === null ? "" : ok ? "ok" : "ko"); }
+  async function etat() {
+    let e; try { e = await api("etat"); } catch (err) { voyant("v-twitch", false); return; }
+    voyant("v-twitch", e.bot.twitch); voyant("v-ia", e.ia.actif); voyant("v-voix", e.voix.actif);
+    voyant("v-overlay", e.overlay.pages > 0); $("v-overlay-t").textContent = `Overlay (${e.overlay.pages})`;
+    $("live-point").className = "point " + (e.live.en_live ? "live" : "");
+    $("live-etat").textContent = e.live.en_live ? "EN DIRECT" : "Hors ligne";
+    $("live-titre").textContent = e.live.en_live ? `${e.live.categorie} · ${e.live.titre}` : "";
+    $("t-twitch").textContent = e.bot.twitch ? "Connecté" : "Déconnecté";
+    $("t-twitch-s").textContent = `bot lancé ${heure(e.bot.depuis)}`;
+    $("t-ia").textContent = e.ia.actif ? e.ia.modele : "Inactive";
+    $("t-ia-s").textContent = `prompt ${e.ia.prompt}`;
+    $("t-voix").textContent = e.voix.actif ? "Active" : "Coupée";
+    $("t-voix-s").textContent = e.voix.actif ? `écoute ${e.voix.stt || "?"} · parle ${e.voix.tts || "?"}` : "VOIX=1 dans le .env";
+    $("t-overlay").textContent = `${e.overlay.pages} page${e.overlay.pages > 1 ? "s" : ""}`;
+    $("t-overlay-s").textContent = `sources OBS + aperçus · alertes maison ${e.overlay.alertes ? "actives" : "coupées"}`;
+    $("t-rec").textContent = e.recompenses.actif ? `${e.recompenses.modes.length} active${e.recompenses.modes.length > 1 ? "s" : ""}` : "Coupées";
+    $("t-rec-s").textContent = e.recompenses.actif ? `réponse ${e.recompenses.dans_le_chat ? "dans le chat" : "à l'écran"}` : "";
+    const c = e.classement;
+    $("t-corr").textContent = c.corrections;
+    $("t-corr-s").textContent = c.top.length ? "en tête : " + c.top.map(p => `${p.nom} (${p.votes})`).join(", ") : "personne pour l'instant";
+  }
+
+  // ---------- activité en direct (mêmes événements que l'overlay) ----------
+  const NOMS = { follow: "follow", sub: "sub", resub: "réabonnement", bits: "bits", raid: "raid", cadeau: "abonnements offerts" };
+  function activite(html) {
+    const ul = $("activite"); if (ul.querySelector(".vide")) ul.innerHTML = "";
+    const li = document.createElement("li");
+    li.innerHTML = `<time>${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</time><div>${html}</div>`;
+    ul.prepend(li); while (ul.children.length > 60) ul.lastChild.remove();
+  }
+  function ecouter() {
+    const es = new EventSource("/overlay/evenements"); let premier = true;
+    es.onmessage = ev => {
+      const m = JSON.parse(ev.data);
+      if (m.type === "alerte") activite(`<span class="pastille or">${esc(NOMS[m.genre] || m.genre)}</span> <b>${esc(m.nom)}</b>` +
+        (m.nombre ? ` · ${esc(m.nombre)}` : "") + (m.mois ? ` · ${esc(m.mois)} mois` : ""));
+      if (m.type === "parle") activite(`<span class="pastille bleu">Dantekos</span> ${m.auteur ? `<b>${esc(m.auteur)}</b> · ` : ""}${esc(m.texte)}`);
+      if (m.type === "classement") { if (!premier && m.evenement) activite(`<span class="pastille">${esc(m.evenement)}</span> ` +
+        `${m.nom ? `<b>${esc(m.nom)}</b> ` : ""}${m.numero ? `· correction n°${esc(m.numero)}` : ""}`); premier = false; }
+    };
+    es.onerror = () => { es.close(); setTimeout(ecouter, 4000); };
+  }
+
+  // ---------- catalogue des alertes ----------
+  const CATALOGUE = [
+    ["Follow", [["Follow", { genre: "follow", nom: "Kiwi_Rouge" }, "le D et le T du logo qui se réunissent (les deux univers)"]]],
+    ["Abonnements", [
+      ["Sub", { genre: "sub", nom: "Moustik" }, `<span class="g">1-UP</span> · <span class="d">sudo apt install abonnement</span>`],
+      ["Réabonnement 3 mois", { genre: "resub", nom: "LaCanardeuse", mois: 3 }, `<span class="g">LEVEL UP</span> · <span class="d">uptime</span>`],
+      ["Réabonnement 14 mois", { genre: "resub", nom: "LaCanardeuse", mois: 14 }, "même animation, niveau 14"]]],
+    ["Bits", [
+      ["100 bits", { genre: "bits", nom: "Moustik", nombre: 100 }, `<span class="g">pièces</span> · <span class="d">fenêtre de copie</span>`],
+      ["1 500 bits", { genre: "bits", nom: "Moustik", nombre: 1500 }, "version plus grosse"],
+      ["10 000 bits", { genre: "bits", nom: "Moustik", nombre: 10000 }, "le maximum"]]],
+    ["Raids", [
+      ["Raid de 5", { genre: "raid", nom: "Naliore", nombre: 5 }, `<span class="g">nouveau challenger</span> · <span class="d">supervision</span>`],
+      ["Raid de 42", { genre: "raid", nom: "Naliore", nombre: 42 }, "au centre, flash et secousse"]]],
+    ["Abonnements offerts", [
+      ["1 offert", { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 1 }, "comme un sub"],
+      ["5 offerts", { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 5 }, `<span class="g">combo HITS</span> · <span class="d">terminaux en cascade</span>`],
+      ["20 offerts", { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 20 }, "plus de hits, plus de terminaux"],
+      ["49 offerts", { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 49 }, "juste avant le palier"],
+      ["50 offerts", { genre: "cadeau", nom: "Moustik", nombre: 50 }, `<span class="g">MISSION ACCOMPLIE</span> · <span class="d">écran bleu</span>`],
+      ["100 offerts", { genre: "cadeau", nom: "Moustik", nombre: 100 }, "le plus fou"]]],
+    ["Fenêtre « Dantekos parle »", [
+      ["Question payée", { genre: "parle", nom: "Moustik" }, `<span class="g">dialogue RPG</span> · <span class="d">terminal Kali</span>`],
+      ["Lecture de message", { genre: "lire", nom: "Moustik" }, "« Dantekos lit ton message »"]]],
+  ];
+  const TOUTES = [];
+  $("catalogue").innerHTML = CATALOGUE.map(([g, items]) => `<div class="groupe"><h3>${g}</h3>` + items.map(([nom, p, ref]) => {
+    TOUTES.push(p);
+    return `<div class="alerte-ligne"><div><b>${nom}</b><div class="ref">${ref}</div></div>
+      <button class="btn petit" data-essai='${JSON.stringify(p)}'>Tester</button></div>`; }).join("") + "</div>").join("");
+  $("tout-tester").onclick = () => { TOUTES.forEach(p => api("test", { ...p, apercu: !versObs() }).catch(() => {})); toast(`${TOUTES.length} essais en file d'attente`); };
+  $("f-envoyer").onclick = () => essai({ genre: $("f-genre").value, nom: $("f-nom").value || "Moustik",
+    nombre: $("f-nombre").value, mois: $("f-mois").value });
+
+  // ---------- aperçus ----------
+  let univers = localStorage.getItem("univers") || "gaming", fond = localStorage.getItem("fond") || "jeu";
+  function cadres() {
+    const son = $("son-apercu").checked ? "" : "&son=0";
+    for (const id of ["cadre", "cadre2"]) $(id).src = `/overlay?univers=${univers}${son}&apercu=1`;
+    document.querySelectorAll("#univers button, #univers2 button").forEach(b => {
+      b.classList.toggle("on", b.dataset.u === univers); b.classList.toggle("dev", b.dataset.u === "dev"); });
+    for (const id of ["apercu", "apercu2"]) $(id).className = "apercu " + (fond === "sombre" ? "" : fond);
+    document.querySelectorAll("#fond button").forEach(b => b.classList.toggle("on", b.dataset.f === fond));
+  }
+  function ajuster() {
+    for (const [a, c] of [["apercu", "cadre"], ["apercu2", "cadre2"]]) {
+      const w = $(a).clientWidth; if (w) $(c).style.transform = `scale(${w / 1920})`;
+    }
+  }
+  document.querySelectorAll("#univers button, #univers2 button").forEach(b => b.onclick = () => {
+    univers = b.dataset.u; try { localStorage.setItem("univers", univers); } catch (e) {} cadres(); });
+  document.querySelectorAll("#fond button").forEach(b => b.onclick = () => {
+    fond = b.dataset.f; try { localStorage.setItem("fond", fond); } catch (e) {} cadres(); });
+  $("son-apercu").onchange = cadres;
+  window.addEventListener("resize", ajuster);
+
+  // ---------- Dantekos ----------
+  async function dire(texte, bouton) {
+    if (!texte.trim()) return;
+    if (bouton) bouton.disabled = true;
+    try { const r = await api("dire", { texte }); toast(r.voix ? "Dantekos parle…" : "Pas de voix : fenêtre seulement"); }
+    catch (e) { toast(e.message, true); } finally { if (bouton) bouton.disabled = false; }
+  }
+  $("d-dire").onclick = () => dire($("d-texte").value, $("d-dire"));
+  $("raccourci-dire-btn").onclick = () => { dire($("raccourci-dire").value, $("raccourci-dire-btn")); $("raccourci-dire").value = ""; };
+  $("raccourci-dire").onkeydown = e => { if (e.key === "Enter") $("raccourci-dire-btn").click(); };
+  $("q-envoyer").onclick = async () => {
+    const q = $("q-texte").value.trim(); if (!q) return;
+    const b = $("q-envoyer"); b.disabled = true; $("q-reponse").innerHTML = `<div class="reponse">Dantekos réfléchit…</div>`;
+    try {
+      const r = await api("demander", { question: q, voix: $("q-voix").checked, fenetre: $("q-fenetre").checked });
+      $("q-reponse").innerHTML = `<div class="reponse">${esc(r.reponse)}</div><div class="legende">${r.secondes} s · gardé pour la relecture</div>`;
+      echanges();
+    } catch (e) { $("q-reponse").innerHTML = `<div class="reponse erreur">${esc(e.message)}</div>`; }
+    finally { b.disabled = false; }
+  };
+  $("q-texte").onkeydown = e => { if (e.key === "Enter") $("q-envoyer").click(); };
+  async function echanges() {
+    try {
+      const { echanges } = await api("echanges?n=25");
+      $("echanges").innerHTML = echanges.length ? echanges.map(x => `<tr><td class="num">${heure(x.created_at)}</td>
+        <td>${esc(x.viewer)}</td><td><span class="pastille ${x.source === "points" ? "or" : x.source === "oral" ? "bleu" : "gris"}">${esc(x.source)}</span></td>
+        <td>${esc(x.answer)}</td><td>${x.correction ? `<b>${esc(x.correction)}</b><div class="legende">par ${esc(x.correction_by)}</div>` : ""}</td></tr>`).join("")
+        : `<tr><td colspan="5" class="vide">Aucune réponse enregistrée.</td></tr>`;
+    } catch (e) { toast(e.message, true); }
+  }
+  $("e-rafraichir").onclick = echanges;
+
+  // ---------- classement ----------
+  async function classement() {
+    try {
+      const { classement: c, corrections } = await api("classement");
+      $("podium").innerHTML = [0, 1, 2].map(i => {
+        const p = c.top[i];
+        return `<div class="p"><div class="rang">${i + 1}</div><div class="nom">${p ? esc(p.nom) : "—"}</div>
+          <div class="sous">${p ? `${p.votes} vote${p.votes > 1 ? "s" : ""} · ${p.corrections} correction${p.corrections > 1 ? "s" : ""}` : "à prendre"}</div></div>`;
+      }).join("");
+      $("classement-total").textContent = `${c.corrections} correction${c.corrections > 1 ? "s" : ""} depuis lundi · votes avec !vote <n°>`;
+      $("corrections").innerHTML = corrections.length ? corrections.map(x => `<tr><td class="num">${x.id}</td>
+        <td class="num">${heure(x.corrected_at)}</td><td><b>${esc(x.correction_by)}</b></td><td>${esc(x.answer)}</td>
+        <td>${esc(x.correction)}</td><td class="num"><span class="pastille or">${x.votes}</span></td></tr>`).join("")
+        : `<tr><td colspan="6" class="vide">Pas encore de correction cette semaine.</td></tr>`;
+    } catch (e) { toast(e.message, true); }
+  }
+
+  // ---------- récompenses ----------
+  async function recompenses() {
+    $("recompenses").innerHTML = `<tr><td colspan="5" class="vide">Chargement…</td></tr>`;
+    try {
+      const { recompenses } = await api("recompenses");
+      $("recompenses").innerHTML = recompenses.length ? recompenses.map(r => `<tr data-id="${esc(r.id)}">
+        <td><span class="pastille" style="background:${esc(r.couleur || "#17352a")};color:#fff">◈</span> <b>${esc(r.titre)}</b></td>
+        <td><input type="checkbox" class="bascule" data-champ="actif" ${r.actif ? "checked" : ""}></td>
+        <td><input type="checkbox" class="bascule" data-champ="pause" ${r.pause ? "checked" : ""}></td>
+        <td><div class="rangee"><input type="number" min="1" value="${r.cout}" style="width:100px" data-cout>
+          <button class="btn petit fantome" data-sauver>OK</button></div></td>
+        <td class="num">${r.cooldown ? r.cooldown + " s" : "—"}</td></tr>`).join("")
+        : `<tr><td colspan="5" class="vide">Aucune récompense créée par le bot.</td></tr>`;
+    } catch (e) { $("recompenses").innerHTML = `<tr><td colspan="5" class="vide">${esc(e.message)}</td></tr>`; }
+  }
+  $("recompenses").addEventListener("change", async e => {
+    const c = e.target.dataset.champ; if (!c) return;
+    const id = e.target.closest("tr").dataset.id;
+    try { await api(`recompenses/${id}`, { [c]: e.target.checked }); toast("Récompense mise à jour"); }
+    catch (err) { e.target.checked = !e.target.checked; toast(err.message, true); }
+  });
+  $("recompenses").addEventListener("click", async e => {
+    if (!e.target.matches("[data-sauver]")) return;
+    const tr = e.target.closest("tr");
+    try { await api(`recompenses/${tr.dataset.id}`, { cout: +tr.querySelector("[data-cout]").value }); toast("Coût mis à jour"); }
+    catch (err) { toast(err.message, true); }
+  });
+  $("r-rafraichir").onclick = recompenses;
+
+  // ---------- réglages et journal ----------
+  async function reglages() {
+    try {
+      const { reglages } = await api("reglages");
+      $("reglages").innerHTML = reglages.map(r => `<tr><td class="mono">${esc(r.cle)}</td><td class="mono">${r.valeur ? esc(r.valeur) : `<span class="legende">non défini</span>`}</td></tr>`).join("");
+    } catch (e) { toast(e.message, true); }
+  }
+  let lignes = [];
+  function afficherJournal() {
+    const f = $("j-filtre").value.toLowerCase();
+    $("journal").innerHTML = lignes.filter(l => !f || l.toLowerCase().includes(f)).map(l => {
+      const c = /ERROR|CRITICAL|Traceback/.test(l) ? "e" : /WARNING/.test(l) ? "w" : "i";
+      return `<span class="${c}">${esc(l)}</span>`; }).join("\n") || "(vide)";
+  }
+  async function journal() {
+    try {
+      const r = await api("journal?n=400"); lignes = r.lignes; $("j-fichier").textContent = r.fichier + (r.erreur ? ` · ${r.erreur}` : "");
+      const p = $("journal"), enBas = p.scrollTop + p.clientHeight >= p.scrollHeight - 30;
+      afficherJournal(); if (enBas) p.scrollTop = p.scrollHeight;
+    } catch (e) { $("journal").textContent = e.message; }
+  }
+  $("j-filtre").oninput = afficherJournal;
+  $("j-rafraichir").onclick = journal;
+  setInterval(() => { if (location.hash === "#journal" && $("j-auto").checked) journal(); }, 4000);
+  setInterval(etat, 10000);
+
+  cadres(); etat(); ecouter(); aller();
+</script>
+</body>
+</html>

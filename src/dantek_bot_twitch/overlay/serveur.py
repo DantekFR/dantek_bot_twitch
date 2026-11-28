@@ -57,10 +57,11 @@ class Overlay:
             if q.qsize() < 50:
                 q.put_nowait(msg)
 
-    def parle(self, texte: str, duree_s: float, mode: str = "", auteur: str = "", question: str = "") -> None:
+    def parle(self, texte: str, duree_s: float, mode: str = "", auteur: str = "", question: str = "",
+              apercu: bool = False) -> None:
         """Fenêtre « Dantekos parle » (terminal en dev, boîte de dialogue RPG en gaming), au rythme de la voix.
         mode : repondre (question payée en points), lire (« Dantekos lit ton message »), oral (DanTek au micro)."""
-        extra = {k: v for k, v in (("mode", mode), ("auteur", auteur), ("question", question[:200])) if v}
+        extra = {k: v for k, v in (("mode", mode), ("auteur", auteur), ("question", question[:200]), ("apercu", apercu)) if v}
         self.diffuser("parle", texte=texte, duree=round(max(0.5, duree_s), 2), **extra)
 
     def classement_change(self, **extra) -> None:
@@ -76,32 +77,56 @@ class Overlay:
     # --- serveur web ---
 
     def app(self) -> web.Application:
-        app = web.Application()
+        from dantek_bot_twitch.admin.api import Admin, filtre_ip
+
+        app = web.Application(middlewares=[filtre_ip])
         app.router.add_get("/overlay", self._page)
         app.router.add_get("/overlay/", self._page)
         app.router.add_get("/overlay/evenements", self._evenements)
         app.router.add_get("/overlay/etat", self._etat)
         app.router.add_get("/overlay/test", self._test)
         app.router.add_static("/overlay/media", MEDIA)
+        Admin(self.bot, self).installer(app)  # interface de gestion : /admin
         return app
+
+    @property
+    def pages_ouvertes(self) -> int:
+        """Nombre de pages connectées (sources OBS, aperçus de l'interface)."""
+        return len(self._abonnes)
+
+    def essai(self, p) -> str | None:
+        """Alerte ou fenêtre d'essai (rien n'est envoyé au chat). Renvoie un message d'erreur, ou None si c'est parti."""
+        genre = str(p.get("genre", "follow"))
+        nom = str(p.get("nom") or "Viewer_Test")[:25]
+        # aperçu seulement : seules les pages ouvertes avec ?apercu=1 (l'interface) l'affichent, pas OBS
+        apercu = str(p.get("apercu", "")).lower() in ("1", "true", "oui")
+        if genre in ("parle", "lire"):  # fenêtre « Dantekos parle » (terminal Kali / dialogue RPG), sans voix
+            if genre == "lire":
+                self.parle(str(p.get("texte") or "coucou le stream, bonne soirée à tous !"), 3.5, mode="lire", auteur=nom,
+                           apercu=apercu)
+            else:
+                self.parle(str(p.get("texte") or "Ce soir c'est Sons of the Forest, en mode normal : on explore, on ne fait pas la course."),
+                           5.0, mode="repondre", auteur=nom, question=str(p.get("question") or "c'est quoi le jeu ce soir ?"),
+                           apercu=apercu)
+            return None
+        if genre not in self.GENRES:
+            return f"genre parmi {', '.join(self.GENRES + ('parle', 'lire'))}"
+        details = {}
+        for k in ("nombre", "mois"):
+            v = str(p.get(k, "") or "")
+            if v.isdigit():
+                details[k] = min(int(v), 1_000_000)
+        if apercu:
+            details["apercu"] = True
+        self.alerte(genre, nom, **details)
+        return None
 
     async def _test(self, request: web.Request) -> web.Response:
         """/overlay/test?genre=raid&nom=Moustik&nombre=42 : déclenche une alerte d'essai (rien n'est envoyé au chat)."""
-        q = request.query
-        genre = q.get("genre", "follow")
-        if genre in ("parle", "lire"):  # fenêtre « Dantekos parle » (terminal Kali / dialogue RPG), sans voix
-            nom = q.get("nom", "Viewer_Test")
-            if genre == "lire":
-                self.parle(q.get("texte", "coucou le stream, bonne soirée à tous !"), 3.5, mode="lire", auteur=nom)
-            else:
-                self.parle(q.get("texte", "Ce soir c'est Sons of the Forest, en mode normal : on explore, on ne fait pas la course."),
-                           5.0, mode="repondre", auteur=nom, question=q.get("question", "c'est quoi le jeu ce soir ?"))
-            return web.json_response({"ok": True, "genre": genre})
-        if genre not in self.GENRES:
-            return web.json_response({"erreur": f"genre parmi {', '.join(self.GENRES)}"}, status=400)
-        details = {k: int(q[k]) for k in ("nombre", "mois") if q.get(k, "").isdigit()}
-        self.alerte(genre, q.get("nom", "Viewer_Test"), **details)
-        return web.json_response({"ok": True, "genre": genre})
+        erreur = self.essai(request.query)
+        if erreur:
+            return web.json_response({"erreur": erreur}, status=400)
+        return web.json_response({"ok": True, "genre": request.query.get("genre", "follow")})
 
     async def demarrer(self) -> None:
         self._runner = web.AppRunner(self.app())
