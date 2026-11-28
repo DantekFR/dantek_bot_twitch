@@ -321,6 +321,7 @@ class Bot(commands.AutoBot):
             return
 
         if game_name:
+            self.categorie_chaine = game_name   # l'overlay ?univers=auto en déduit gaming ou dev
             self.storage.upsert_fact("jeu_courant", game_name)
         if title:
             self.storage.upsert_fact("titre_stream", title)

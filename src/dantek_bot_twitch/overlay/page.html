@@ -156,7 +156,13 @@
 <script>
   gsap.ticker.lagSmoothing(0);  // pas de ralenti après une saccade : les animations restent à l'heure
   const P = new URLSearchParams(location.search);
-  const DEV = P.get("univers") === "dev";
+  // ?univers=auto : le bot dit si la chaîne est en catégorie dev ou jeu (une seule source pour toutes les scènes)
+  const AUTO = P.get("univers") === "auto";
+  function universBot() {
+    try { const x = new XMLHttpRequest(); x.open("GET", "/overlay/etat", false); x.send();
+      return JSON.parse(x.responseText).univers; } catch (e) { return "gaming"; }
+  }
+  const DEV = (AUTO ? universBot() : P.get("univers")) === "dev";
   document.body.classList.add(DEV ? "dev" : "gaming");
   const elements = (P.get("elements") || "alertes,carte,classement").split(",");
   const classementToujours = P.get("classement") === "toujours";
@@ -604,6 +610,12 @@
 
   // ---------- File d'attente : une alerte à la fois ----------
   const file = []; let enCours = false;
+  // en auto, si la catégorie change (ex. on passe d'un jeu à « Software and Game Development »), la page se recharge
+  // dans le bon univers, mais jamais pendant une alerte ou une réponse de Dantekos
+  if (AUTO && !P.get("demo")) setInterval(() => fetch("/overlay/etat").then(r => r.json()).then(e => {
+    const libre = !enCours && !file.length && $("carte").style.visibility !== "visible";
+    if ((e.univers === "dev") !== DEV && libre) location.reload();
+  }).catch(() => {}), 30000);
   function alerte(a) { if (elements.includes("alertes")) { file.push(a); suivante(); } }
   function suivante() {
     if (enCours || !file.length) return;

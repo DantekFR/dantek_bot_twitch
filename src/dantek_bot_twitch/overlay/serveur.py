@@ -2,8 +2,9 @@
 
 Activé par OVERLAY=1 dans .env :
   OVERLAY_HOTE=0.0.0.0   OVERLAY_PORT=8790
-Dans OBS (PC fixe) : source navigateur 1920x1080, URL http://<IP du portable>:8790/overlay?univers=gaming
-  ?univers=gaming|dev    accent or ou bleu (le gamedev utilise la scène dev), fond vert profond
+Dans OBS (PC fixe) : source navigateur 1920x1080, URL http://<IP du portable>:8790/overlay?univers=auto
+  ?univers=gaming|dev|auto   accent or ou bleu (le gamedev passe en dev) ; auto = selon la catégorie Twitch de la
+                         chaîne (OVERLAY_CATEGORIES_DEV, séparées par des virgules), la page suit les changements
   ?classement=toujours   le panneau des correcteurs reste affiché (sinon : à chaque correction/vote et toutes les 10 min)
   ?elements=alertes,carte,classement   ce que la source affiche (tout par défaut) ; ?son=0 : alertes muettes
   ?demo=1 (image figée) ou ?demo=anime (boucle) pour régler la source ; /overlay/test?genre=raid&nom=X&nombre=42
@@ -14,6 +15,7 @@ Réseau local seulement : ne jamais ouvrir ce port sur Internet.
 import asyncio
 import json
 import logging
+import os
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -24,6 +26,7 @@ LOGGER = logging.getLogger("Overlay")
 PAGE = Path(__file__).with_name("page.html")
 MEDIA = Path(__file__).with_name("media")  # GSAP, plaques d'alerte EffectCraft (WebM alpha), bruitages
 PARIS = ZoneInfo("Europe/Paris")
+CATEGORIES_DEV = "Software and Game Development,Science & Technology"
 
 
 def debut_semaine(maintenant: datetime | None = None) -> int:
@@ -39,6 +42,14 @@ class Overlay:
         self.hote, self.port = hote, int(port)
         self._abonnes: set[asyncio.Queue] = set()
         self._runner: web.AppRunner | None = None
+        self.categories_dev = {c.strip().lower() for c in os.getenv("OVERLAY_CATEGORIES_DEV", CATEGORIES_DEV).split(",")
+                               if c.strip()}
+
+    def univers(self) -> str:
+        """« dev » si la catégorie de la chaîne (ou du live) est une catégorie dev, sinon « gaming »."""
+        live = getattr(self.bot, "live", None)
+        cat = getattr(self.bot, "categorie_chaine", "") or getattr(live, "category", "") or ""
+        return "dev" if cat.strip().lower() in self.categories_dev else "gaming"
 
     def classement(self) -> dict:
         storage = getattr(self.bot, "storage", None)
@@ -148,7 +159,7 @@ class Overlay:
                             headers={"Cache-Control": "no-store"})
 
     async def _etat(self, request: web.Request) -> web.Response:
-        return web.json_response({"classement": self.classement()})
+        return web.json_response({"classement": self.classement(), "univers": self.univers()})
 
     async def _evenements(self, request: web.Request) -> web.StreamResponse:
         rep = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store"})

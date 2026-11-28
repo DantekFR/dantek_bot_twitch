@@ -148,3 +148,15 @@ async def test_overlay_pousse_les_evenements(tmp_path):
             assert (await client.get(f"/overlay/media/{media}")).status == 200, media
     finally:
         await client.close()
+
+
+def test_overlay_univers_auto(tmp_path):
+    from types import SimpleNamespace
+    from dantek_bot_twitch.overlay.serveur import Overlay
+    ov = Overlay(SimpleNamespace(categorie_chaine="Software and Game Development"))
+    assert ov.univers() == "dev"
+    ov.bot.categorie_chaine = "The Forest"
+    assert ov.univers() == "gaming"
+    ov = Overlay(SimpleNamespace(live=SimpleNamespace(category="Science & Technology")))
+    assert ov.univers() == "dev"
+    assert Overlay(SimpleNamespace()).univers() == "gaming"
