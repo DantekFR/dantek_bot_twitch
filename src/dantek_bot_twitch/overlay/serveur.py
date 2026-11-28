@@ -89,6 +89,14 @@ class Overlay:
         """/overlay/test?genre=raid&nom=Moustik&nombre=42 : déclenche une alerte d'essai (rien n'est envoyé au chat)."""
         q = request.query
         genre = q.get("genre", "follow")
+        if genre in ("parle", "lire"):  # fenêtre « Dantekos parle » (terminal Kali / dialogue RPG), sans voix
+            nom = q.get("nom", "Viewer_Test")
+            if genre == "lire":
+                self.parle(q.get("texte", "coucou le stream, bonne soirée à tous !"), 3.5, mode="lire", auteur=nom)
+            else:
+                self.parle(q.get("texte", "Ce soir c'est Sons of the Forest, en mode normal : on explore, on ne fait pas la course."),
+                           5.0, mode="repondre", auteur=nom, question=q.get("question", "c'est quoi le jeu ce soir ?"))
+            return web.json_response({"ok": True, "genre": genre})
         if genre not in self.GENRES:
             return web.json_response({"erreur": f"genre parmi {', '.join(self.GENRES)}"}, status=400)
         details = {k: int(q[k]) for k in ("nombre", "mois") if q.get(k, "").isdigit()}
