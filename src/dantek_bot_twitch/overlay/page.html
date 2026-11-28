@@ -134,9 +134,16 @@
   #classement li { font-size: 28px; font-weight: 700; font-style: italic; line-height: 1.35; white-space: nowrap; }
   #classement li .rang { color: var(--accent); font-size: 20px; margin-right: 10px; vertical-align: 2px; }
   body.dev #classement li .rang { font-family: var(--code); font-style: normal; }
+  /* titre : qu'on comprenne que c'est le classement des corrections (!corrige) */
+  #classement .titre-c { font-size: 20px; font-weight: 800; font-style: italic; letter-spacing: .18em; color: var(--accent);
+    white-space: nowrap; }
+  #classement .aide-c { font-size: 17px; font-weight: 600; color: #d3d8dd; margin: 2px 0 8px; white-space: nowrap; }
+  #classement .aide-c b { color: var(--texte); }
+  body.dev #classement .titre-c { font-family: var(--code); font-style: normal; letter-spacing: 0; font-size: 19px; }
+  body.dev #classement .aide-c { font-family: var(--code); font-size: 15px; color: #9fb2d4; }
   /* --- Scène DISCUSSION (?elements=chat,derniers) : chat permanent à droite, derniers follow / sub / sub offert --- */
-  #chat { position: absolute; left: 1452px; top: 214px; width: 430px; height: 640px; display: none; }
-  #derniers { position: absolute; left: 1452px; top: 880px; width: 430px; height: 128px; display: none; }
+  #chat { position: absolute; left: 1362px; top: 56px; width: 520px; height: 800px; display: none; }
+  #derniers { position: absolute; left: 1362px; top: 880px; width: 520px; height: 128px; display: none; }
   #chat .fil { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; justify-content: flex-end; }
   #chat .zone { position: absolute; overflow: hidden;
     -webkit-mask: linear-gradient(180deg, transparent 0, #000 70px); mask: linear-gradient(180deg, transparent 0, #000 70px); }
@@ -150,7 +157,7 @@
   body.gaming #chat .plaque, body.gaming #derniers .plaque { position: absolute; top: -20px; left: 24px; padding: 3px 16px;
     background: #e8a317; color: #1b1306; font-weight: 800; font-style: italic; font-size: 19px; letter-spacing: .16em; border-radius: 4px; z-index: 2; }
   body.gaming #chat .zone { left: 22px; right: 18px; top: 26px; bottom: 18px; }
-  body.gaming #chat .msg { font-size: 23px; line-height: 1.32; font-weight: 600; color: #fbf7ec; margin-top: 9px; }
+  body.gaming #chat .msg { font-size: 26px; line-height: 1.32; font-weight: 600; color: #fbf7ec; margin-top: 9px; }
   body.gaming #chat .msg .n { font-style: italic; }
   body.gaming #derniers .boite { overflow: hidden; }
   body.gaming #derniers .reflet-d { position: absolute; top: -10px; bottom: -10px; left: 0; width: 110px; transform: translateX(-180px) skewX(-18deg);
@@ -170,7 +177,7 @@
   body.dev #derniers .kf { color: #93c5fd; }
   body.dev #derniers .cmd-d { color: #b6c7e3; }
   body.dev #chat .zone { left: 16px; right: 14px; top: 44px; bottom: 12px; }
-  body.dev #chat .msg { font-family: var(--code); font-size: 19px; line-height: 1.4; color: #e6e8ee; margin-top: 7px; }
+  body.dev #chat .msg { font-family: var(--code); font-size: 21px; line-height: 1.4; color: #e6e8ee; margin-top: 7px; }
   body.dev #chat .msg .h { color: #6b7280; margin-right: 8px; }
   body.dev #derniers .contenu { position: absolute; left: 18px; right: 14px; top: 44px; bottom: 10px; font-family: var(--code); }
   body.dev #derniers .cmd-d { font-size: 18px; color: #9aa0ad; white-space: nowrap; }
@@ -205,7 +212,7 @@
   <div id="alerte"></div>
 </div>
 <div id="carte"></div>
-<div id="classement"><ol id="top"></ol></div>
+<div id="classement"><div class="titre-c" id="titre-c"></div><div class="aide-c" id="aide-c"></div><ol id="top"></ol></div>
 <div id="chat"></div>
 <div id="derniers"></div>
 
@@ -730,6 +737,9 @@
     if (!classementToujours) minuteurPanneau = setTimeout(() => gsap.to(p, { opacity: 0, x: -20, duration: .4,
       ease: "power2.in", onComplete: () => gsap.set(p, { visibility: "hidden" }) }), secondes * 1000);
   }
+  // titre du top 3 : gaming en capitales, dev en commentaire de terminal
+  $("titre-c").textContent = DEV ? "# top 3 des correcteurs" : "TOP 3 DES CORRECTEURS";
+  $("aide-c").innerHTML = DEV ? "// <b>!corrige</b> quand Dantekos se trompe" : "<b>!corrige</b> quand Dantekos se trompe";
   function classement(c, evt) {
     const ol = $("top"); ol.innerHTML = "";
     c.top.forEach((p, i) => {
@@ -779,7 +789,7 @@
       else d.appendChild(document.createTextNode(p.t));
     });
     fil.appendChild(d);
-    while (fil.children.length > 18) fil.firstElementChild.remove();
+    while (fil.children.length > 24) fil.firstElementChild.remove();
     if (EPHEMERE) {
       if (!anime) { d.remove(); return; }   // l'historique ne revient pas : seuls les nouveaux messages passent
       gsap.to(d, { opacity: 0, duration: .5, delay: 10, onComplete: () => d.remove() });
