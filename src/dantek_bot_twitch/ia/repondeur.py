@@ -225,11 +225,16 @@ class RepondeurV1:
         return answer or None
 
     def journaliser(self, channel_id: str, viewer_id: str, viewer: str, source: str, messages: list[dict],
-                    answer: str, message_id: str | None = None) -> None:
-        """Garde le prompt exact et la réponse (boucle d'apprentissage) ; une erreur ici ne bloque jamais le bot."""
+                    answer: str, message_id: str | None = None, source_message_id: str | None = None) -> int | None:
+        """Garde le prompt exact et la réponse (boucle d'apprentissage) ; une erreur ici ne bloque jamais le bot.
+
+        message_id : le message envoyé par le bot ; source_message_id : celui du viewer (suivi de la modération).
+        Renvoie le numéro de l'échange (None en cas d'erreur)."""
         try:
-            self.bot.storage.log_ia_echange(channel_id, viewer_id, viewer, source, self.model, messages, answer,
-                                            getattr(self, "derniere_latence_ms", None),
-                                            message_id if isinstance(message_id, str) else None)
+            return self.bot.storage.log_ia_echange(channel_id, viewer_id, viewer, source, self.model, messages, answer,
+                                                   getattr(self, "derniere_latence_ms", None),
+                                                   message_id if isinstance(message_id, str) else None,
+                                                   source_message_id if isinstance(source_message_id, str) else None)
         except Exception as exc:
             LOGGER.warning("Journal des échanges : %s", exc)
+            return None

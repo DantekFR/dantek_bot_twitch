@@ -285,7 +285,7 @@
     <div class="carte" style="margin-bottom:18px"><h2>Top 3 de la semaine</h2><div class="podium" id="podium"></div>
       <div class="sous" id="classement-total"></div></div>
     <div class="carte bleu"><h2>Corrections de la semaine</h2>
-      <div style="overflow:auto"><table><thead><tr><th>N°</th><th>Date</th><th>Par</th><th>Réponse du bot</th><th>Correction</th><th>Votes</th></tr></thead>
+      <div style="overflow:auto"><table><thead><tr><th>N°</th><th>Date</th><th>Par</th><th>Message du viewer et réponse du bot</th><th>Correction</th><th>Votes</th></tr></thead>
       <tbody id="corrections"></tbody></table></div></div>
   </section>
 
@@ -548,8 +548,10 @@
       }).join("");
       $("classement-total").textContent = `${c.corrections} correction${c.corrections > 1 ? "s" : ""} depuis lundi · votes avec !vote <n°>`;
       $("corrections").innerHTML = corrections.length ? corrections.map(x => `<tr><td class="num">${x.id}</td>
-        <td class="num">${heure(x.corrected_at)}</td><td><b>${esc(x.correction_by)}</b></td><td>${esc(x.answer)}</td>
-        <td>${esc(x.correction)}</td><td class="num"><span class="pastille or">${x.votes}</span></td></tr>`).join("")
+        <td class="num">${heure(x.corrected_at)}</td><td><b>${esc(x.correction_by)}</b></td>
+        <td>${x.masque ? `<div class="legende" style="margin:0 0 6px">💬 ${esc(x.viewer)} : message supprimé par la modération (pas publié)</div>`
+          : x.question ? `<div class="legende" style="margin:0 0 6px">💬 ${esc(x.viewer)} : ${esc(x.question)}</div>` : ""}${esc(x.answer)}</td>
+        <td>${esc(x.correction)}${x.retire ? `<div class="legende">retirée de la page de vote (supprimée par la modération)</div>` : ""}</td><td class="num"><span class="pastille or">${x.votes}</span></td></tr>`).join("")
         : `<tr><td colspan="6" class="vide">Pas encore de correction cette semaine.</td></tr>`;
     } catch (e) { toast(e.message, true); }
   }

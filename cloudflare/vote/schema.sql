@@ -5,6 +5,9 @@ CREATE TABLE IF NOT EXISTS etat (
 );
 CREATE TABLE IF NOT EXISTS corrections (
   id INTEGER PRIMARY KEY,          -- numéro de la correction côté bot (ia_echanges.id)
+  -- viewer et message : ajoutés le 29/11/2026 (le Worker complète tout seul une base créée avant)
+  viewer TEXT NOT NULL DEFAULT '', -- le viewer qui avait écrit à Dantekos
+  message TEXT NOT NULL DEFAULT '', -- son message, qui a amené la réponse corrigée
   reponse TEXT NOT NULL,           -- ce que Dantekos avait dit
   correction TEXT NOT NULL,
   par TEXT NOT NULL,               -- pseudo du correcteur

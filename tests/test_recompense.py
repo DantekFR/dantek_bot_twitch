@@ -134,8 +134,8 @@ def test_corriger_droits_et_cible():
     autre = SimpleNamespace(id="99")
     assert c._corriger(echange, autre, set(), "Autre", "bonne réponse") is None          # pas le droit
     assert c._corriger(echange, viewer, set(), "Moustik", "") .startswith("écris")      # destinataire, texte vide
-    assert c._corriger(echange, autre, {"vip"}, "Vip", "la bonne").startswith("noté")   # VIP
-    assert corrections == [(7, "la bonne", "Vip", "99")]
+    assert c._corriger(echange, autre, {"vip"}, "Vip", "la bonne", message_id="m-1").startswith("noté")   # VIP
+    assert corrections == [(7, "la bonne", "Vip", "99", "m-1")]  # m-1 : le message !corrige (suivi de la modération)
     assert "retrouve" in c._corriger(None, autre, {"moderator"}, "Modo", "x")
 
 

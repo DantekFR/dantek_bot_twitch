@@ -38,6 +38,25 @@ async function viewer(request, env) {
   return { id: String(v.user_id), login: String(v.login || "") };
 }
 
+// Colonnes ajoutées après la mise en ligne (29/11/2026) : l'échange du viewer qui a amené la réponse corrigée.
+// Une base créée avant est complétée toute seule au premier appel (une fois par instance du Worker).
+const COLONNES_AJOUTEES = ["viewer", "message"];
+let baseAJour = false;
+async function mettreAJourBase(env) {
+  if (baseAJour) return;
+  const { results } = await env.DB.prepare("PRAGMA table_info(corrections)").all();
+  const presentes = new Set((results || []).map(c => c.name));
+  for (const nom of COLONNES_AJOUTEES) {
+    if (presentes.has(nom)) continue;
+    try {
+      await env.DB.prepare(`ALTER TABLE corrections ADD COLUMN ${nom} TEXT NOT NULL DEFAULT ''`).run();
+    } catch (e) {
+      if (!/duplicate column/i.test(String(e && e.message))) throw e; // une autre instance l'a ajoutée en même temps
+    }
+  }
+  baseAJour = true;
+}
+
 function cleBot(request, env) {
   const cle = request.headers.get("X-Cle") || "";
   return Boolean(env.CLE_BOT) && cle.length === env.CLE_BOT.length && cle === env.CLE_BOT;
@@ -46,7 +65,7 @@ function cleBot(request, env) {
 async function corrections(env) {
   const semaine = await semaineCourante(env);
   const { results } = await env.DB.prepare(
-    `SELECT c.id, c.reponse, c.correction, c.par, c.corrige_le,
+    `SELECT c.id, c.viewer, c.message, c.reponse, c.correction, c.par, c.corrige_le,
             (SELECT COUNT(*) FROM votes v WHERE v.correction_id = c.id) AS votes
      FROM corrections c WHERE c.semaine = ? ORDER BY c.corrige_le DESC`).bind(semaine).all();
   return { semaine, corrections: results || [] };
@@ -91,8 +110,10 @@ async function recevoirCorrections(request, env) {
   ];
   for (const c of liste) {
     ops.push(env.DB.prepare(
-      "INSERT OR REPLACE INTO corrections (id, reponse, correction, par, par_id, corrige_le, semaine) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(Number(c.id), String(c.reponse || "").slice(0, 500), String(c.correction || "").slice(0, 500),
+      "INSERT OR REPLACE INTO corrections (id, viewer, message, reponse, correction, par, par_id, corrige_le, semaine) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(Number(c.id), String(c.viewer || "").slice(0, 40), String(c.message || "").slice(0, 500),
+            String(c.reponse || "").slice(0, 500), String(c.correction || "").slice(0, 500),
             String(c.par || "").slice(0, 40), String(c.par_id || ""), Number(c.corrige_le) || 0, semaine));
   }
   await env.DB.batch(ops);
@@ -114,6 +135,7 @@ export default {
     try {
       if (m === "GET" && url.pathname === "/") return new Response(PAGE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
       if (m === "GET" && url.pathname === "/config.json") return json({ client_id: env.TWITCH_CLIENT_ID || "" });
+      if (url.pathname.startsWith("/api/")) await mettreAJourBase(env);
       if (m === "GET" && url.pathname === "/api/corrections") return json(await corrections(env));
       if (m === "GET" && url.pathname === "/api/mes-votes") return mesVotes(request, env);
       if (m === "POST" && url.pathname === "/api/vote") return voter(request, env);
@@ -171,7 +193,10 @@ const PAGE = `<!doctype html>
   .tri button.on { color: var(--texte); box-shadow: inset 0 -2px 0 var(--or); }
   .carte { background: linear-gradient(180deg, var(--surface2), var(--surface)); border: 1px solid var(--ligne); padding: 16px 18px;
     margin-bottom: 12px; clip-path: var(--coupe); display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; }
-  .dit { color: var(--doux); font-size: 15px; line-height: 1.45; }
+  .question { font-size: 15px; line-height: 1.45; margin-bottom: 8px; padding-left: 10px; border-left: 2px solid var(--ligne);
+    white-space: pre-line; overflow-wrap: anywhere; }
+  .question b { color: var(--or2); font-style: italic; }
+  .dit { color: var(--doux); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
   .dit s { text-decoration-color: rgba(239,68,68,.7); }
   .corr { font-size: 19px; font-weight: 600; line-height: 1.4; margin-top: 6px; }
   .par { color: var(--doux); font-size: 14px; margin-top: 6px; }
@@ -199,7 +224,8 @@ const PAGE = `<!doctype html>
     <h1>Les corrections<br><span>de la semaine</span></h1>
     <div class="compte" id="compte"></div>
   </header>
-  <p class="intro">Dantekos, le bot de la chaîne <b>dantekfr</b>, apprend de vos corrections. Votez pour les meilleures :
+  <p class="intro">Dantekos, le bot de la chaîne <b>dantekfr</b>, apprend de vos corrections. Pour chacune : le message du
+    viewer, ce que Dantekos a répondu, puis la correction. Votez pour les meilleures :
     <b>un vote par correction</b>, pas pour la vôtre. Le <b>top 3 des correcteurs</b> est annoncé en live le lundi.</p>
   <div class="podium" id="podium"></div>
   <div class="barre"><h2>Toutes les corrections</h2>
@@ -259,7 +285,8 @@ const PAGE = `<!doctype html>
     const liste = [...donnees].sort(tri === "votes" ? (a, b) => b.votes - a.votes || b.corrige_le - a.corrige_le : (a, b) => b.corrige_le - a.corrige_le);
     $("liste").innerHTML = liste.length ? liste.map(c => {
       const deja = mesVotes.has(c.id), sienne = login && c.par.toLowerCase() === login.toLowerCase();
-      return \`<div class="carte"><div><div class="dit">Dantekos avait dit : <s>\${esc(c.reponse)}</s></div>
+      const question = c.message ? \`<div class="question">💬 <b>\${esc(c.viewer || "un viewer")}</b> : \${esc(c.message)}</div>\` : "";
+      return \`<div class="carte"><div>\${question}<div class="dit">Dantekos a répondu : <s>\${esc(c.reponse)}</s></div>
         <div class="corr">\${esc(c.correction)}</div><div class="par">corrigé par <b>\${esc(c.par)}</b></div></div>
         <div class="voix"><div><div class="n">\${c.votes}</div><div class="l">vote\${c.votes > 1 ? "s" : ""}</div></div>
           <button class="btn vote \${deja ? "ok" : ""}" data-id="\${c.id}" \${deja || sienne ? "disabled" : ""}>\${deja ? "✓ Voté" : sienne ? "La tienne" : "Voter"}</button></div></div>\`;

@@ -110,6 +110,13 @@ class Bot(commands.AutoBot):
             from dantek_bot_twitch.modules.vote_en_ligne import VoteEnLigne
             self.vote_en_ligne = VoteEnLigne(self)
             self.vote_en_ligne.demarrer()
+            if self.vote_en_ligne.actif and self.overlay is None:
+                # sans overlay, il faut quand même suivre la modération : un message supprimé n'est pas publié
+                from dantek_bot_twitch.overlay.alertes import abonner_moderation
+                try:
+                    await abonner_moderation(self)
+                except Exception as exc:
+                    LOGGER.error("Suivi de la modération non démarré : %s", exc)
         # Demandes orales du streamer (VOIX=1, nécessite IA_PROMPT=v1)
         self.oral = None
         if os.getenv("VOIX") == "1":
