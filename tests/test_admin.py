@@ -197,7 +197,7 @@ async def test_classement_echanges_reglages_journal(tmp_path, monkeypatch):
         j = await (await c.get("/admin/api/journal")).json()
         assert len(j["lignes"]) == 3 and "abc123secret" not in json.dumps(j)
         assert (await c.get("/admin/api/recompenses")).status == 409  # pas de token streamer dans le faux bot
-        bot.storage.creer_commande("capitaine", "Mon capitaine", "Capitainenox_TV", "42", 86400)
+        bot.storage.creer_commande("capitaine", "Mon capitaine", "Capitaine_Pixel", "42", 86400)
         cmds = await (await c.get("/admin/api/commandes")).json()
         assert cmds["commandes"][0]["nom"] == "capitaine"
         assert (await c.post("/admin/api/commandes/capitaine", json={"action": "supprimer"})).status == 200

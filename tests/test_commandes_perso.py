@@ -32,7 +32,7 @@ def faux_bot(tmp_path):
 
 
 class Paiement:
-    def __init__(self, texte, uid="42", nom="Capitainenox_TV"):
+    def __init__(self, texte, uid="42", nom="Capitaine_Pixel"):
         self.user_input = texte
         self.user = SimpleNamespace(id=uid, name=nom.lower(), display_name=nom)
         self.reward = SimpleNamespace(id="R")
@@ -67,7 +67,7 @@ def test_une_fois_par_heure_par_personne(tmp_path):
     cp = CommandesPerso(bot)
     h = [1000.0]
     cp.delai._horloge = lambda: h[0]
-    bot.storage.creer_commande("capitaine", "Mon capitaine !", "Capitainenox_TV", "42", 7 * 86400)
+    bot.storage.creer_commande("capitaine", "Mon capitaine !", "Capitaine_Pixel", "42", 7 * 86400)
     assert cp.reponse("!capitaine", "10", "Moustik", set()) == "Mon capitaine !"
     assert "réutiliser !capitaine dans" in cp.reponse("!Capitaine", "10", "Moustik", {"moderator"})  # modos compris
     assert cp.reponse("!capitaine", "10", "Moustik", set()) is None  # ensuite silence (pas de spam du bot)
@@ -134,15 +134,15 @@ async def test_une_commande_par_personne_et_accepte_arobase(tmp_path):
     async def statut(*a):
         return True
     cp._statut_twitch = statut
-    p = Paiement("!capitaine Mon capitaine", uid="42", nom="Capitainenox_TV")
+    p = Paiement("!capitaine Mon capitaine", uid="42", nom="Capitaine_Pixel")
     await cp.traiter(p)
-    deuxieme = Paiement("!pirate Arrr", uid="42", nom="Capitainenox_TV")
+    deuxieme = Paiement("!pirate Arrr", uid="42", nom="Capitaine_Pixel")
     await cp.traiter(deuxieme)
     assert deuxieme.etat == "rembourse" and "une seule par personne" in envoyes[-1] and "en attente" in envoyes[-1]
     assert "pas de commande en attente pour @Inconnu" in await cp.accepter("@Inconnu")
-    assert await cp.accepter("@capitainenox_tv") is None  # par le pseudo du viewer, sans tenir compte des majuscules
+    assert await cp.accepter("@capitaine_pixel") is None  # par le pseudo du viewer, sans tenir compte des majuscules
     assert bot.storage.commande_active("capitaine") is not None
-    troisieme = Paiement("!pirate Arrr", uid="42", nom="Capitainenox_TV")
+    troisieme = Paiement("!pirate Arrr", uid="42", nom="Capitaine_Pixel")
     await cp.traiter(troisieme)
     assert troisieme.etat == "rembourse" and "encore active" in envoyes[-1]
     autre = Paiement("!pirate Arrr", uid="43", nom="Moustik")
