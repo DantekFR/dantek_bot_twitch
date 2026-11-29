@@ -188,7 +188,9 @@
     <div class="grille g3" style="margin-bottom:18px">
       <div class="carte"><div class="stat">Twitch</div><div class="valeur" id="t-twitch">…</div><div class="sous" id="t-twitch-s"></div></div>
       <div class="carte bleu"><div class="stat">IA de Dantekos</div><div class="valeur" id="t-ia">…</div><div class="sous" id="t-ia-s"></div></div>
-      <div class="carte vert"><div class="stat">Voix</div><div class="valeur" id="t-voix">…</div><div class="sous" id="t-voix-s"></div></div>
+      <div class="carte vert"><div class="rangee" style="justify-content:space-between;align-items:flex-start">
+        <div><div class="stat">Voix</div><div class="valeur" id="t-voix">…</div></div>
+        <button class="btn vert petit" id="voix-btn" disabled>…</button></div><div class="sous" id="t-voix-s"></div></div>
       <div class="carte"><div class="stat">Overlay</div><div class="valeur" id="t-overlay">…</div><div class="sous" id="t-overlay-s"></div></div>
       <div class="carte bleu"><div class="stat">Récompenses de points</div><div class="valeur" id="t-rec">…</div><div class="sous" id="t-rec-s"></div></div>
       <div class="carte vert"><div class="stat">Corrections de la semaine</div><div class="valeur" id="t-corr">…</div><div class="sous" id="t-corr-s"></div></div>
@@ -382,15 +384,46 @@
     $("t-ia-s").textContent = e.ia.actif && !e.ia.joignable ? `${e.ia.modele} · Steam Deck éteint ou Ollama arrêté` : `${e.ia.modele} · prompt ${e.ia.prompt}`;
     $("t-voix").textContent = !e.voix.actif ? "Coupée" : voixOk ? "Active" : "Éteinte";
     $("t-voix-s").textContent = !e.voix.actif ? "VOIX=1 dans le .env"
-      : `parole : ${e.voix.tts_ok ? "serveur en ligne" : "serveur de voix éteint (raccourci « Lancer la voix du bot »)"} · écoute : ${e.voix.stt_ok ? "en ligne" : "injoignable"}`;
+      : `parole : ${e.voix.tts_ok ? "serveur en ligne" : "serveur de voix éteint (bouton « Lancer la voix »)"} · écoute : ${e.voix.stt_ok ? "en ligne" : "injoignable"}`;
     $("t-overlay").textContent = `${e.overlay.pages} page${e.overlay.pages > 1 ? "s" : ""}`;
     $("t-overlay-s").textContent = `sources OBS + aperçus · alertes maison ${e.overlay.alertes ? "actives" : "coupées"}`;
     $("t-rec").textContent = e.recompenses.actif ? `${e.recompenses.modes.length} active${e.recompenses.modes.length > 1 ? "s" : ""}` : "Coupées";
     $("t-rec-s").textContent = e.recompenses.actif ? `réponse ${e.recompenses.dans_le_chat ? "dans le chat" : "à l'écran"}` : "";
     const c = e.classement;
     $("t-corr").textContent = c.corrections;
+    if (!voixAction) etatVoix();
     $("t-corr-s").textContent = c.top.length ? "en tête : " + c.top.map(p => `${p.nom} (${p.votes})`).join(", ") : "personne pour l'instant";
   }
+
+  // ---------- bouton de la voix (serveur sur le PC fixe, via l'agent du PC) ----------
+  let voixAction = null;
+  async function etatVoix() {
+    const b = $("voix-btn");
+    let v; try { v = await api("voix"); } catch (e) { v = { agent: false }; }
+    if (!v.agent) { b.disabled = true; b.textContent = "PC injoignable"; b.className = "btn fantome petit";
+      b.title = v.erreur || ""; return v; }
+    voixAction = v.action;
+    b.title = "";
+    if (v.action) { b.disabled = true; b.className = "btn fantome petit";
+      b.textContent = v.action === "lancer" ? "Démarrage… (~40 s)" : "Arrêt…"; }
+    else { b.disabled = false; b.className = v.serveur ? "btn fantome petit" : "btn vert petit";
+      b.textContent = v.serveur ? "Arrêter la voix" : "Lancer la voix"; b.dataset.action = v.serveur ? "arreter" : "lancer"; }
+    return v;
+  }
+  $("voix-btn").addEventListener("click", async () => {
+    const b = $("voix-btn"), action = b.dataset.action;
+    if (!action) return;
+    if (action === "arreter" && !confirm("Arrêter la voix du bot ? (Dantekos ne pourra plus parler, ~2 Go de VRAM libérés)")) return;
+    b.disabled = true;
+    try { await api("voix", { action }); toast(action === "lancer" ? "Démarrage de la voix sur le PC (~40 s)…" : "Arrêt de la voix…"); }
+    catch (e) { toast(e.message, true); }
+    // suivre jusqu'à la fin de l'action, puis remettre l'état général à jour
+    const fin = Date.now() + 180000;
+    while (Date.now() < fin) { await new Promise(r => setTimeout(r, 3000)); const v = await etatVoix(); if (!v.agent || !v.action) break; }
+    etat();
+    const v = await etatVoix();
+    if (v.agent) toast(v.serveur ? "Voix du bot en marche" : "Voix du bot arrêtée", action === "lancer" ? !v.serveur : v.serveur);
+  });
 
   // ---------- activité en direct (mêmes événements que l'overlay) ----------
   const NOMS = { follow: "follow", sub: "sub", resub: "réabonnement", bits: "bits", raid: "raid", cadeau: "abonnements offerts" };

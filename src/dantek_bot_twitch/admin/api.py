@@ -6,6 +6,8 @@ lui-même et le PC fixe 192.168.1.39), comme les essais /overlay/test. Ne jamais
 Ce qu'elle permet : état du bot et du live, aperçu de l'overlay (gaming / dev), essai de chaque alerte et de la
 fenêtre « Dantekos parle », faire parler Dantekos ou lui poser une question, classement et corrections de la semaine,
 récompenses de points (activer, mettre en pause, coût), réglages (lecture seule, sans secrets) et journal.
+Bouton « Lancer / Arrêter la voix » : la voix tourne sur le PC fixe (4070) ; le bot passe par l'agent du PC
+(outils/bot/agent_voix.py, joint par un tunnel SSH sur 127.0.0.1:8180, AGENT_VOIX_URL).
 """
 
 import asyncio
@@ -29,6 +31,7 @@ REGLAGES = ("IA_PROMPT", "OLLAMA_URL", "OLLAMA_MODEL", "IA_TEMPERATURE", "VOIX",
             "RECOMPENSE_COOLDOWN", "RECOMPENSE_MAX_CARACTERES", "RECOMPENSE_FILTRE", "RECOMPENSE_CHAT", "COMMANDES_PERSO",
             "COMMANDE_PERSO_TITRE", "COMMANDE_PERSO_COUT", "COMMANDE_PERSO_JOURS", "COMMANDE_PERSO_DELAI", "OVERLAY",
             "OVERLAY_PORT", "OVERLAY_ALERTES", "CORRIGE_DELAI", "VOTE_DELAI", "VOTE_URL", "ADMIN_IPS")
+AGENT_VOIX = os.getenv("AGENT_VOIX_URL", "http://127.0.0.1:8180")
 SECRET = re.compile(r"(?i)(access_token|refresh_token|client_secret|password|mot de passe|oauth:|bearer)\S*[\s=:\"']*\S+")
 
 
@@ -117,6 +120,8 @@ class Admin:
         r.add_post("/admin/api/test", self.test)
         r.add_post("/admin/api/dire", self.dire)
         r.add_post("/admin/api/demander", self.demander)
+        r.add_get("/admin/api/voix", self.voix_serveur)
+        r.add_post("/admin/api/voix", self.voix_serveur)
         r.add_get("/admin/api/classement", self.classement)
         r.add_get("/admin/api/echanges", self.echanges)
         r.add_get("/admin/api/recompenses", self.recompenses)
@@ -168,6 +173,27 @@ class Admin:
                      "url": os.getenv("VOTE_URL", ""), "erreur": getattr(getattr(b, "vote_en_ligne", None), "erreur", "")},
             "classement": self.overlay.classement(),
         })
+
+    async def voix_serveur(self, request: web.Request) -> web.Response:
+        """GET : état du serveur de voix du PC ; POST {"action": "lancer"|"arreter"} : le lance ou l'arrête."""
+        action = ""
+        if request.method == "POST":
+            action = str((await self._json(request)).get("action", ""))
+            if action not in ("lancer", "arreter"):
+                return web.json_response({"erreur": "action : lancer ou arreter"}, status=400)
+        try:
+            async with aiohttp.ClientSession() as s:
+                if action:
+                    async with s.post(f"{AGENT_VOIX}/{action}", timeout=aiohttp.ClientTimeout(total=5)) as r:
+                        data = await r.json(content_type=None)
+                        if r.status >= 400:
+                            return web.json_response({"erreur": data.get("erreur", f"HTTP {r.status}")}, status=409)
+                    LOGGER.info("Interface : %s la voix (PC)", "lance" if action == "lancer" else "arrête")
+                async with s.get(f"{AGENT_VOIX}/etat", timeout=aiohttp.ClientTimeout(total=5)) as r:
+                    return web.json_response({"agent": True, **(await r.json(content_type=None))})
+        except Exception:
+            return web.json_response({"agent": False, "erreur": "agent du PC injoignable (PC éteint, ou agent_voix.py "
+                                                                 "pas lancé)"}, status=200 if not action else 502)
 
     # --- essais d'alertes et de fenêtres ---
 
