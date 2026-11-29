@@ -206,7 +206,7 @@ class CommandesPerso:
             return False
 
     def _nom_en_attente(self, cible: str) -> str:
-        """« capitaine », « !capitaine » ou « @Capitainenox_TV » (la commande en attente de ce viewer) -> nom."""
+        """« capitaine », « !capitaine » ou « @Capitaine_Pixel » (la commande en attente de ce viewer) -> nom."""
         cible = (cible or "").strip()
         if cible.startswith("@"):
             c = self.bot.storage.commande_du_viewer(createur=cible[1:])
