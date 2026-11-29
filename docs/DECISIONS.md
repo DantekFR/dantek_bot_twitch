@@ -51,3 +51,26 @@ TokenStore.
 ## À trancher (prochains épisodes)
 - Récompenses VRAM → commandes custom forgées en live (file d'attente)
 - Modération auto · Mémo (Ollama) · overlay maison
+
+## 2026-11-26 — Le bot quitte le Steam Deck
+Le Deck ne garde qu'Ollama (le modèle) ; le bot passe sur un PC portable, la voix sur le PC de stream (RTX 4070).
+Conséquence : l'adresse de chaque service est un réglage du .env (OLLAMA_URL, TTS_URL, WHISPER_URL, VBAN).
+
+## 2026-11-27 — Modèle entraîné pour la chaîne (prompt v1)
+Gemma 4 E4B entraîné (QLoRA) dans entrainement_llm_twitch gagne l'examen de passage (18/20 en Q5). Le bot construit
+exactement le même prompt que l'entraînement (copie conforme vérifiée par les tests).
+
+## 2026-11-27 — Pas d'entraînement en live : un cycle par semaine
+Les viewers corrigent le bot toute la semaine (!corrige, !vote) ; entraînement le week-end ; résultat en live le
+lundi. Les exemples tirés du vrai chat restent privés (data/live/ ignoré par git).
+
+## 2026-11-28 — Overlay et panneau servis par le bot
+Une page web pour toutes les sources OBS (alertes maison, chat, derniers events, fenêtre « Dantekos parle », top 3),
+deux univers (gaming or / dev bleu), et un panneau de gestion. Remplace StreamElements pour les alertes.
+Sons : synthétisés ou CC0 (docs/CREDITS.md), aucun son ni logo repris d'un jeu ou d'un logiciel.
+
+## 2026-11-29 — Branche « tout-en-un » : un seul ordinateur par défaut
+Le dépôt doit pouvoir être testé chez soi sans Steam Deck. Par défaut tout écoute sur 127.0.0.1 (overlay, panneau,
+Ollama, voix) ; l'installation sur plusieurs machines n'est qu'un jeu de réglages (outils_pc/plusieurs_machines).
+Le serveur de voix et l'agent du bouton « Lancer / Arrêter la voix » entrent dans le dépôt (outils_pc/).
+main garde la version Steam Deck d'origine.

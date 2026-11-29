@@ -1,7 +1,7 @@
 """Synthèse vocale de la réponse du bot.
 
-TtsHttp parle à un petit serveur TTS (OmniVoice, sur le portable ou le Deck) : POST /tts {"text": …} -> audio/wav.
-Le serveur lui-même est à installer avec OmniVoice (voir docs/VOIX.md) ; en attendant, VOIX_TTS=aucun
+TtsHttp parle à un petit serveur TTS (OmniVoice ou autre, sur cet ordinateur ou un autre) : POST /tts {"text": …} -> audio/wav.
+Le serveur lui-même est à installer avec OmniVoice (voir docs/IA_ET_VOIX.md) ; en attendant, VOIX_TTS=aucun
 désactive la voix (la réponse part seulement dans le chat).
 """
 

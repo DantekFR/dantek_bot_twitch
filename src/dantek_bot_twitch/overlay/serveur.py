@@ -1,8 +1,10 @@
 """Page d'overlay servie par le bot, affichée dans OBS en source navigateur.
 
 Activé par OVERLAY=1 dans .env :
-  OVERLAY_HOTE=0.0.0.0   OVERLAY_PORT=8790
-Dans OBS (PC fixe) : source navigateur 1920x1080, URL http://<IP du portable>:8790/overlay?univers=auto
+  OVERLAY_HOTE=127.0.0.1 (par défaut : OBS sur le même ordinateur) ; 0.0.0.0 si OBS est sur un autre PC du réseau local
+  OVERLAY_PORT=8790
+Dans OBS : source navigateur 1920x1080, URL http://127.0.0.1:8790/overlay?univers=auto
+  (OBS sur un autre PC : http://<IP de la machine du bot>:8790/overlay?univers=auto)
   ?univers=gaming|dev|auto   accent or ou bleu (le gamedev passe en dev) ; auto = selon la catégorie Twitch de la
                          chaîne (OVERLAY_CATEGORIES_DEV, séparées par des virgules), la page suit les changements
   ?classement=toujours   le panneau des correcteurs reste affiché (sinon : à chaque correction/vote et toutes les 10 min)

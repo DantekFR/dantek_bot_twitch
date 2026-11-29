@@ -1,4 +1,4 @@
-"""Transcription de la voix du streamer : Whisper (whisper.cpp sur le Deck) ou Gemma 4 (audio natif, Ollama).
+"""Transcription de la voix du streamer : Whisper (whisper-server de whisper.cpp) ou Gemma 4 (audio natif, Ollama).
 
 Les deux renvoient (texte, secondes). Choix par VOIX_STT=whisper|gemma dans .env (comparés au duel du live).
 """

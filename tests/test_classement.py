@@ -169,7 +169,7 @@ def test_overlay_derniers_et_chat(tmp_path):
     ov.alerte("follow", "Kiwi_Rouge")
     ov.alerte("resub", "Moustik", mois=14)
     ov.alerte("cadeau", "LaCanardeuse", nombre=5)
-    ov.alerte("raid", "Naliore", nombre=42)            # pas un « dernier »
+    ov.alerte("raid", "Pixel_Nomade", nombre=42)            # pas un « dernier »
     ov.alerte("follow", "Viewer_Test", essai=True)     # alerte d'essai : ignorée
     attendu = {"follow": {"nom": "Kiwi_Rouge"}, "sub": {"nom": "Moustik", "mois": 14},
                "cadeau": {"nom": "LaCanardeuse", "nombre": 5}}
@@ -201,7 +201,7 @@ def test_dernier_follow_twitch(tmp_path, monkeypatch):
     class Rep:
         status = 200
         async def json(self):
-            return {"data": [{"user_name": "Kaosporthis", "user_login": "kaosporthis"}]}
+            return {"data": [{"user_name": "Moustik", "user_login": "moustik"}]}
         async def __aenter__(self):
             return self
         async def __aexit__(self, *a):
@@ -220,6 +220,6 @@ def test_dernier_follow_twitch(tmp_path, monkeypatch):
     bot = SimpleNamespace(config=SimpleNamespace(data_dir=tmp_path, owner_id="1", twitch_client_id="c"),
                           token_store=SimpleNamespace(get=lambda r: {"access_token": "x"}))
     ov = serveur.Overlay(bot)
-    ov.derniers = {"sub": {"nom": "thelselive"}}
+    ov.derniers = {"sub": {"nom": "Kiwi_Rouge"}}
     asyncio.run(ov.dernier_follow_twitch())
-    assert ov.derniers == {"sub": {"nom": "thelselive"}, "follow": {"nom": "Kaosporthis"}}
+    assert ov.derniers == {"sub": {"nom": "Kiwi_Rouge"}, "follow": {"nom": "Moustik"}}

@@ -1,4 +1,4 @@
-"""VBAN (protocole audio réseau de Voicemeeter) : recevoir le micro du PC fixe, renvoyer la voix du bot.
+"""VBAN (protocole audio réseau de Voicemeeter) : recevoir le micro (Voicemeeter, sur cette machine ou une autre), renvoyer la voix du bot.
 
 Seul le format utile ici est géré : audio PCM 16 bits. Un paquet = en-tête de 28 octets + échantillons.
 Référence : spécification VBAN de VB-Audio (sous-protocole audio, codec PCM).
@@ -60,7 +60,7 @@ class Recepteur(asyncio.DatagramProtocol):
 
     def datagram_received(self, data: bytes, addr) -> None:
         if self.source_ip and addr[0] != self.source_ip:
-            return  # n'accepte que le PC fixe
+            return  # n'accepte que la source attendue (VOIX_VBAN_SOURCE)
         d = decode(data)
         if d and d[0].lower() == self.stream:
             self.on_audio(d[3], d[1], d[2])

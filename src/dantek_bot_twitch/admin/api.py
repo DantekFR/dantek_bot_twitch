@@ -1,13 +1,13 @@
-"""Interface web de gestion du bot, façon Streamlabs / WizeBot : http://<IP du portable>:8790/admin
+"""Interface web de gestion du bot, façon Streamlabs / WizeBot : http://127.0.0.1:8790/admin (ou http://<IP de la machine du bot>:8790/admin)
 
-Servie par le serveur de l'overlay (OVERLAY=1). Accès limité aux adresses de ADMIN_IPS (par défaut : le portable
-lui-même et le PC fixe 192.168.1.39), comme les essais /overlay/test. Ne jamais ouvrir ce port sur Internet.
+Servie par le serveur de l'overlay (OVERLAY=1). Accès limité aux adresses de ADMIN_IPS (par défaut : seulement
+l'ordinateur du bot ; ajouter l'IP d'un autre PC si besoin), comme les essais /overlay/test. Ne jamais ouvrir ce port sur Internet.
 
 Ce qu'elle permet : état du bot et du live, aperçu de l'overlay (gaming / dev), essai de chaque alerte et de la
 fenêtre « Dantekos parle », faire parler Dantekos ou lui poser une question, classement et corrections de la semaine,
 récompenses de points (activer, mettre en pause, coût), réglages (lecture seule, sans secrets) et journal.
-Bouton « Lancer / Arrêter la voix » : la voix tourne sur le PC fixe (4070) ; le bot passe par l'agent du PC
-(outils/bot/agent_voix.py, joint par un tunnel SSH sur 127.0.0.1:8180, AGENT_VOIX_URL).
+Bouton « Lancer / Arrêter la voix » : le bot passe par l'agent de la voix (outils_pc/agent_voix.py, sur la machine
+du serveur de voix ; joint sur 127.0.0.1:8180, par un tunnel SSH si elle est ailleurs ; AGENT_VOIX_URL).
 """
 
 import asyncio
@@ -36,7 +36,7 @@ SECRET = re.compile(r"(?i)(access_token|refresh_token|client_secret|password|mot
 
 
 def ips_autorisees() -> set[str]:
-    return {i.strip() for i in os.getenv("ADMIN_IPS", "127.0.0.1,::1,192.168.1.39").split(",") if i.strip()}
+    return {i.strip() for i in os.getenv("ADMIN_IPS", "127.0.0.1,::1").split(",") if i.strip()}
 
 
 def ip_autorisee(remote: str | None) -> bool:
@@ -44,7 +44,7 @@ def ip_autorisee(remote: str | None) -> bool:
         return False
     try:
         ip = ipaddress.ip_address(remote)
-        if ip.version == 6 and ip.ipv4_mapped:  # ::ffff:192.168.1.39
+        if ip.version == 6 and ip.ipv4_mapped:  # ::ffff:192.168.1.20
             remote = str(ip.ipv4_mapped)
     except ValueError:
         return False
@@ -81,7 +81,7 @@ def lire_fin(chemin: Path, octets: int = 400_000) -> list[str]:
 
 
 async def joignable(url: str, delai: float = 1.5) -> bool:
-    """Le serveur derrière cette adresse accepte-t-il une connexion ? (voix, Whisper, Ollama du Deck)"""
+    """Le serveur derrière cette adresse accepte-t-il une connexion ? (voix, Whisper, Ollama)"""
     from urllib.parse import urlparse
 
     if not url:
@@ -148,7 +148,7 @@ class Admin:
         oral = getattr(b, "oral", None)
         rec = getattr(b, "recompense", None)
         en_live = bool(live is not None and getattr(live, "started_at", None))
-        # module activé ≠ serveur allumé : on vérifie que la voix (TTS), l'écoute (STT) et l'IA du Deck répondent
+        # module activé ≠ serveur allumé : on vérifie que la voix (TTS), l'écoute (STT) et l'IA (Ollama) répondent
         vcfg = getattr(oral, "cfg", None)
         ollama = getattr(cfg, "ollama_url", "")
         stt = getattr(vcfg, "stt", "")
@@ -192,7 +192,7 @@ class Admin:
                 async with s.get(f"{AGENT_VOIX}/etat", timeout=aiohttp.ClientTimeout(total=5)) as r:
                     return web.json_response({"agent": True, **(await r.json(content_type=None))})
         except Exception:
-            return web.json_response({"agent": False, "erreur": "agent du PC injoignable (PC éteint, ou agent_voix.py "
+            return web.json_response({"agent": False, "erreur": "agent de la voix injoignable (outils_pc/agent_voix.py "
                                                                  "pas lancé)"}, status=200 if not action else 502)
 
     # --- essais d'alertes et de fenêtres ---
@@ -248,7 +248,7 @@ class Admin:
             LOGGER.warning("Interface : question en erreur (%s)", exc)
             return web.json_response({"erreur": f"IA injoignable ({exc.__class__.__name__})"}, status=502)
         if not reponse:
-            return web.json_response({"erreur": "pas de réponse de l'IA (Steam Deck éteint ?)"}, status=502)
+            return web.json_response({"erreur": "pas de réponse de l'IA (Ollama arrêté ou modèle absent ?)"}, status=502)
         rep.journaliser(owner, owner, nom, "admin", msgs, reponse)
         oral = getattr(self.bot, "oral", None)
         if p.get("voix") and oral is not None:

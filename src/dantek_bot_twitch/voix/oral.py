@@ -1,11 +1,11 @@
 """Le streamer parle au bot à l'oral : micro (VBAN) -> prise -> STT -> IA (prompt v1) -> chat et/ou TTS -> VBAN.
 
 Activé par VOIX=1 dans .env (nécessite IA_PROMPT=v1). Réglages :
-  VOIX_STT=whisper|gemma        WHISPER_URL=http://192.168.1.38:8178   VOIX_GEMMA_MODEL=hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M
+  VOIX_STT=whisper|gemma        WHISPER_URL=http://127.0.0.1:8178   VOIX_GEMMA_MODEL=hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M
   VOIX_TTS=aucun|http           TTS_URL=http://127.0.0.1:8179          VOIX_TTS_VOIX=<nom de la voix>
   VOIX_MODE=appui|continu       (appui : le flux n'arrive que pendant l'appui du bouton dans Voicemeeter)
-  VOIX_VBAN_ENTREE=BotMic       VOIX_VBAN_SOURCE=<IP du PC fixe>  (flux du micro reçu)
-  VOIX_VBAN_SORTIE=BotVoix      VOIX_VBAN_DEST=<IP du PC fixe>    (voix du bot renvoyée vers Voicemeeter/OBS)
+  VOIX_VBAN_ENTREE=BotMic       VOIX_VBAN_SOURCE=<IP qui envoie le micro> (flux du micro reçu ; 127.0.0.1 si tout est sur cet ordinateur)
+  VOIX_VBAN_SORTIE=BotVoix      VOIX_VBAN_DEST=<IP de Voicemeeter>     (voix du bot renvoyée vers Voicemeeter/OBS)
   VOIX_CHAT=1                   la réponse est aussi écrite dans le chat
 Chaque échange est chronométré (STT, IA, TTS, total jusqu'au début de la voix) dans le journal.
 """
@@ -35,7 +35,7 @@ HALLUCINATIONS = re.compile(r"sous-titr|radio-canada|amara\.org|merci d'avoir re
 @dataclass
 class ConfigVoix:
     stt: str = "whisper"
-    whisper_url: str = "http://192.168.1.38:8178"
+    whisper_url: str = "http://127.0.0.1:8178"
     gemma_model: str = "hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M"
     tts: str = "aucun"
     tts_url: str = ""

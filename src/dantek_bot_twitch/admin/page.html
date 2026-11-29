@@ -310,7 +310,7 @@
   <!-- ================= RÉGLAGES ================= -->
   <section data-vue="reglages">
     <div class="carte"><h2>Réglages du bot</h2>
-      <div class="sous" style="margin-bottom:12px">Lecture seule : ils se changent dans le fichier .env du portable, puis on relance le bot.
+      <div class="sous" style="margin-bottom:12px">Lecture seule : ils se changent dans le fichier .env du bot, puis on relance le bot.
         Les secrets (tokens, mots de passe) ne sont jamais affichés.</div>
       <div style="overflow:auto"><table><thead><tr><th>Réglage</th><th>Valeur</th></tr></thead><tbody id="reglages"></tbody></table></div></div>
   </section>
@@ -381,7 +381,7 @@
     $("t-twitch").textContent = e.bot.twitch ? "Connecté" : "Déconnecté";
     $("t-twitch-s").textContent = `bot lancé ${heure(e.bot.depuis)}`;
     $("t-ia").textContent = !e.ia.actif ? "Inactive" : e.ia.joignable ? "En ligne" : "Injoignable";
-    $("t-ia-s").textContent = e.ia.actif && !e.ia.joignable ? `${e.ia.modele} · Steam Deck éteint ou Ollama arrêté` : `${e.ia.modele} · prompt ${e.ia.prompt}`;
+    $("t-ia-s").textContent = e.ia.actif && !e.ia.joignable ? `${e.ia.modele} · Ollama arrêté ou injoignable` : `${e.ia.modele} · prompt ${e.ia.prompt}`;
     $("t-voix").textContent = !e.voix.actif ? "Coupée" : voixOk ? "Active" : "Éteinte";
     $("t-voix-s").textContent = !e.voix.actif ? "VOIX=1 dans le .env"
       : `parole : ${e.voix.tts_ok ? "serveur en ligne" : "serveur de voix éteint (bouton « Lancer la voix »)"} · écoute : ${e.voix.stt_ok ? "en ligne" : "injoignable"}`;
@@ -395,12 +395,12 @@
     $("t-corr-s").textContent = c.top.length ? "en tête : " + c.top.map(p => `${p.nom} (${p.votes})`).join(", ") : "personne pour l'instant";
   }
 
-  // ---------- bouton de la voix (serveur sur le PC fixe, via l'agent du PC) ----------
+  // ---------- bouton de la voix (via l'agent de la voix, outils_pc/agent_voix.py) ----------
   let voixAction = null;
   async function etatVoix() {
     const b = $("voix-btn");
     let v; try { v = await api("voix"); } catch (e) { v = { agent: false }; }
-    if (!v.agent) { b.disabled = true; b.textContent = "PC injoignable"; b.className = "btn fantome petit";
+    if (!v.agent) { b.disabled = true; b.textContent = "Voix non pilotable"; b.className = "btn fantome petit";
       b.title = v.erreur || ""; return v; }
     voixAction = v.action;
     b.title = "";
@@ -461,8 +461,8 @@
       ["1 500 bits", { genre: "bits", nom: "Moustik", nombre: 1500 }, "version plus grosse"],
       ["10 000 bits", { genre: "bits", nom: "Moustik", nombre: 10000 }, "le maximum"]]],
     ["Raids", [
-      ["Raid de 5", { genre: "raid", nom: "Naliore", nombre: 5 }, `<span class="g">VOTRE BASE EST ENVAHIE (RTS)</span> · <span class="d">INTRUSION DÉTECTÉE</span>`],
-      ["Raid de 42", { genre: "raid", nom: "Naliore", nombre: 42 }, "au centre, alarme, flash et secousse"]]],
+      ["Raid de 5", { genre: "raid", nom: "Pixel_Nomade", nombre: 5 }, `<span class="g">VOTRE BASE EST ENVAHIE (RTS)</span> · <span class="d">INTRUSION DÉTECTÉE</span>`],
+      ["Raid de 42", { genre: "raid", nom: "Pixel_Nomade", nombre: 42 }, "au centre, alarme, flash et secousse"]]],
     ["Abonnements offerts", [
       ["1 offert", { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 1 }, "combo 1 HIT, rang D · docker --scale abonne=1"],
       ["5 offerts", { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 5 }, `<span class="g">combo + rang (D à SSS)</span> · <span class="d">docker compose --scale</span>`],

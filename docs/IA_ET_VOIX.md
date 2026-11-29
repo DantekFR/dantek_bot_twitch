@@ -6,8 +6,8 @@ Dans `.env` :
 
 ```
 IA_PROMPT=v1                         # legacy = ancien prompt (par défaut)
-OLLAMA_URL=http://192.168.1.38:11434 # Ollama du Steam Deck
-OLLAMA_MODEL=dantek-3b-v0            # modèle entraîné (ou le gagnant de la finale)
+OLLAMA_URL=http://127.0.0.1:11434    # Ollama (chez DanTek : celui du Steam Deck, sur le réseau local)
+OLLAMA_MODEL=dantek-gemma4-v0-q5     # modèle entraîné (entrainement_llm_twitch)
 IA_TEMPERATURE=0                     # comme à l'éval
 ```
 
@@ -29,14 +29,15 @@ IA_TEMPERATURE=0                     # comme à l'éval
 ```
 VOIX=1
 VOIX_STT=whisper                      # ou gemma (audio natif de Gemma 4 E4B)
-WHISPER_URL=http://192.168.1.38:8178  # whisper-server sur le Deck (service systemd « whisper »)
+WHISPER_URL=http://127.0.0.1:8178     # whisper-server de whisper.cpp (chez DanTek : sur le Deck)
 VOIX_GEMMA_MODEL=hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M
 VOIX_MODE=appui                       # appui : bouton macro Voicemeeter qui active le flux VBAN ; continu : seuil
 VOIX_VBAN_ENTREE=BotMic               # flux VBAN du micro envoyé par Voicemeeter (PC fixe)
-VOIX_VBAN_SOURCE=<IP du PC fixe>
-VOIX_TTS=aucun                        # http quand le serveur OmniVoice tournera (TTS_URL=…)
+VOIX_VBAN_SOURCE=127.0.0.1           # IP qui envoie le micro (autre PC : son IP)
+VOIX_TTS=http                         # serveur de voix outils_pc/serveur_tts (aucun : pas de voix)
+TTS_URL=http://127.0.0.1:8179
 VOIX_VBAN_SORTIE=BotVoix              # voix du bot renvoyée vers Voicemeeter (puis OBS)
-VOIX_VBAN_DEST=<IP du PC fixe>
+VOIX_VBAN_DEST=127.0.0.1             # IP de Voicemeeter (autre PC : son IP)
 VOIX_CHAT=1                           # la réponse est aussi écrite dans le chat
 ```
 
@@ -44,7 +45,9 @@ Chaîne : micro (Voicemeeter, VBAN) → prise → STT → IA (même prompt v1, l
 TTS → VBAN → Voicemeeter → OBS. Chaque échange est chronométré dans le journal (STT, IA, TTS, total avant la voix).
 
 - Tester sans micro : `uv run python scripts/essai_voix.py --stt whisper --stt gemma prise1.wav prise2.wav`.
-- Pas encore fait : serveur OmniVoice (`POST /tts {"text"}` → WAV), bloc oral dédié (prompt v2), TTS des bits.
+- Serveur de voix : `outils_pc/serveur_tts` (OmniVoice, `POST /tts {"text"}` → WAV), voir `outils_pc/LISEZMOI.md`.
+  Bouton « Lancer / Arrêter la voix » du panneau : `outils_pc/agent_voix.py`.
+- Pas encore fait : bloc oral dédié (prompt v2), TTS des bits.
 
 ## Apprentissage au fil des lives
 
@@ -52,7 +55,7 @@ TTS → VBAN → Voicemeeter → OBS. Chaque échange est chronométré dans le 
 - **`!corrige <bonne réponse>` en « Répondre » au message du bot concerné** : corrige exactement cette réponse
   (le bot garde l'identifiant Twitch de chacun de ses messages). Sans « Répondre » : la dernière réponse de l'IA
   (10 min max). Autorisé : streamer, modos, VIP et la personne qui a reçu la réponse. Tout est relu après le live.
-- Après le live (bouton « Fin de live » du PC fixe) : `scripts/exporter_echanges.py` → relecture par Gemma 4 26B
+- Après le live (chez DanTek : bouton « Fin de live » du PC de stream) : `scripts/exporter_echanges.py` → relecture par Gemma 4 26B
   (`outils/bot/relire_echanges.py` du PC) → page de revue locale → `integrer_revue.py` → exemples privés dans
   `entrainement_llm_twitch/data/live/` (ignoré par git : messages réels des viewers).
 
@@ -78,11 +81,11 @@ Sans `VOTE_URL` : ancien vote dans le chat (`!vote <n°>`).
 
 ```
 OVERLAY=1
-OVERLAY_HOTE=0.0.0.0
+OVERLAY_HOTE=127.0.0.1    # 0.0.0.0 si OBS est sur un autre PC du réseau local
 OVERLAY_PORT=8790
 ```
 
-- Source navigateur 1920x1080 dans OBS : `http://<IP du portable>:8790/overlay?univers=gaming` (scènes de jeu) ou
+- Source navigateur 1920x1080 dans OBS : `http://127.0.0.1:8790/overlay?univers=gaming` (scènes de jeu) ou
   `?univers=dev` (dev et gamedev). Fond vert profond, accent or (gaming) ou bleu (dev). Réseau local seulement.
 - La carte « Dantekos parle » s'affiche quand le bot parle (mots au rythme de l'audio), le panneau « Corrections de
   la semaine » à chaque correction ou vote (15 s) et toutes les 10 min. `?classement=toujours` : panneau fixe ;
@@ -107,15 +110,15 @@ OVERLAY_PORT=8790
   résiste puis fanfare d'exploit de 3 s (bits), tambours + cor de guerre + klaxon (raid), coups de jeu de combat à chaque
   hit puis coup final (subs offerts) ; dev = vrai son de touche à chaque lettre tapée (enregistrement CC0, voir docs/CREDITS.md), flot de données gauche → droite
   (bits), modem 56k qui se connecte, CC0 (raid : connexions entrantes), un bip par conteneur + serveurs qui montent en régime
-  (subs offerts). Sons (`E:\DanTek\Rushs\outils\bot\sons_overlay.py`).
+  (subs offerts). Sons : synthétisés par un script hors dépôt (voir docs/CREDITS.md).
 
   Hommages en texte et en formes seulement (aucun logo, image ni son repris). Essai :
   `http://<IP>:8790/overlay/test?genre=cadeau&nom=X&nombre=100`, ou dans la page `?demo=anime` (tout le catalogue) /
   `?demo=raid&nombre=42` (une seule en boucle).
 ## Interface de gestion (façon Streamlabs / WizeBot)
 
-`http://<IP du portable>:8790/admin` (avec `OVERLAY=1`). Réservée aux adresses de `ADMIN_IPS` (par défaut le portable
-et le PC fixe `192.168.1.39`), comme `/overlay/test`. Pages : tableau de bord (état, live, activité en direct),
+`http://127.0.0.1:8790/admin` (avec `OVERLAY=1`). Réservée aux adresses de `ADMIN_IPS` (par défaut : seulement
+l'ordinateur du bot ; ajouter l'IP d'un autre PC du réseau local si besoin), comme `/overlay/test`. Pages : tableau de bord (état, live, activité en direct),
 alertes (catalogue + aperçu gaming/dev ; les essais restent dans l'aperçu sauf si « Essais aussi sur le stream »),
 Dantekos (le faire parler, lui poser une question, dernières réponses), classement de la semaine, récompenses de
 points (activer, pause, coût), réglages (lecture seule, sans secrets), journal (`BOT_LOG`, secrets masqués).
@@ -132,7 +135,8 @@ points (activer, pause, coût), réglages (lecture seule, sans secrets), journal
   avertissement puis silence. `!commandes` liste celles qui sont actives.
 - Au bout de **7 jours**, le bot la désactive tout seul et le dit dans le chat. Interface (Commandes) : supprimer, +7 jours.
 
-```n COMMANDES_PERSO=1   COMMANDE_PERSO_COUT=7000   COMMANDE_PERSO_JOURS=7   COMMANDE_PERSO_DELAI=3600
+```
+ COMMANDES_PERSO=1   COMMANDE_PERSO_COUT=7000   COMMANDE_PERSO_JOURS=7   COMMANDE_PERSO_DELAI=3600
  COMMANDE_PERSO_VALIDATION=1   (0 : active tout de suite)
 ```
 

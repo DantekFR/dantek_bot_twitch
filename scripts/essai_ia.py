@@ -47,7 +47,7 @@ async def main():
             live = LiveContext(started_at=datetime.now(timezone.utc) - timedelta(minutes=45), title=a.titre, category=a.live)
         bot = SimpleNamespace(storage=db, live=live, token_store=SimpleNamespace(get=lambda r: {}),
                               config=SimpleNamespace(owner_id="0", twitch_client_id="", bot_id="0"))
-        r = RepondeurV1(bot, chaine, count, url=os.getenv("OLLAMA_URL", "http://192.168.1.38:11434"), model=a.modele,
+        r = RepondeurV1(bot, chaine, count, url=os.getenv("OLLAMA_URL", "http://127.0.0.1:11434"), model=a.modele,
                         temperature=float(os.getenv("IA_TEMPERATURE", "0")))
         roles = {"broadcaster"} if a.streamer else set()
         msgs = r.messages(await r.build_inputs(Auteur("1", a.auteur, roles), a.message, "0"))

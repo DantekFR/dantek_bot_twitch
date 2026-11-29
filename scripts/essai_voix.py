@@ -31,7 +31,7 @@ async def main():
     p.add_argument("--stt", action="append", choices=["whisper", "gemma"])
     p.add_argument("--modele", default=os.getenv("OLLAMA_MODEL", "dantek-3b-v0"))
     a = p.parse_args()
-    ollama = os.getenv("OLLAMA_URL", "http://192.168.1.38:11434")
+    ollama = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
     count, _ = load_counter(ROOT / "data")
     chaine = load_chaine(ROOT / "config" / "chaine.toml")
     with tempfile.TemporaryDirectory() as tmp:

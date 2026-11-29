@@ -896,16 +896,16 @@
   const EX = { corrections: 17, top: [{ nom: "Moustik", votes: 9 }, { nom: "Kiwi_Rouge", votes: 6 }, { nom: "LaCanardeuse", votes: 2 }] };
   if (demo === "anime") {
     [{ genre: "follow", nom: "Kiwi_Rouge" }, { genre: "sub", nom: "Moustik" }, { genre: "resub", nom: "LaCanardeuse", mois: 14 },
-     { genre: "bits", nom: "Moustik", nombre: 1500 }, { genre: "raid", nom: "Naliore", nombre: 42 },
+     { genre: "bits", nom: "Moustik", nombre: 1500 }, { genre: "raid", nom: "Pixel_Nomade", nombre: 42 },
      { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 20 }, { genre: "cadeau", nom: "Moustik", nombre: 100 }].forEach(alerte);
     setTimeout(() => { parle(EX_PARLE);
       classement(EX, { evenement: "top3", duree: 60 }); }, 42000);
   } else if (demo === "discussion") {
     majDerniers({ follow: { nom: "Kiwi_Rouge" }, sub: { nom: "LaCanardeuse", mois: 14 }, cadeau: { nom: "Moustik", nombre: 5 } });
     [["Moustik", "#FF4500", "salut DanTek ! ça parle de quoi ce soir ?"], ["Kiwi_Rouge", "#1E90FF", "le stinger entre les scènes est trop propre"],
-     ["LaCanardeuse", "#9ACD32", "on veut le retour de la soirée The Forest"], ["Naliore", "#8A2BE2", "première fois ici, bonsoir tout le monde"],
-     ["dantekos_bot", "#10B981", "@Naliore bienvenue ! Tape !vote pour donner ton avis sur mes réponses."],
-     ["Moustik", "#FF4500", "GG pour le tournoi de LLM"], ["Kiwi_Rouge", "#1E90FF", "le 3B sur le Steam Deck c'était fou"]]
+     ["LaCanardeuse", "#9ACD32", "on veut le retour de la soirée The Forest"], ["Pixel_Nomade", "#8A2BE2", "première fois ici, bonsoir tout le monde"],
+     ["dantekos_bot", "#10B981", "@Pixel_Nomade bienvenue ! Tape !vote pour donner ton avis sur mes réponses."],
+     ["Moustik", "#FF4500", "GG pour le tournoi de LLM"], ["Kiwi_Rouge", "#1E90FF", "le petit modèle en local c'était fou"]]
       .forEach(([nom, couleur, t], i) => ligneChat({ id: "d" + i, nom, couleur, morceaux: [{ t }] }, EPHEMERE));
   } else if (demo === "top3") {
     classement(EX, { evenement: "top3", duree: 60 });

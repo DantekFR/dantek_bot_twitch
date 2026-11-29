@@ -85,7 +85,7 @@ class Bot(commands.AutoBot):
         if os.getenv("OVERLAY") == "1":
             from dantek_bot_twitch.overlay.serveur import Overlay
             try:
-                self.overlay = Overlay(self, os.getenv("OVERLAY_HOTE", "0.0.0.0"), int(os.getenv("OVERLAY_PORT", "8790")))
+                self.overlay = Overlay(self, os.getenv("OVERLAY_HOTE", "127.0.0.1"), int(os.getenv("OVERLAY_PORT", "8790")))
                 await self.overlay.demarrer()
                 from dantek_bot_twitch.overlay.alertes import abonner_moderation
                 await abonner_moderation(self)  # le chat affiché suit les suppressions / bans

@@ -221,3 +221,9 @@ __marimo__/
 
 .tio.tokens.json
 data/*
+# Serveur de voix : voix générées, environnement et journal (locaux)
+outils_pc/serveur_tts/voix/
+outils_pc/serveur_tts/.venv/
+outils_pc/serveur_tts/serveur.log
+outils_pc/*.log
+outils_pc/*.txt

@@ -107,8 +107,8 @@ async def test_page_etat_et_essais(tmp_path, monkeypatch):
 
         flux = await c.get("/overlay/evenements")
         await prochain(flux)  # classement initial
-        assert (await c.post("/admin/api/test", json={"genre": "raid", "nom": "Naliore", "nombre": "42", "apercu": True})).status == 200
-        assert (await prochain(flux))[0] == {"type": "alerte", "genre": "raid", "nom": "Naliore", "nombre": 42, "apercu": True}
+        assert (await c.post("/admin/api/test", json={"genre": "raid", "nom": "Pixel_Nomade", "nombre": "42", "apercu": True})).status == 200
+        assert (await prochain(flux))[0] == {"type": "alerte", "genre": "raid", "nom": "Pixel_Nomade", "nombre": 42, "apercu": True}
         assert (await c.post("/admin/api/test", json={"genre": "parle", "nom": "Moustik"})).status == 200
         m = (await prochain(flux))[0]
         assert m["type"] == "parle" and m["mode"] == "repondre" and m["auteur"] == "Moustik" and "apercu" not in m
