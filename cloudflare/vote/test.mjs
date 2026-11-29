@@ -3,6 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "./worker.js";
 import { fauxD1, fauxTwitch } from "./faux_d1.mjs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 fauxTwitch({ "jeton-kiwi": { user_id: "20", login: "kiwi_rouge" }, "jeton-moustik": { user_id: "10", login: "moustik" } });
 const env = { DB: fauxD1(), CLE_BOT: "cle-secrete-du-bot", TWITCH_CLIENT_ID: "client-test" };
@@ -12,7 +15,8 @@ const SEMAINE = 1795388400;
 
 test("le bot envoie les corrections, avec sa clé seulement", async () => {
   const corrections = [
-    { id: 12, reponse: "Lundi c'est The Forest !", correction: "non, lundi c'est un live dev", par: "Moustik", par_id: "10", corrige_le: 100 },
+    { id: 12, viewer: "Lina", message: "@Dantekos on joue à quoi lundi ?", reponse: "Lundi c'est The Forest !",
+      correction: "non, lundi c'est un live dev", par: "Moustik", par_id: "10", corrige_le: 100 },
     { id: 13, reponse: "Le Deck a 32 Go", correction: "16 Go", par: "Kiwi_Rouge", par_id: "20", corrige_le: 200 }];
   assert.equal((await appel("/api/bot/corrections", { methode: "POST", corps: { semaine: SEMAINE, corrections } })).status, 403);
   const r = await appel("/api/bot/corrections", { methode: "POST", corps: { semaine: SEMAINE, corrections },
@@ -21,6 +25,26 @@ test("le bot envoie les corrections, avec sa clé seulement", async () => {
   const liste = await (await appel("/api/corrections")).json();
   assert.equal(liste.corrections.length, 2);
   assert.equal(liste.corrections[0].id, 13); // la plus récente d'abord
+  // l'échange du viewer qui a amené la réponse ; vide si le bot ne l'envoie pas (ancienne version du bot)
+  assert.deepEqual([liste.corrections[1].viewer, liste.corrections[1].message], ["Lina", "@Dantekos on joue à quoi lundi ?"]);
+  assert.deepEqual([liste.corrections[0].viewer, liste.corrections[0].message], ["", ""]);
+});
+
+test("une base créée avant l'ajout des colonnes viewer et message est complétée toute seule", async () => {
+  const ancien = readFileSync(new URL("./schema.sql", import.meta.url), "utf8")
+    .replace(/^\s*(viewer|message) TEXT NOT NULL DEFAULT '',.*$/gm, "");
+  assert.doesNotMatch(ancien, /viewer TEXT/);
+  const fichier = join(mkdtempSync(join(tmpdir(), "vote-")), "ancien.sql");
+  writeFileSync(fichier, ancien);
+  const vieux = { ...env, DB: fauxD1(fichier) };
+  const { default: frais } = await import("./worker.js?ancienne-base");  // instance neuve du Worker
+  const r = await frais.fetch(new Request("https://vote.test/api/bot/corrections", { method: "POST",
+    headers: { "X-Cle": "cle-secrete-du-bot", "Content-Type": "application/json" },
+    body: JSON.stringify({ semaine: SEMAINE, corrections: [{ id: 1, viewer: "Lina", message: "salut", reponse: "r", correction: "c",
+      par: "Kiwi", par_id: "20", corrige_le: 1 }] }) }), vieux);
+  assert.equal(r.status, 200);
+  const liste = await (await frais.fetch(new Request("https://vote.test/api/corrections"), vieux)).json();
+  assert.deepEqual([liste.corrections[0].viewer, liste.corrections[0].message], ["Lina", "salut"]);
 });
 
 test("voter : connexion Twitch obligatoire, une fois, jamais pour soi", async () => {

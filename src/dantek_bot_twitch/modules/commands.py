@@ -31,6 +31,9 @@ class ChatCommands(commands.Component):
         self.delai_corrige = Delai(float(os.getenv("CORRIGE_DELAI", "120")))
         self.delai_vote = Delai(float(os.getenv("VOTE_DELAI", "300")))
         self._dernier_lien_vote = -1e9  # !vote avec la page en ligne : lien posté au plus toutes les 30 s
+        # derniers messages supprimés et viewers exclus par la modération (échanges jamais publiés)
+        self._moderation_messages: dict[str, float] = {}  # identifiant -> heure (time.monotonic)
+        self._moderation_viewers: dict[str, float] = {}
 
     def _overlay_classement(self, **evenement) -> None:
         overlay = getattr(self.bot, "overlay", None)
@@ -206,7 +209,8 @@ class ChatCommands(commands.Component):
         if reply is not None and corps.lower().startswith("!corrige"):
             self._storage_call("log_chat_message_v1", None, channel_id, vid, display, text, roles, months, False)
             echange = self._storage_call("ia_echange_par_message", None, getattr(reply, "parent_message_id", ""))
-            reponse = self._corriger(echange, chatter, roles, display, corps[len("!corrige"):].strip())
+            reponse = self._corriger(echange, chatter, roles, display, corps[len("!corrige"):].strip(),
+                                     message_id=str(getattr(payload, "id", "") or ""), channel_id=channel_id)
             if reponse:
                 await self._send_bot_message(f"@{display} {reponse}", channel_id)
             return
@@ -236,9 +240,21 @@ class ChatCommands(commands.Component):
                                repondeur.chaine.bot_name, sent_text, {"bot"}, 0, True)
             self._storage_call("log_exchange", None, vid, display, text, answer)
             if messages:
-                repondeur.journaliser(channel_id, vid, display, "chat", messages, answer, message_id=envoye)
+                source_id = str(getattr(payload, "id", "") or "")
+                repondeur.journaliser(channel_id, vid, display, "chat", messages, answer, message_id=envoye,
+                                      source_message_id=source_id)
+                self._moderation_recente(channel_id, source_id, vid)
 
-    def _corriger(self, echange, chatter, roles: set[str], display: str, texte: str) -> str | None:
+    def _moderation_recente(self, channel_id: str, message_id: str, viewer_id: str) -> None:
+        """Message supprimé, ou auteur exclu, pendant que le bot travaillait (l'événement Twitch est arrivé avant
+        l'enregistrement) : on applique la modération tout de suite."""
+        if self._recent(self._moderation_messages, message_id):
+            self._storage_call("masquer_echanges", 0, channel_id, message_id, "")
+        if self._recent(self._moderation_viewers, viewer_id):
+            self._storage_call("masquer_echanges", 0, channel_id, "", viewer_id)
+
+    def _corriger(self, echange, chatter, roles: set[str], display: str, texte: str, message_id: str = "",
+                  channel_id: str = "") -> str | None:
         """Enregistre une correction ; renvoie le message à afficher (None : pas le droit, on ne dit rien).
         Autorisé : streamer, modos, VIP et la personne qui a reçu la réponse. Tout est relu après le live."""
         destinataire = echange is not None and str(getattr(chatter, "id", "")) == str(echange["viewer_id"])
@@ -254,7 +270,9 @@ class ChatCommands(commands.Component):
         if not ok:
             return f"une correction à la fois : réessaie dans {en_clair(self.delai_corrige.restant(vid))}." if avertir else None
         numero = echange["id"]
-        self._storage_call("corriger_ia_echange", None, numero, texte, display, vid)
+        self._storage_call("corriger_ia_echange", None, numero, texte, display, vid, message_id)
+        if channel_id:
+            self._moderation_recente(channel_id, message_id, vid)
         LOGGER.info("Correction de %s sur l'échange %s : %s", display, numero, texte)
         self._overlay_classement(evenement="correction", numero=numero, nom=display)
         if os.getenv("VOTE_URL", "").strip():
@@ -336,18 +354,47 @@ class ChatCommands(commands.Component):
 
     @commands.Component.listener()
     async def event_message_delete(self, payload) -> None:
+        message_id = str(getattr(payload, "message_id", "") or "")
         if (overlay := getattr(self.bot, "overlay", None)) is not None:
-            overlay.chat_retire(message_id=str(getattr(payload, "message_id", "") or ""))
+            overlay.chat_retire(message_id=message_id)
+        # message supprimé par un modo (celui du viewer, la réponse du bot ou un !corrige) : pas publié
+        if message_id:
+            self._retenir(self._moderation_messages, message_id)
+            self._storage_call("masquer_echanges", 0, self._canal_moderation(payload), message_id, "")
 
     @commands.Component.listener()
     async def event_chat_clear_user(self, payload) -> None:
+        auteur_id = str(getattr(getattr(payload, "user", None), "id", "") or "")
         if (overlay := getattr(self.bot, "overlay", None)) is not None:
-            overlay.chat_retire(auteur_id=str(getattr(getattr(payload, "user", None), "id", "") or ""))
+            overlay.chat_retire(auteur_id=auteur_id)
+        # timeout ou ban : ses messages récents à Dantekos et ses corrections récentes ne sont plus publiés
+        if auteur_id:
+            self._retenir(self._moderation_viewers, auteur_id)
+            self._storage_call("masquer_echanges", 0, self._canal_moderation(payload), "", auteur_id)
+
+    def _canal_moderation(self, payload) -> str:
+        """La chaîne d'un événement de modération (broadcaster), sinon celle du streamer."""
+        return str(getattr(getattr(payload, "broadcaster", None), "id", "") or self._resolve_broadcaster_id(payload) or "")
+
+    @staticmethod
+    def _retenir(memoire: dict, cle: str, taille: int = 500) -> None:
+        """Note l'heure d'une suppression / exclusion (pour un échange enregistré juste après, voir _recent)."""
+        memoire.pop(cle, None)
+        memoire[cle] = time.monotonic()
+        while len(memoire) > taille:
+            memoire.pop(next(iter(memoire)))
+
+    @staticmethod
+    def _recent(memoire: dict, cle: str, duree_s: float = 180) -> bool:
+        """Vrai si cette suppression / exclusion date de moins de duree_s (le temps d'une réponse de l'IA)."""
+        return bool(cle) and time.monotonic() - memoire.get(cle, -1e12) < duree_s
 
     @commands.Component.listener()
     async def event_chat_clear(self, payload) -> None:
         if (overlay := getattr(self.bot, "overlay", None)) is not None:
             overlay.chat_retire(tout=True)
+        # chat vidé (/clear) : rien de la période n'est publié sur la page de vote
+        self._storage_call("masquer_echanges", 0, self._canal_moderation(payload), "", "", True)
 
     # --- Alertes maison de l'overlay (OVERLAY_ALERTES=1) ---
 

@@ -51,7 +51,8 @@ async def abonner(bot) -> None:
 
 
 async def abonner_moderation(bot) -> None:
-    """Suppressions de messages, bans / exclusions, chat vidé : le chat de la scène DISCUSSION suit la modération."""
+    """Suppressions de messages, bans / exclusions, chat vidé : le chat de la scène DISCUSSION suit la modération,
+    et la page de vote ne publie pas ce que les modos ont supprimé (un échec est donc signalé en avertissement)."""
     from twitchio import eventsub
 
     owner, bot_id = str(bot.config.owner_id), str(getattr(bot, "bot_id", "") or bot.config.bot_id)
@@ -60,7 +61,7 @@ async def abonner_moderation(bot) -> None:
         try:
             await bot.multi_subscribe([cls(broadcaster_user_id=owner, user_id=bot_id)])
         except Exception as exc:
-            LOGGER.info("Abonnement %s : %s", cls.__name__, exc)
+            LOGGER.warning("Abonnement %s (suivi de la modération) : %s", cls.__name__, exc)
 
 
 def morceaux(payload) -> list[dict]:

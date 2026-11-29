@@ -57,9 +57,13 @@ class VoteEnLigne:
 
         storage = self.bot.storage
         semaine = debut_semaine()
-        corrections = [{"id": c["id"], "reponse": c["answer"], "correction": c["correction"], "par": c["correction_by"],
+        # viewer + message : l'échange qui a amené la réponse corrigée, pour que les votants puissent juger.
+        # Modération : message du viewer supprimé -> ni son message ni son pseudo ; réponse ou correction
+        # supprimée -> la correction n'est pas envoyée (la page remplace toute la liste de la semaine).
+        corrections = [{"id": c["id"], "viewer": "" if c["masque"] else c["viewer"], "message": c["question"],
+                        "reponse": c["answer"], "correction": c["correction"], "par": c["correction_by"],
                         "par_id": c.get("correction_by_id") or "", "corrige_le": c["corrected_at"]}
-                       for c in storage.corrections_depuis(semaine, 500)]
+                       for c in storage.corrections_depuis(semaine, 500) if not c["retire"]]
         h = {"X-Cle": self.cle}
         nouveaux = 0
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as s:

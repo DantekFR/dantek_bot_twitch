@@ -4,6 +4,34 @@ import time
 from pathlib import Path
 
 
+def message_du_viewer(messages_json: str | None) -> str:
+    """Le message du viewer auquel l'IA a répondu, retrouvé dans le prompt enregistré.
+
+    Prompt v1 : le bloc « [MESSAGE DE <pseudo>] » est le DERNIER bloc du message user, juste après le séparateur de
+    blocs (ligne vide) ou en tout début. On cherche donc la balise à cette place-là : un viewer qui écrit lui-même
+    « [MESSAGE DE … » dans son message (une seule ligne) ne peut pas tromper la recherche. Ancien prompt sans
+    balise : le message user entier.
+    """
+    import json
+    try:
+        messages = json.loads(messages_json or "[]")
+    except ValueError:
+        return ""
+    contenus = [m.get("content") for m in messages if isinstance(m, dict) and m.get("role") == "user"]
+    if not contenus or not isinstance(contenus[-1], str):
+        return ""
+    contenu = contenus[-1]
+    balise = "[MESSAGE DE "
+    debut = contenu.rfind("\n\n" + balise)
+    if debut != -1:
+        debut += 2
+    elif contenu.startswith(balise):
+        debut = 0
+    else:
+        return contenu.strip()
+    return contenu[debut:].partition("\n")[2].strip()
+
+
 class Database:
     def __init__(self, db_path: str | Path) -> None:
         self.path = Path(db_path)
@@ -88,6 +116,14 @@ class Database:
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN message_id TEXT")
             if "correction_by_id" not in cols_ia:  # identifiant Twitch du correcteur (classement des correcteurs)
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN correction_by_id TEXT")
+            if "source_message_id" not in cols_ia:  # identifiant Twitch du message du viewer (suppression par un modo)
+                self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN source_message_id TEXT")
+            if "masque" not in cols_ia:  # 1 : message du viewer supprimé par la modération, jamais publié
+                self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN masque INTEGER NOT NULL DEFAULT 0")
+            if "correction_message_id" not in cols_ia:  # identifiant Twitch du message « !corrige »
+                self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN correction_message_id TEXT")
+            if "retire" not in cols_ia:  # 1 : réponse ou correction supprimée par la modération, pas sur la page de vote
+                self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN retire INTEGER NOT NULL DEFAULT 0")
             # Commandes texte créées par les viewers avec leurs points (valables N jours)
             self.conn.executescript("""
                 CREATE TABLE IF NOT EXISTS commandes_perso (
@@ -169,17 +205,50 @@ class Database:
 
     def log_ia_echange(self, channel_id: str, viewer_id: str, viewer: str, source: str, model: str,
                        messages: list[dict], answer: str, latency_ms: int | None = None,
-                       message_id: str | None = None) -> int:
+                       message_id: str | None = None, source_message_id: str | None = None) -> int:
+        """message_id : le message du bot (pour !corrige) ; source_message_id : celui du viewer (pour la modération)."""
         import json
         with self._lock:
             cur = self.conn.execute(
                 "INSERT INTO ia_echanges (created_at, channel_id, viewer_id, viewer, source, model, messages, answer, "
-                "latency_ms, message_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "latency_ms, message_id, source_message_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (int(time.time()), str(channel_id), str(viewer_id), str(viewer), source, model,
-                 json.dumps(messages, ensure_ascii=False), answer, latency_ms, message_id),
+                 json.dumps(messages, ensure_ascii=False), answer, latency_ms, message_id, source_message_id or None),
             )
             self.conn.commit()
             return int(cur.lastrowid)
+
+    def masquer_echanges(self, channel_id: str, message_id: str = "", viewer_id: str = "", tout: bool = False,
+                         fenetre_s: int = 12 * 3600) -> int:
+        """Suit la modération du chat pour la page de vote et l'admin. Renvoie le nombre d'échanges touchés.
+
+        - message_id supprimé par un modo : si c'est le message du viewer, son message est masqué (masque=1) ;
+          si c'est la réponse du bot ou le message « !corrige », la correction entière est retirée (retire=1).
+        - viewer_id exclu (timeout, ban) : ses messages des `fenetre_s` dernières secondes sont masqués, et ses
+          corrections de la même période retirées (Twitch efface ses messages récents du chat).
+        - tout (chat vidé avec /clear) : même chose pour tous les messages du chat de la période.
+        """
+        if not (message_id or viewer_id or tout):
+            return 0
+        canal, depuis = str(channel_id), int(time.time()) - int(fenetre_s)
+        with self._lock:
+            if message_id:
+                n = self.conn.execute("UPDATE ia_echanges SET masque=1 WHERE channel_id=? AND source_message_id=?",
+                                      (canal, str(message_id))).rowcount
+                n += self.conn.execute("UPDATE ia_echanges SET retire=1 WHERE channel_id=? AND (message_id=? OR "
+                                       "correction_message_id=?)", (canal, str(message_id), str(message_id))).rowcount
+            elif viewer_id:
+                n = self.conn.execute("UPDATE ia_echanges SET masque=1 WHERE channel_id=? AND viewer_id=? AND "
+                                      "source='chat' AND created_at>=?", (canal, str(viewer_id), depuis)).rowcount
+                n += self.conn.execute("UPDATE ia_echanges SET retire=1 WHERE channel_id=? AND correction_by_id=? AND "
+                                       "corrected_at>=?", (canal, str(viewer_id), depuis)).rowcount
+            else:
+                n = self.conn.execute("UPDATE ia_echanges SET masque=1 WHERE channel_id=? AND source='chat' AND "
+                                      "created_at>=?", (canal, depuis)).rowcount
+                n += self.conn.execute("UPDATE ia_echanges SET retire=1 WHERE channel_id=? AND corrected_at>=?",
+                                       (canal, depuis)).rowcount
+            self.conn.commit()
+            return n
 
     def ia_echange_par_message(self, message_id: str) -> sqlite3.Row | None:
         """La réponse de l'IA correspondant à un message du bot (celui auquel on répond avec !corrige)."""
@@ -195,11 +264,15 @@ class Database:
                 (str(channel_id), int(time.time()) - max_age_s),
             ).fetchone()
 
-    def corriger_ia_echange(self, echange_id: int, correction: str, par: str, par_id: str = "") -> None:
+    def corriger_ia_echange(self, echange_id: int, correction: str, par: str, par_id: str = "",
+                            message_id: str = "") -> None:
+        """message_id : le message « !corrige » dans le chat (s'il est supprimé par un modo, la correction est retirée)."""
         with self._lock:
             self.conn.execute(
-                "UPDATE ia_echanges SET correction=?, correction_by=?, correction_by_id=?, corrected_at=? WHERE id=?",
-                (correction.strip()[:500], par, str(par_id or ""), int(time.time()), int(echange_id)),
+                "UPDATE ia_echanges SET correction=?, correction_by=?, correction_by_id=?, corrected_at=?, "
+                "correction_message_id=?, retire=0 WHERE id=?",
+                (correction.strip()[:500], par, str(par_id or ""), int(time.time()), str(message_id or "") or None,
+                 int(echange_id)),
             )
             self.conn.commit()
 
@@ -330,14 +403,26 @@ class Database:
             return cur.rowcount == 1
 
     def corrections_depuis(self, depuis_ts: int, limite: int = 100) -> list[dict]:
-        """Corrections faites depuis depuis_ts, les plus récentes d'abord, avec leurs votes (interface d'admin)."""
+        """Corrections faites depuis depuis_ts, les plus récentes d'abord, avec leurs votes (interface d'admin).
+
+        question : le message du viewer qui a amené la réponse corrigée (pour juger la correction), vide si la
+        modération l'a supprimé (masque). retire : la réponse ou la correction a été supprimée par la modération.
+        """
         with self._lock:
             rows = self.conn.execute(
-                "SELECT e.id, e.viewer, e.answer, e.correction, e.correction_by, e.correction_by_id, e.corrected_at, e.source, "
+                "SELECT e.id, e.viewer, e.messages, e.masque, e.retire, e.answer, e.correction, e.correction_by, e.correction_by_id, "
+                "e.corrected_at, e.source, "
                 "(SELECT COUNT(*) FROM votes_corrections v WHERE v.echange_id=e.id) AS votes "
                 "FROM ia_echanges e WHERE e.correction IS NOT NULL AND e.corrected_at>=? "
                 "ORDER BY e.corrected_at DESC LIMIT ?", (int(depuis_ts), int(limite))).fetchall()
-        return [dict(r) for r in rows]
+        corrections = []
+        for r in rows:
+            c = dict(r)
+            messages = c.pop("messages")
+            c["masque"], c["retire"] = bool(c["masque"]), bool(c["retire"])
+            c["question"] = "" if c["masque"] else message_du_viewer(messages)
+            corrections.append(c)
+        return corrections
 
     def echanges_recents(self, limite: int = 30) -> list[dict]:
         """Dernières réponses de l'IA (sans le prompt complet) : question vue côté viewer, réponse, correction."""
