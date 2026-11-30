@@ -23,6 +23,18 @@ def extract_mention_question(text: str) -> str | None:
     return _MENTION_RE.sub("", text).strip()
 
 
+def hors_chaine(payload) -> bool:
+    """Chat partagé (live en commun) : vrai si le message a été écrit dans le chat d'une AUTRE chaîne.
+
+    Twitch le livre aussi au bot avec `source_broadcaster` rempli. Le bot l'affiche à l'écran (overlay) mais n'y répond
+    pas et ne l'enregistre pas : ces viewers ne sont pas ceux de la chaîne et ne connaissent pas le bot."""
+    source = getattr(payload, "source_broadcaster", None)
+    if source is None:
+        return False
+    chaine = getattr(payload, "broadcaster", None)
+    return str(getattr(source, "id", "") or "") != str(getattr(chaine, "id", "") or "")
+
+
 class ChatCommands(commands.Component):
     def __init__(self, bot: commands.AutoBot) -> None:
         self.bot = bot
@@ -149,6 +161,10 @@ class ChatCommands(commands.Component):
         text = payload.text or ""
         self._overlay_chat(payload, chatter, name, text)
         if name.lower() == BOT_LOGIN:
+            return
+        if hors_chaine(payload):
+            source = getattr(payload.source_broadcaster, "name", "") or "?"
+            LOGGER.info("[CHAT PARTAGÉ %s] %s: %s", source, name, text)
             return
         LOGGER.info("[CHAT] %s: %s", name, text)
         # commandes texte créées par les viewers (!nom), une fois par heure par personne
@@ -347,8 +363,12 @@ class ChatCommands(commands.Component):
         try:
             from dantek_bot_twitch.overlay.alertes import morceaux
             couleur = getattr(getattr(payload, "colour", None), "html", "") or ""
+            source = ""
+            if hors_chaine(payload):  # chat partagé : l'écran dit de quelle chaîne vient le message
+                sb = payload.source_broadcaster
+                source = getattr(sb, "display_name", None) or getattr(sb, "name", "") or ""
             overlay.chat(str(getattr(payload, "id", "") or ""), str(getattr(chatter, "id", "") or ""),
-                         getattr(chatter, "display_name", None) or name, couleur, morceaux(payload))
+                         getattr(chatter, "display_name", None) or name, couleur, morceaux(payload), source=source)
         except Exception as exc:
             LOGGER.debug("Chat de l'overlay : %s", exc)
 

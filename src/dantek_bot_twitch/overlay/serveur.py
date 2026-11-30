@@ -9,7 +9,7 @@ Dans OBS (PC fixe) : source navigateur 1920x1080, URL http://<IP du portable>:87
   ?elements=alertes,carte,classement   ce que la source affiche (par défaut) ; ?son=0 : alertes muettes
   ?elements=chat,derniers   scène DISCUSSION : chat permanent (à droite) + derniers follow / sub / sub offert qui tournent
                          (gardés dans data/overlay_derniers.json : ils survivent au redémarrage du bot)
-  ?elements=chat&chat=ephemere   autres scènes : le chat sans fond, chaque message s'efface au bout de 10 s
+  ?elements=chat&chat=ephemere   autres scènes : le chat sans fond, chaque message s'efface au bout de 15 s
   &seul=1                petite source à placer dans chaque scène (chat 340x460, derniers 440x150)
   ?demo=1 (image figée) ou ?demo=anime (boucle) pour régler la source ; /overlay/test?genre=raid&nom=X&nombre=42
 Le bot pousse les événements en direct (Server-Sent Events) : la page n'a rien à interroger.
@@ -119,9 +119,11 @@ class Overlay:
             await self.dernier_follow_twitch()
             await asyncio.sleep(600)
 
-    def chat(self, id_: str, auteur_id: str, nom: str, couleur: str, morceaux: list[dict]) -> None:
-        """Message du chat affiché dans la scène DISCUSSION. morceaux : [{"t": texte} | {"e": id d'emote}]"""
-        m = {"id": id_, "auteur_id": auteur_id, "nom": str(nom)[:25], "couleur": couleur, "morceaux": morceaux[:60]}
+    def chat(self, id_: str, auteur_id: str, nom: str, couleur: str, morceaux: list[dict], source: str = "") -> None:
+        """Message du chat affiché dans la scène DISCUSSION. morceaux : [{"t": texte} | {"e": id d'emote}]
+        source : chaîne d'origine d'un message du chat partagé (vide pour les messages de la chaîne)."""
+        m = {"id": id_, "auteur_id": auteur_id, "nom": str(nom)[:25], "couleur": couleur, "morceaux": morceaux[:60],
+             "source": str(source)[:25]}
         self._chat.append(m)
         self.diffuser("chat", **m)
 
