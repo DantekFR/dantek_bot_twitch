@@ -536,10 +536,6 @@ class ChatCommands(commands.Component):
         if sent:
             self._storage_call("log_exchange", None, vid, chatter_name, question, answer)
 
-    @commands.command(name="test")
-    async def cmd_test(self, ctx: commands.Context) -> None:
-        await ctx.reply("le bot entend le chat!")
-
     @commands.command(name="discord")
     async def cmd_discord(self, ctx: commands.Context) -> None:
         await ctx.reply("Voici l'adresse du Discord : discord.gg/KEPpFSEMFY")
@@ -551,11 +547,3 @@ class ChatCommands(commands.Component):
     @commands.command(name="redonnelargent")
     async def cmd_redonnelargent(self, ctx: commands.Context) -> None:
         await ctx.reply("@DanTekFR ne rembourse rien il a une famille à nourrir")
-
-    @commands.command(name="67")
-    async def cmd_67(self, ctx: commands.Context) -> None:
-        await ctx.reply("SIX SEVEN 🗣️🔥 J'AIME LES TASTY CROUSTY 🍗🍟 WALLAH C'EST LE MEILLEUR MENU DU 93 🥶🥶")
-
-    '''@commands.command(name="mauvais")
-    async def cmd_mauvais(self, ctx: commands.Context) -> None:
-        await ctx.reply("@DanTekFR est mauvais, mais pas autant que l'appli de Layenz, https://liberty-talk.com")'''
