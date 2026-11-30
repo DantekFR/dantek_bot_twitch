@@ -150,6 +150,12 @@
   #chat .msg { overflow-wrap: anywhere; will-change: transform, opacity; }
   #chat .msg img { height: 1.35em; vertical-align: -.32em; margin: 0 1px; }
   #chat .msg .n { font-weight: 700; }
+  /* chat partagé : petite étiquette de la chaîne d'origine devant le pseudo (rien pour les messages de la chaîne) */
+  #chat .msg .src { display: inline-block; font-size: .6em; font-weight: 700; font-style: normal; letter-spacing: .06em;
+    text-transform: uppercase; padding: .05em .55em; margin-right: .45em; border-radius: 999px; vertical-align: .18em;
+    color: #fbf7ec; background: rgba(255, 255, 255, .12); border: 1px solid rgba(232, 163, 23, .75); }
+  body.dev #chat .msg .src { border-radius: 3px; border-color: rgba(96, 165, 250, .7); color: #bcd3f5;
+    background: rgba(37, 99, 235, .18); font-family: var(--code); text-transform: none; letter-spacing: 0; }
   /* gaming : boîte de RPG (comme « Dantekos parle ») */
   body.gaming #chat .boite, body.gaming #derniers .boite { position: absolute; inset: 0;
     background: linear-gradient(180deg, rgba(8, 30, 23, .9), rgba(4, 20, 15, .92)); border: 4px solid #e8a317; border-radius: 10px;
@@ -184,7 +190,7 @@
   body.dev #derniers .nom-d { font-size: 32px; font-weight: 700; color: #f2f4f8; margin-top: 4px; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
   body.dev #derniers .nom-d small { font-size: 20px; color: #9aa0ad; margin-left: 10px; font-weight: 400; }
-  /* autres scènes (?chat=ephemere) : pas de fond, chaque message s'efface au bout de 10 s ; colonne de droite,
+  /* autres scènes (?chat=ephemere) : pas de fond, chaque message s'efface au bout de 15 s ; colonne de droite,
      au-dessus de la caméra en GAMEPLAY, dans la marge à droite de VS Code en DEV (source à part : réglable dans OBS) */
   body.ephemere #chat { left: 1570px; top: 120px; width: 330px; height: 440px; }
   body.ephemere #chat .zone { inset: 0; -webkit-mask: none; mask: none; }
@@ -757,7 +763,7 @@
   // ---------- Scène DISCUSSION : chat permanent + derniers follow / sub / sub offert qui tournent ----------
   const CHAT = elements.includes("chat"), DERNIERS = elements.includes("derniers");
   const heure = () => new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  const EPHEMERE = P.get("chat") === "ephemere";   // autres scènes : sans fond, 10 s par message
+  const EPHEMERE = P.get("chat") === "ephemere";   // autres scènes : sans fond, 15 s par message
   if (EPHEMERE) document.body.classList.add("ephemere");
   if (P.get("seul") === "1") document.body.classList.add("seul");
   if (CHAT && EPHEMERE) { $("chat").style.display = "block"; $("chat").innerHTML = `<div class="zone"><div class="fil" id="fil"></div></div>`; }
@@ -782,6 +788,7 @@
     const n = document.createElement("span"); n.className = "n"; n.style.color = lisible(m.couleur);
     n.textContent = m.nom + (DEV ? ">" : " :");
     if (DEV) { const h = document.createElement("span"); h.className = "h"; h.textContent = heure(); d.appendChild(h); }
+    if (m.source) { const s = document.createElement("span"); s.className = "src"; s.textContent = m.source; d.appendChild(s); }
     d.appendChild(n); d.appendChild(document.createTextNode(" "));
     (m.morceaux || []).forEach(p => {
       if (p.e) { const i = document.createElement("img"); i.alt = p.t || "";
@@ -792,7 +799,7 @@
     while (fil.children.length > 24) fil.firstElementChild.remove();
     if (EPHEMERE) {
       if (!anime) { d.remove(); return; }   // l'historique ne revient pas : seuls les nouveaux messages passent
-      gsap.to(d, { opacity: 0, duration: .5, delay: 10, onComplete: () => d.remove() });
+      gsap.to(d, { opacity: 0, duration: .5, delay: 15, onComplete: () => d.remove() });
     }
     if (anime) gsap.from(d, DEV ? { opacity: 0, duration: .25 } : { opacity: 0, x: 30, duration: .35, ease: "power3.out" });
   }

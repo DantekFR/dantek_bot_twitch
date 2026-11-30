@@ -32,6 +32,13 @@ def _already_exists(err) -> bool:
 
 
 class Bot(commands.AutoBot):
+    async def event_message(self, payload) -> None:
+        # chat partagé : les messages des autres chaînes ne déclenchent pas les commandes (!discord…)
+        from dantek_bot_twitch.modules.commands import hors_chaine
+        if hors_chaine(payload):
+            return
+        await super().event_message(payload)
+
     def __init__(self, config: Config) -> None:
         super().__init__(
             client_id=config.twitch_client_id,
