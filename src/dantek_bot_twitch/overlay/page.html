@@ -876,14 +876,23 @@
   function majDerniers(d) { derniers = d || {}; if (DERNIERS) montrerDernier(); }
   if (DERNIERS) setInterval(montrerDernier, 8000);
 
+  // Le serveur envoie un « ping » toutes les 15 s. Sans rien recevoir pendant 40 s (Wi-Fi du portable coupé…), la connexion
+  // est morte même si le navigateur la croit ouverte : on la ferme pour libérer sa place (le navigateur d'OBS n'en ouvre que 6
+  // par adresse, toutes sources confondues) et on en rouvre une.
+  let es = null, vu = Date.now();
+  setInterval(() => { if (es && Date.now() - vu > 40000) { es.close(); es = null; connecter(); } }, 10000);
   function connecter() {
-    const es = new EventSource("/overlay/evenements");
+    if (es) es.close();
+    vu = Date.now();
+    es = new EventSource("/overlay/evenements");
+    es.addEventListener("ping", () => { vu = Date.now(); });
     // à chaque (re)connexion : derniers follow / sub / sub offert et messages récents du chat
     if (CHAT || DERNIERS) es.onopen = () => fetch("/overlay/etat").then(r => r.json()).then(e => {
       majDerniers(e.derniers);
       if (CHAT) { $("fil").innerHTML = ""; (e.chat || []).forEach(x => ligneChat(x, false)); }
     }).catch(() => {});
     es.onmessage = e => {
+      vu = Date.now();
       const m = JSON.parse(e.data);
       if (m.apercu && P.get("apercu") !== "1") return;  // essai « aperçu seulement » : pas sur le stream
       if (m.type === "parle") parle(m);
@@ -893,7 +902,8 @@
       if (m.type === "chat_retire") retirerChat(m);
       if (m.type === "derniers") majDerniers(m.derniers);
     };
-    es.onerror = () => { es.close(); setTimeout(connecter, 3000); };  // bot relancé : on se reconnecte
+    const ceLui = es;  // bot relancé : on se reconnecte (une seule fois, si c'est toujours la connexion en cours)
+    es.onerror = () => { ceLui.close(); if (es === ceLui) { es = null; setTimeout(connecter, 3000); } };
   }
 
   // ?demo=anime : tout le catalogue, puis la carte et le classement ; ?demo=<genre>&nombre=N&mois=M : une alerte en boucle
