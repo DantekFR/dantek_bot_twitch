@@ -267,7 +267,8 @@ class Overlay:
                     msg = await asyncio.wait_for(q.get(), timeout=15)
                     await rep.write(f"data: {msg}\n\n".encode())
                 except asyncio.TimeoutError:
-                    await rep.write(b": ping\n\n")  # garde la connexion ouverte
+                    # événement nommé (pas un commentaire) : la page le voit et sait que la connexion est vivante
+                    await rep.write(b"event: ping\ndata: \n\n")
         except (ConnectionResetError, asyncio.CancelledError):
             pass
         finally:
