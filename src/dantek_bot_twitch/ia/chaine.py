@@ -23,12 +23,25 @@ class ConfigChaine:
     faits: list[str] = field(default_factory=list)
     emotes: dict[str, str] = field(default_factory=dict)
     categories: dict[str, dict] = field(default_factory=dict)
+    surnoms: dict[str, str] = field(default_factory=dict)   # {surnom dit ou écrit: pseudo Twitch}, config/surnoms.toml
+
+
+def load_surnoms(path: Path) -> dict[str, str]:
+    """config/surnoms.toml (non versionné, contient de vrais pseudos) : [surnoms] « Élisabeth » = "pseudo_twitch"."""
+    if not path.exists():
+        return {}
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        LOGGER.warning("%s illisible (%s) : pas de surnoms.", path, exc)
+        return {}
+    return {str(k).strip(): str(v).strip() for k, v in (data.get("surnoms") or {}).items() if str(k).strip() and str(v).strip()}
 
 
 def load_chaine(path: Path) -> ConfigChaine:
     if not path.exists():
         LOGGER.warning("%s absent : aucun fait ni emote donné à l'IA.", path)
-        return ConfigChaine()
+        return ConfigChaine(surnoms=load_surnoms(path.parent / "surnoms.toml"))
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     emotes = {str(k): str(v).strip() for k, v in (data.get("emotes") or {}).items() if str(v).strip()}
     return ConfigChaine(
@@ -36,6 +49,7 @@ def load_chaine(path: Path) -> ConfigChaine:
         faits=[str(f).strip() for f in data.get("faits") or [] if str(f).strip()],
         emotes=emotes,
         categories=dict(data.get("categories") or {}),
+        surnoms=load_surnoms(path.parent / "surnoms.toml"),
     )
 
 

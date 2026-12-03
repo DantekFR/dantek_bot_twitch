@@ -227,3 +227,6 @@ outils_pc/serveur_tts/.venv/
 outils_pc/serveur_tts/serveur.log
 outils_pc/*.log
 outils_pc/*.txt
+
+# Surnoms des viewers (vrais pseudos) : jamais sur GitHub
+config/surnoms.toml

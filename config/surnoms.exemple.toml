@@ -1,0 +1,8 @@
+# Surnoms des viewers, pour que Dantekos reconnaisse quelqu'un cité sans « @ » (au micro ou dans le chat).
+# Copier en config/surnoms.toml (NON versionné : vrais pseudos). Le bot relit ce fichier à son démarrage.
+# Les pseudos eux-mêmes (« kiwi_rouge », « Kiwi Rouge ») sont déjà reconnus : ne mettre ici que ce qu'aucune
+# règle ne peut deviner (prénom, diminutif, surnom de la commu).
+[surnoms]
+"Kiwi" = "Kiwi_Rouge"
+"La Canarde" = "LaCanardeuse"
+"Pixel" = "Pixel_Nomade"
