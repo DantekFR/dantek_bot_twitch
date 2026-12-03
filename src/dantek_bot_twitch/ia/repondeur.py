@@ -197,7 +197,7 @@ class RepondeurV1:
             description = truncate_tokens(str(description), DESCRIPTION_MAX_TOKENS, self.count)
         return PromptInputs(
             bot_name=self.chaine.bot_name,
-            facts=self.chaine.faits,
+            facts=self.chaine.faits_du_live(live.category if live.started_at else None),
             emotes=self.chaine.emotes,
             now=now,
             profiles=profiles,
