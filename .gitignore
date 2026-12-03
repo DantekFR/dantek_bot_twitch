@@ -221,3 +221,6 @@ __marimo__/
 
 .tio.tokens.json
 data/*
+
+# Surnoms des viewers (vrais pseudos) : jamais sur GitHub
+config/surnoms.toml

@@ -36,6 +36,7 @@ _CONTROL_BRACKET = re.compile(r"\[(\s*/?\s*)(INST|SYSTEM_PROMPT|AVAILABLE_TOOLS|
 _CONTROL_ANGLE = re.compile(r"<(\s*/?\s*)(s|unk|pad|bos|eos|SPECIAL_\d+|start_of_turn|end_of_turn|start_of_image|"
                             r"end_of_image|think|\|im_start\||\|im_end\||\|endoftext\|)(\s*)>", re.IGNORECASE)
 MENTION_RE = re.compile(r"@(\w{2,25})")
+CITES_DEPUIS = timedelta(days=90)   # viewers vus dans le chat depuis : candidats à « cité sans @ »
 
 
 def neutralize(text: str) -> str:
@@ -171,6 +172,20 @@ class RepondeurV1:
             vid = self.bot.storage.viewer_id_by_name(login)
             if not vid:
                 continue
+            name = self.bot.storage.display_name(vid) or login
+            roles, months = self.bot.storage.last_roles(vid)
+            mp = await self._profile(vid, name, roles, months, live, now)
+            if mp:
+                profiles.append(mp)
+        # viewers cités SANS @ : pseudo écrit, dit au micro (« Pixel Nomade TV ») ou surnom (config/surnoms.toml)
+        from dantek_bot_twitch.ia.viewers_cites import viewers_cites
+        cfg = getattr(self.bot, "config", None)
+        exclus = {str(auteur.viewer_id), str(getattr(cfg, "owner_id", "") or "")}
+        connus = self.bot.storage.viewers_connus(channel_id, int((now - CITES_DEPUIS).timestamp()))
+        for vid, login in viewers_cites(message, connus, self.chaine.surnoms, exclus):
+            if login.lower() in seen:
+                continue
+            seen.add(login.lower())
             name = self.bot.storage.display_name(vid) or login
             roles, months = self.bot.storage.last_roles(vid)
             mp = await self._profile(vid, name, roles, months, live, now)
