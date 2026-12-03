@@ -39,6 +39,7 @@ class ConfigVoix:
     gemma_model: str = "hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M"
     tts: str = "aucun"
     tts_url: str = ""
+    tts_url_dev: str = ""  # TTS_URL_DEV : voix des lives dev (OmniVoice, PC) ; TTS_URL reste celle des lives jeu
     tts_voix: str = ""
     mode: str = "appui"
     entree: str = "BotMic"
@@ -52,7 +53,7 @@ class ConfigVoix:
         e = os.getenv
         return cls(stt=e("VOIX_STT", "whisper"), whisper_url=e("WHISPER_URL", cls.whisper_url),
                    gemma_model=e("VOIX_GEMMA_MODEL", cls.gemma_model), tts=e("VOIX_TTS", "aucun"),
-                   tts_url=e("TTS_URL", ""), tts_voix=e("VOIX_TTS_VOIX", ""), mode=e("VOIX_MODE", "appui"),
+                   tts_url=e("TTS_URL", ""), tts_url_dev=e("TTS_URL_DEV", ""), tts_voix=e("VOIX_TTS_VOIX", ""), mode=e("VOIX_MODE", "appui"),
                    entree=e("VOIX_VBAN_ENTREE", "BotMic"), source=e("VOIX_VBAN_SOURCE") or None,
                    sortie=e("VOIX_VBAN_SORTIE", "BotVoix"), dest=e("VOIX_VBAN_DEST") or None,
                    chat=e("VOIX_CHAT", "1") == "1")
@@ -63,7 +64,9 @@ class Oral:
         self.bot = bot
         self.cfg = cfg
         self.stt = creer_stt(cfg.stt, cfg.whisper_url, bot.config.ollama_url, cfg.gemma_model)
-        self.tts = creer_tts(cfg.tts, cfg.tts_url, cfg.tts_voix)
+        self.tts = creer_tts(cfg.tts, cfg.tts_url, cfg.tts_voix, cfg.tts_url_dev,
+                             lambda: getattr(bot, "categorie_chaine", "") or getattr(getattr(bot, "live", None),
+                                                                                    "category", "") or "")
         self.prise = Prise(mode=cfg.mode)
         self.file: asyncio.Queue[tuple[bytes, int]] = asyncio.Queue()
         self.emetteur = vban.Emetteur(cfg.dest, cfg.sortie) if cfg.dest else None
