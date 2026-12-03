@@ -13,14 +13,21 @@ faits = [
     "Programme des lives : le lundi et le mercredi c'est du dev, le mardi et le jeudi du gaming solo, le vendredi du gamedev.",
     "Le lundi soir vers 21h, DanTek fait une soirée jeux avec Zelephs, un ami streamer.",
     "Projet dev en cours : le bot Twitch de la chaîne, Dantekos_Bot, codé en live.",
-    "Jeu solo en cours : Crimson Desert.",
+    "{jeu_solo}",
     "Pas de projet gamedev en cours pour l'instant.",
-    "Sur les jeux, la chaîne fait de l'exploration plutôt que de la performance : DanTek joue en difficulté normale.",
+    "Sur les jeux, la chaîne fait de l'exploration plutôt que de la performance.",
     "Setup de stream de DanTek : un PC avec un Ryzen 7 3700X, une RTX 4070 12 Go et 32 Go de RAM.",
     "L'IA du bot tourne sur un Steam Deck et le bot sur un PC portable.",
     "Le Discord de la chaîne : discord.gg/KEPpFSEMFY (commande !discord).",
     "Les vidéos de DanTek sont sur YouTube (youtube.com/@Dantekfr) et sur TikTok (@dantekfr).",
 ]
+
+# Jeu de la série solo. La ligne « {jeu_solo} » des faits devient « fait » hors live ou quand ce jeu est en live,
+# et « fait_autre_jeu » pendant un live sur un autre jeu ({jeu} = nom). Sans cette section, la ligne disparaît.
+[jeu_solo]
+nom = "Crimson Desert"
+fait = "Jeu solo en cours : {jeu}."
+fait_autre_jeu = "Série solo du mardi et du jeudi : {jeu}. Ce n'est pas le jeu de ce live : le jeu en cours est celui de [CATÉGORIE DU LIVE]."
 
 # Emotes de la chaîne : code exact = sens (la réponse doit respecter le sens).
 # Au démarrage, le bot lit la liste réelle des emotes sur Twitch et signale celles qui n'ont pas de sens ici
@@ -33,6 +40,7 @@ dantekfOK = "d'accord, validé"
 
 # Fiches de catégories écrites à la main (sinon le bloc ne contient que « Catégorie : … »).
 # La description peut rester en anglais ; elle est tronquée à 150 tokens.
-# [categories."Crimson Desert"]
-# genres = ["Action", "Aventure", "Monde ouvert"]
-# description = "..."
+# Ce qui ne vaut que pour un jeu (difficulté choisie…) va ici, pas dans les faits.
+[categories."Crimson Desert"]
+genres = ["Action", "Aventure", "Monde ouvert"]
+description = "Jeu de la série solo de DanTek (mardi et jeudi). Il y joue en difficulté normale, en exploration."

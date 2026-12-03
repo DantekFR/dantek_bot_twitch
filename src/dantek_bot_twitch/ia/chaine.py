@@ -24,6 +24,29 @@ class ConfigChaine:
     emotes: dict[str, str] = field(default_factory=dict)
     categories: dict[str, dict] = field(default_factory=dict)
     surnoms: dict[str, str] = field(default_factory=dict)   # {surnom dit ou écrit: pseudo Twitch}, config/surnoms.toml
+    jeu_solo: dict[str, str] = field(default_factory=dict)  # [jeu_solo] : nom, fait, fait_autre_jeu
+
+    def faits_du_live(self, categorie: str | None) -> list[str]:
+        """Faits donnés au modèle : la ligne « {jeu_solo} » dépend du jeu du live.
+
+        Hors live ou sur le jeu solo : « fait ». Sur un autre jeu : « fait_autre_jeu », qui dit que le jeu solo
+        n'est pas celui du live (sinon le modèle prend le jeu solo pour le jeu en cours, vu le 30/11).
+        Sans [jeu_solo] dans la config, la ligne est retirée.
+        """
+        nom = (self.jeu_solo.get("nom") or "").strip()
+        if nom and categorie and categorie.casefold() != nom.casefold():
+            modele = self.jeu_solo.get("fait_autre_jeu") or ""
+        else:
+            modele = self.jeu_solo.get("fait") or "" if nom else ""
+        ligne = modele.replace("{jeu}", nom).strip()
+        out = []
+        for fait in self.faits:
+            if fait == "{jeu_solo}":
+                if ligne:
+                    out.append(ligne)
+            else:
+                out.append(fait)
+        return out
 
 
 def load_surnoms(path: Path) -> dict[str, str]:
@@ -50,13 +73,14 @@ def load_chaine(path: Path) -> ConfigChaine:
         emotes=emotes,
         categories=dict(data.get("categories") or {}),
         surnoms=load_surnoms(path.parent / "surnoms.toml"),
+        jeu_solo={str(k): str(v) for k, v in (data.get("jeu_solo") or {}).items()},
     )
 
 
 def check_limits(cfg: ConfigChaine, count_tokens) -> list[str]:
     """Avertissements si les blocs fixes dépassent les plafonds du format (à réduire dans chaine.toml)."""
     warnings = []
-    n = count_tokens(render_facts(cfg.faits))
+    n = count_tokens(render_facts(cfg.faits_du_live("(autre jeu)")))  # la variante la plus longue
     if n > FACTS_MAX_TOKENS:
         warnings.append(f"faits : {n} tokens > {FACTS_MAX_TOKENS}, à raccourcir dans chaine.toml")
     n = count_tokens(render_emotes(cfg.emotes))
