@@ -209,7 +209,7 @@ def test_dernier_follow_twitch(tmp_path, monkeypatch):
 
     class Session:
         def get(self, url, **kw):
-            assert kw["params"]["first"] == 1
+            assert kw["params"]["first"] == 100   # une page : rattrapage anti-refollow
             return Rep()
         async def __aenter__(self):
             return self

@@ -85,6 +85,11 @@ class Database:
                     followed_at TEXT,
                     checked_at INTEGER NOT NULL
                 );
+                -- Anti-refollow : tous ceux qui ont déjà followé la chaîne (jamais retirés, même s'ils se désabonnent)
+                CREATE TABLE IF NOT EXISTS follows_vus (
+                    viewer_id TEXT PRIMARY KEY,
+                    vu_le INTEGER NOT NULL
+                );
                 -- Apprentissage : chaque réponse de l'IA avec son prompt exact, et les corrections (!corrige)
                 CREATE TABLE IF NOT EXISTS ia_echanges (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -190,6 +195,17 @@ class Database:
                 (str(viewer_id), int(before_ts)),
             ).fetchone()
         return row["t"] if row and row["t"] else None
+
+    def viewers_connus(self, channel_id: str, since_ts: int) -> list[tuple[str, str]]:
+        """(viewer_id, dernier pseudo) des viewers qui ont écrit dans le chat depuis since_ts (bots exclus) :
+        candidats pour reconnaître un viewer cité sans « @ »."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT viewer_id, viewer FROM chat_messages WHERE id IN (SELECT MAX(id) FROM chat_messages "
+                "WHERE channel_id=? AND created_at>=? AND is_bot=0 AND viewer_id<>'' GROUP BY viewer_id)",
+                (str(channel_id or ""), int(since_ts)),
+            ).fetchall()
+        return [(r["viewer_id"], r["viewer"]) for r in rows if r["viewer"]]
 
     def viewer_id_by_name(self, login: str) -> str | None:
         """Identifiant Twitch d'un pseudo déjà vu dans le chat (pour les viewers mentionnés avec @)."""
@@ -471,6 +487,34 @@ class Database:
                 (str(viewer_id), followed_at, int(time.time())),
             )
             self.conn.commit()
+
+    # --- anti-refollow : un viewer qui se désabonne puis se réabonne ne repasse pas dans l'alerte ni « dernier follow » ---
+
+    def follows_vus_vide(self) -> bool:
+        with self._lock:
+            return self.conn.execute("SELECT 1 FROM follows_vus LIMIT 1").fetchone() is None
+
+    def follow_deja_vu(self, viewer_id: str) -> bool:
+        with self._lock:
+            return self.conn.execute("SELECT 1 FROM follows_vus WHERE viewer_id=?", (str(viewer_id),)).fetchone() is not None
+
+    def noter_follow_vu(self, viewer_id: str) -> bool:
+        """Retient un follower. True si c'est la première fois qu'on le voit (vrai nouveau follow)."""
+        with self._lock:
+            cur = self.conn.execute("INSERT OR IGNORE INTO follows_vus (viewer_id, vu_le) VALUES (?, ?)",
+                                    (str(viewer_id), int(time.time())))
+            self.conn.commit()
+            return cur.rowcount == 1
+
+    def noter_follows_vus(self, viewer_ids) -> int:
+        """Retient plusieurs followers d'un coup (remplissage initial) ; renvoie le nombre de nouveaux."""
+        maintenant = int(time.time())
+        with self._lock:
+            avant = self.conn.total_changes
+            self.conn.executemany("INSERT OR IGNORE INTO follows_vus (viewer_id, vu_le) VALUES (?, ?)",
+                                  [(str(v), maintenant) for v in viewer_ids])
+            self.conn.commit()
+            return self.conn.total_changes - avant
 
     def upsert_fact(self, key: str, value: str) -> None:
         with self._lock:

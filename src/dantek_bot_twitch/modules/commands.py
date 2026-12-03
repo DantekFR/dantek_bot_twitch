@@ -424,10 +424,18 @@ class ChatCommands(commands.Component):
 
     @commands.Component.listener()
     async def event_follow(self, payload) -> None:
+        from dantek_bot_twitch.overlay.alertes import _nom
+        user = getattr(payload, "user", None)
+        # Anti-refollow : quelqu'un qui se désabonne puis se réabonne (pour repasser dans « dernier follow ») est
+        # déjà connu du bot -> ni alerte ni « dernier follow ». Le registre se remplit même sans alertes maison.
+        storage = getattr(self.bot, "storage", None)
+        uid = getattr(user, "id", None)
+        if storage is not None and uid and not storage.noter_follow_vu(str(uid)):
+            LOGGER.info("Refollow ignoré (déjà follower avant) : %s", _nom(user))
+            return
         overlay = self._alertes()
         if overlay is not None:
-            from dantek_bot_twitch.overlay.alertes import _nom
-            overlay.alerte("follow", _nom(getattr(payload, "user", None)))
+            overlay.alerte("follow", _nom(user))
 
     @commands.Component.listener()
     async def event_chat_notification(self, payload) -> None:

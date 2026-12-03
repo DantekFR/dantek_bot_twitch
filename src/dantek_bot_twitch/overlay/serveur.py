@@ -24,6 +24,7 @@ import json
 import aiohttp
 import logging
 import os
+import time
 from collections import deque
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -36,6 +37,30 @@ PAGE = Path(__file__).with_name("page.html")
 MEDIA = Path(__file__).with_name("media")  # GSAP, plaques d'alerte EffectCraft (WebM alpha), bruitages
 PARIS = ZoneInfo("Europe/Paris")
 CATEGORIES_DEV = "Software and Game Development,Science & Technology"
+DELAI_EVENEMENT_FOLLOW = 300   # s : un follow plus récent est laissé à l'événement EventSub (alerte), pas au rattrapage
+
+
+def _horodatage(iso: str | None) -> float | None:
+    try:
+        return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def nouveaux_follows(storage, followers: list[dict], maintenant: float, delai: float = DELAI_EVENEMENT_FOLLOW) -> list[dict]:
+    """Rattrapage anti-refollow : parmi les followers renvoyés par Twitch (du plus récent au plus ancien), ceux que le
+    bot n'a JAMAIS vus (un refollow est déjà connu) et suivis depuis plus de `delai` secondes (les plus récents
+    arrivent par l'événement de follow, qui s'occupe de l'alerte : on ne les lui vole pas)."""
+    out = []
+    for d in followers:
+        uid = d.get("user_id")
+        if not uid or storage.follow_deja_vu(uid):
+            continue
+        t = _horodatage(d.get("followed_at"))
+        if t is not None and maintenant - t < delai:
+            continue
+        out.append(d)
+    return out
 
 
 def debut_semaine(maintenant: datetime | None = None) -> int:
@@ -90,28 +115,55 @@ class Overlay:
                 LOGGER.debug("Derniers non enregistrés : %s", exc)
         self.diffuser("derniers", derniers=self.derniers)
 
-    async def dernier_follow_twitch(self) -> None:
-        """Dernier follower lu sur Twitch (Helix /channels/followers, token streamer avec moderator:read:followers) :
-        rattrape les follows arrivés pendant que le bot était coupé. (Twitch ne donne pas de « dernier sub » : sub et
-        sub offert viennent des événements, gardés dans overlay_derniers.json.)"""
+    async def _followers_twitch(self, tout: bool = False) -> list[dict] | None:
+        """Followers de la chaîne, du plus récent au plus ancien (Helix /channels/followers, token streamer avec
+        moderator:read:followers). tout=False : la première page (100) ; tout=True : toutes les pages."""
         store, cfg = getattr(self.bot, "token_store", None), getattr(self.bot, "config", None)
         token = ((store.get("streamer") or {}).get("access_token") if store else None)
         if not token or cfg is None:
-            return
+            return None
+        data, apres = [], None
         try:
             async with aiohttp.ClientSession() as session:
-                async with session.get("https://api.twitch.tv/helix/channels/followers",
-                                       params={"broadcaster_id": cfg.owner_id, "first": 1},
-                                       headers={"Authorization": f"Bearer {token}", "Client-Id": cfg.twitch_client_id},
-                                       timeout=aiohttp.ClientTimeout(total=8)) as resp:
-                    if resp.status != 200:
-                        LOGGER.info("Dernier follow Twitch : HTTP %s", resp.status)
-                        return
-                    data = (await resp.json()).get("data") or []
+                while True:
+                    params = {"broadcaster_id": cfg.owner_id, "first": 100}
+                    if apres:
+                        params["after"] = apres
+                    async with session.get("https://api.twitch.tv/helix/channels/followers", params=params,
+                                           headers={"Authorization": f"Bearer {token}", "Client-Id": cfg.twitch_client_id},
+                                           timeout=aiohttp.ClientTimeout(total=8)) as resp:
+                        if resp.status != 200:
+                            LOGGER.info("Followers Twitch : HTTP %s", resp.status)
+                            return None
+                        page = await resp.json()
+                    data += page.get("data") or []
+                    apres = (page.get("pagination") or {}).get("cursor")
+                    if not tout or not apres:
+                        return data
         except Exception as exc:
-            LOGGER.debug("Dernier follow Twitch : %s", exc)
+            LOGGER.debug("Followers Twitch : %s", exc)
+            return None
+
+    async def dernier_follow_twitch(self) -> None:
+        """Rattrape les follows arrivés pendant que le bot était coupé (« dernier follow » de l'overlay).
+        Anti-refollow : avec la mémoire du bot, seul un VRAI nouveau follower (jamais vu) devient « dernier follow » ;
+        au tout premier lancement, tous les followers actuels sont retenus. (Twitch ne donne pas de « dernier sub » :
+        sub et sub offert viennent des événements, gardés dans overlay_derniers.json.)"""
+        storage = getattr(self.bot, "storage", None)
+        premier_remplissage = storage is not None and storage.follows_vus_vide()
+        data = await self._followers_twitch(tout=premier_remplissage)
+        if not data:
             return
-        nom = data[0].get("user_name") or data[0].get("user_login") if data else None
+        if storage is None:   # sans mémoire : comportement d'origine (le plus récent)
+            nouveaux = data[:1]
+        elif premier_remplissage:
+            n = storage.noter_follows_vus(d.get("user_id") for d in data if d.get("user_id"))
+            LOGGER.info("Anti-refollow : %d followers actuels retenus.", n)
+            nouveaux = data[:1]
+        else:
+            nouveaux = nouveaux_follows(storage, data, time.time())
+            storage.noter_follows_vus(d["user_id"] for d in nouveaux)
+        nom = nouveaux[0].get("user_name") or nouveaux[0].get("user_login") if nouveaux else None
         if nom and (self.derniers.get("follow") or {}).get("nom") != nom:
             self.noter_dernier("follow", nom)
             LOGGER.info("Dernier follow (Twitch) : %s", nom)
