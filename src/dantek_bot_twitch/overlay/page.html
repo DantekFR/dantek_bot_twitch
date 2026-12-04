@@ -30,12 +30,13 @@
   @keyframes clign { 50% { opacity: 0; } }
 
   /* --- Follow : le D et le T du logo qui se réunissent, le pseudo à côté --- */
+  /* taille doublée le 04/12 (on ne lisait pas le pseudo en live) */
   #follow { position: absolute; top: 44px; left: 0; width: 1920px; display: flex; justify-content: center;
-    align-items: center; gap: 22px; visibility: hidden; will-change: transform, opacity; }
-  #follow svg { width: 118px; height: 82px; overflow: visible; filter: drop-shadow(0 3px 8px rgba(0,0,0,.6)); }
+    align-items: center; gap: 44px; visibility: hidden; will-change: transform, opacity; }
+  #follow svg { width: 236px; height: 164px; overflow: visible; filter: drop-shadow(0 5px 14px rgba(0,0,0,.6)); }
   #follow .txt { display: flex; flex-direction: column; text-shadow: var(--ombre); }
-  #follow .petit { font-size: 18px; font-weight: 700; font-style: italic; letter-spacing: .2em; color: var(--accent); }
-  #follow .nom { font-size: 40px; font-weight: 700; font-style: italic; line-height: 1.05; }
+  #follow .petit { font-size: 36px; font-weight: 700; font-style: italic; letter-spacing: .2em; color: var(--accent); }
+  #follow .nom { font-size: 80px; font-weight: 700; font-style: italic; line-height: 1.05; }
 
   /* --- Dev : fenêtres (copie de fichiers, terminaux) --- */
   .fen { width: 420px; background: rgba(12, 18, 32, .94); border: 1px solid rgba(147, 197, 253, .35); border-radius: 6px;
@@ -240,11 +241,14 @@
   const Z = $("alerte");
 
   // ---------- Outils ----------
+  const VERSION_SONS = "20261204b";  // à changer quand un son est remplacé : OBS garde les sons en cache
   const SONS = {}; ["pop", "whoosh", "succes", "impact", "tambours", "boom", "montee", "coin", "ding", "vie", "levelup", "suspense",
-    "exploit", "invasion", "coup", "coup_final", "clavier1", "clavier2", "clavier3", "clavier4", "clavier5", "clavier6", "clavier7", "transfert", "modem", "conteneur", "deploy"].forEach(n => {
-    SONS[n] = new Audio(`/overlay/media/${n}.ogg`); SONS[n].preload = "auto"; });
-  // son de notification reconnaissable de chaque univers (follow, sub) : pièce 8-bit en gaming, « ding » en dev
-  const NOTIF = DEV ? "ding" : "coin";
+    "exploit", "invasion", "coup", "coup_final", "clavier1", "clavier2", "clavier3", "clavier4", "clavier5", "clavier6", "clavier7", "transfert", "modem", "conteneur", "deploy", "relais", "epee", "machine_ecrire"].forEach(n => {
+    SONS[n] = new Audio(`/overlay/media/${n}.ogg?v=${VERSION_SONS}`); SONS[n].preload = "auto"; });
+  // vrais sons enregistrés (CC0, docs/CREDITS.md), choisis par DanTek le 04/12 : follow = relais de central téléphonique
+  // en dev, épée tirée du fourreau en gaming ; sub et resub dev = machine à écrire (sonnette de fin de ligne + retour chariot)
+  const NOTIF = DEV ? "machine_ecrire" : "coin";
+  const NOTIF_FOLLOW = DEV ? "relais" : "epee";
   function son(nom, vol = 1, vitesse = 1) {
     if (!avecSon) return;
     const a = SONS[nom].cloneNode(); a.volume = Math.min(1, vol); a.preservesPitch = false; a.playbackRate = vitesse;
@@ -297,13 +301,13 @@
   function follow(a) {
     $("f-nom").textContent = a.nom;
     gsap.set("#follow", { visibility: "visible", opacity: 1, y: 0 });
-    son(NOTIF, .6);
+    son(NOTIF_FOLLOW, .8);
     return gsap.timeline()
-      .fromTo("#f-D", { x: -160, y: 42, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: .55, ease: "expo.out" }, 0)
-      .fromTo("#f-T", { x: 160, y: -42, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: .55, ease: "expo.out" }, 0)
+      .fromTo("#f-D", { x: -320, y: 84, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: .55, ease: "expo.out" }, 0)
+      .fromTo("#f-T", { x: 320, y: -84, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: .55, ease: "expo.out" }, 0)
       .fromTo("#f-V", { opacity: 0 }, { opacity: 1, duration: .18, ease: "power1.in" }, .5)
       .fromTo("#follow svg", { scale: 1 }, { scale: 1.12, duration: .12, yoyo: true, repeat: 1, ease: "power1.out" }, .52)
-      .fromTo("#follow .txt", { x: -18, opacity: 0, clipPath: "inset(0 100% 0 0)" },
+      .fromTo("#follow .txt", { x: -36, opacity: 0, clipPath: "inset(0 100% 0 0)" },
         { x: 0, opacity: 1, clipPath: "inset(0 0% 0 0)", duration: .45, ease: "power3.out" }, .62)
       .to("#follow", { opacity: 0, y: -14, duration: .4, ease: "power2.in" }, 3.4)
       .set("#follow", { visibility: "hidden" });
@@ -314,38 +318,47 @@
     // uv add : le pseudo arrive comme un paquet installé
     sub(a) {
       const pkg = paquet(a.nom);
-      const box = el(`<div class="code" style="font-size:24px;display:inline-block;text-align:left;line-height:1.45">${invite('<span class="t"></span><span class="curseur"></span>')}
-        <div class="uvl"><span class="gris">Resolved</span> 1 package in 42ms</div>
-        <div class="uvl"><span class="gris">Installed</span> 1 package in 8ms</div>
-        <div class="uvl">&nbsp;<span class="ok">+</span> <b>${esc(pkg)}</b><span class="gris">==1.0.0</span></div></div>
-        <div class="gras" style="font-size:50px;margin-top:6px" data-n>${esc(a.nom)} <span style="font-size:.55em;opacity:.85">s'abonne</span></div>`, "top:40px");
-      box.className = "centre";
-      const l = box.querySelectorAll(".uvl"), n = box.querySelector("[data-n]");
+      const box = el(fenKali("dantek@stream: ~", `<div class="code" style="font-size:21px;line-height:1.5">${invite('<span class="t"></span><span class="curseur"></span>')}
+          <div class="uvl"><span class="gris">Resolved</span> 1 package in 42ms</div>
+          <div class="uvl"><span class="gris">Installed</span> 1 package in 8ms</div>
+          <div class="uvl">&nbsp;<span class="ok">+</span> <b>${esc(pkg)}</b><span class="gris">==1.0.0</span></div></div>`),
+        `left:${960 - 400}px;top:44px;width:800px`);
+      box.className = "kali";
+      const n = el(`<div class="gras" style="font-size:48px">${esc(a.nom)} <span style="font-size:.6em;opacity:.85">s'abonne</span></div>`, "top:290px");
+      n.className = "centre";
+      const l = box.querySelectorAll(".uvl");
       gsap.set([...l, n], { opacity: 0 });
       const cmd = "uv add abonnement", r = dureeFrappe(cmd) - .6;   // r : retard dû à la frappe
       const tl = gsap.timeline()
+        .fromTo(box, { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: .3, ease: "power3.out" }, 0)
         .add(taper(box.querySelector(".t"), cmd), 0)
         .set(box.querySelector(".curseur"), { display: "none" }, .75 + r)
         .set(l[0], { opacity: 1 }, .9 + r).set(l[1], { opacity: 1 }, 1.2 + r).set(l[2], { opacity: 1 }, 1.4 + r)
         .call(() => son(NOTIF, .6), null, 1.4 + r)
         .fromTo(n, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .4, ease: "power3.out" }, 1.45 + r);
+      sortie(tl, n, 4.8 + r);
       return sortie(tl, box, 4.8 + r);
     },
     // uptime : depuis combien de temps il est abonné, rien de plus
     resub(a) {
       const m = a.mois || 1;
-      const box = el(`<div class="code" style="font-size:24px;display:inline-block;text-align:left">${invite('<span class="t"></span><span class="curseur"></span>')}</div>
-        <div class="code" style="font-size:46px;margin-top:2px" data-l2>up <b class="acc">${m} mois</b></div>
-        <div class="gras" style="font-size:50px" data-n>${esc(a.nom)}</div>`, "top:44px");
-      box.className = "centre";
-      const l2 = box.querySelector("[data-l2]"), n = box.querySelector("[data-n]");
+      const box = el(fenKali("dantek@stream: ~", `<div class="code" style="font-size:21px;line-height:1.5">${invite('<span class="t"></span><span class="curseur"></span>')}
+          <div data-l2> ${new Date().toTimeString().slice(0, 8)} up <b class="acc">${m} mois</b>, 1 user, load average: 0.42, 0.37, 0.31</div></div>`),
+        `left:${960 - 400}px;top:44px;width:800px`);
+      box.className = "kali";
+      const n = el(`<div class="gras" style="font-size:48px">${esc(a.nom)} <span style="font-size:.6em;opacity:.85">abonné depuis ${m} mois</span></div>`, "top:232px");
+      n.className = "centre";
+      const l2 = box.querySelector("[data-l2]");
       gsap.set([l2, n], { opacity: 0 });
       const r = dureeFrappe("uptime") - .35;
-      const tl = gsap.timeline().add(taper(box.querySelector(".t"), "uptime"), 0)
+      const tl = gsap.timeline()
+        .fromTo(box, { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: .3, ease: "power3.out" }, 0)
+        .add(taper(box.querySelector(".t"), "uptime"), 0)
         .set(box.querySelector(".curseur"), { display: "none" }, .5 + r)
         .fromTo(l2, { opacity: 0 }, { opacity: 1, duration: .12 }, .6 + r)
         .call(() => son(NOTIF, .55), null, .6 + r)
         .fromTo(n, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .4, ease: "power3.out" }, .8 + r);
+      sortie(tl, n, 4.6 + r);
       return sortie(tl, box, 4.6 + r);
     },
     // les bits ne sont pas copiés mais déplacés : mv -v de chez le viewer vers chez DanTek
@@ -436,7 +449,7 @@
           l.innerHTML = `&nbsp;<span class="ok">✔</span> Container stream-abonne-${i}&nbsp;&nbsp;<span class="ok">Started</span>`;
           liste.appendChild(l); cpt.textContent = i;
           if (liste.children.length > visibles) liste.firstChild.remove();
-          son("conteneur", .4, .8 + .7 * (n > 1 ? (i - 1) / (n - 1) : 0));
+          son("conteneur", .75, .8 + .7 * (n > 1 ? (i - 1) / (n - 1) : 0));
         }, null, t);
       }
       const fin = 1.3 + r + d;
