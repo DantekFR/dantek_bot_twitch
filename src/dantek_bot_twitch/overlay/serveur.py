@@ -34,6 +34,10 @@ PAGE = Path(__file__).with_name("page.html")
 MEDIA = Path(__file__).with_name("media")  # GSAP, plaques d'alerte EffectCraft (WebM alpha), bruitages
 PARIS = ZoneInfo("Europe/Paris")
 CATEGORIES_DEV = "Software and Game Development,Science & Technology"
+# badges « liés à la chaîne » affichés à côté du pseudo (demande de DanTek, 04/12) : pas les badges globaux
+# (Prime, Turbo, événements Twitch…)
+BADGES_CHAINE = {"broadcaster", "lead_moderator", "moderator", "vip", "founder", "subscriber", "bits",
+                 "sub-gifter", "artist-badge"}
 DELAI_EVENEMENT_FOLLOW = 300   # s : un follow plus récent est laissé à l'événement EventSub (alerte), pas au rattrapage
 
 
@@ -75,6 +79,7 @@ class Overlay:
         self._runner: web.AppRunner | None = None
         self._tache_follow: asyncio.Task | None = None
         self._chat: deque = deque(maxlen=30)   # derniers messages : une page rechargée retrouve le chat
+        self.badges: dict[str, str] = {}       # "set_id/version" -> image (chargé par le bot, voir fetch_badges)
         self._fichier_derniers = self._chemin_derniers()
         self.derniers = self._lire_derniers()
         self.categories_dev = {c.strip().lower() for c in os.getenv("OVERLAY_CATEGORIES_DEV", CATEGORIES_DEV).split(",")
@@ -170,13 +175,23 @@ class Overlay:
             await self.dernier_follow_twitch()
             await asyncio.sleep(600)
 
-    def chat(self, id_: str, auteur_id: str, nom: str, couleur: str, morceaux: list[dict], source: str = "") -> None:
+    def chat(self, id_: str, auteur_id: str, nom: str, couleur: str, morceaux: list[dict], source: str = "",
+             badges=()) -> None:
         """Message du chat affiché dans la scène DISCUSSION. morceaux : [{"t": texte} | {"e": id d'emote}]
-        source : chaîne d'origine d'un message du chat partagé (vide pour les messages de la chaîne)."""
+        source : chaîne d'origine d'un message du chat partagé (vide pour les messages de la chaîne).
+        badges : ["set_id/version", ...] ; seuls ceux liés à la chaîne sont affichés (voir BADGES_CHAINE)."""
         m = {"id": id_, "auteur_id": auteur_id, "nom": str(nom)[:25], "couleur": couleur, "morceaux": morceaux[:60],
-             "source": str(source)[:25]}
+             "source": str(source)[:25], "badges": self.images_badges(badges)}
         self._chat.append(m)
         self.diffuser("chat", **m)
+
+    def images_badges(self, badges) -> list[str]:
+        """Badges liés à la chaîne (rôle, abonnement, bits…) -> images, dans l'ordre de Twitch, 3 au plus."""
+        out = []
+        for cle in badges or ():
+            if str(cle).split("/")[0] in BADGES_CHAINE and (img := self.badges.get(str(cle))):
+                out.append(img)
+        return out[:3]
 
     def chat_retire(self, message_id: str = "", auteur_id: str = "", tout: bool = False) -> None:
         """Modération : un message supprimé, un viewer banni / exclu, ou le chat vidé disparaissent aussi de l'écran."""

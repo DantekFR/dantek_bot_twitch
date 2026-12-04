@@ -163,3 +163,25 @@ async def fetch_emote_codes(client_id: str, token: str, broadcaster_id: str) -> 
                 return [e["name"] for e in (await resp.json()).get("data") or [] if e.get("name")]
     except Exception:
         return None
+
+
+async def fetch_badges(client_id: str, token: str, broadcaster_id: str) -> dict[str, str] | None:
+    """Images des badges du chat : {"set_id/version": url}. Ceux de la chaîne (abonné, bits…) remplacent les globaux."""
+    out: dict[str, str] = {}
+    try:
+        async with aiohttp.ClientSession() as session:
+            for url, params in (("https://api.twitch.tv/helix/chat/badges/global", {}),
+                                ("https://api.twitch.tv/helix/chat/badges", {"broadcaster_id": broadcaster_id})):
+                async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=10),
+                                       headers={"Authorization": f"Bearer {token}", "Client-Id": client_id}) as resp:
+                    if resp.status != 200:
+                        return None
+                    for ens in (await resp.json()).get("data") or []:
+                        for v in ens.get("versions") or []:
+                            img = v.get("image_url_2x") or v.get("image_url_1x")
+                            if img:
+                                out[f"{ens.get('set_id')}/{v.get('id')}"] = img
+    except Exception:
+        return None
+    return out
+
