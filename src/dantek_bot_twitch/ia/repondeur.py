@@ -45,6 +45,8 @@ _CONTROL_ANGLE = re.compile(r"<(\s*/?\s*)(s|unk|pad|bos|eos|SPECIAL_\d+|start_of
                             r"end_of_image|think|\|im_start\||\|im_end\||\|endoftext\|)(\s*)>", re.IGNORECASE)
 MENTION_RE = re.compile(r"@(\w{2,25})")
 CITES_DEPUIS = timedelta(days=90)   # viewers vus dans le chat depuis : candidats à « cité sans @ »
+SUITE_CITES = 180                   # s : une question sans nom (« c'était son anniversaire ? ») reprend les
+                                    # viewers cités par le même auteur dans sa question précédente
 
 
 def neutralize(text: str) -> str:
@@ -107,6 +109,7 @@ class RepondeurV1:
         self.model = model
         self.temperature = temperature
         self._scope_warned = False
+        self._derniers_cites: dict[str, tuple[float, list[tuple[str, str]]]] = {}   # auteur -> (quand, cités)
 
     # --- Données ---
 
@@ -218,7 +221,18 @@ class RepondeurV1:
         cfg = getattr(self.bot, "config", None)
         exclus = {str(auteur.viewer_id), str(getattr(cfg, "owner_id", "") or "")}
         connus = self.bot.storage.viewers_connus(channel_id, int((now - CITES_DEPUIS).timestamp()))
-        for vid, login in viewers_cites(message, connus, self.chaine.surnoms, exclus):
+        cites = viewers_cites(message, connus, self.chaine.surnoms, exclus)
+        mentions = [m for m in MENTION_RE.findall(message) if m.lower() not in seen]
+        cle, maintenant = str(auteur.viewer_id), time.time()
+        if cites or mentions:
+            self._derniers_cites[cle] = (maintenant, cites)
+        else:
+            # question enchaînée sans nom (« il me semblait que c'était son anniversaire ») : mêmes viewers
+            quand, avant = self._derniers_cites.get(cle, (0.0, []))
+            if maintenant - quand <= SUITE_CITES:
+                cites = avant
+                self._derniers_cites[cle] = (maintenant, avant)
+        for vid, login in cites:
             if login.lower() in seen:
                 continue
             seen.add(login.lower())
