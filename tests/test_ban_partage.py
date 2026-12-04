@@ -92,3 +92,8 @@ def test_desactivable(monkeypatch):
     monkeypatch.setenv("BAN_PARTAGE", "0")
     bot = FauxBot()
     assert asyncio.run(bp.traiter(bot, ban())) is None and not bot.bans
+
+
+def test_erreurs_du_multi_subscribe():
+    assert bp.erreurs(N(errors=[N(error="403 missing scope")])) == ["403 missing scope"]
+    assert bp.erreurs(N(errors=[])) == [] and bp.erreurs(None) == []
