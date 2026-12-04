@@ -765,15 +765,29 @@
       if (!avant.has(c)) return;
       gsap.set(c, { y: 0 });
       const dy = avant.get(c) - c.getBoundingClientRect().top;
-      if (Math.abs(dy) > .5) gsap.fromTo(c, { y: dy }, { y: 0, duration: .45, ease: "power2.out", overwrite: "auto" });
+      if (Math.abs(dy) > .5) gsap.fromTo(c, { y: dy }, { y: 0, duration: .6, ease: "expo.out", overwrite: "auto" });
     });
   }
   // disparition : la ligne glisse vers la gauche en s'effaçant, puis les autres se resserrent
   function partir(d, vite = false) {
     if (d.dataset.part) return;
     d.dataset.part = "1";
-    gsap.to(d, { opacity: 0, x: -18, duration: vite ? .3 : .55, ease: "power2.in",
+    gsap.to(d, { opacity: 0, x: -14, filter: "blur(6px)", duration: vite ? .22 : .32, ease: "power3.in",
       onComplete: () => { if (d.parentNode) flip(() => d.remove()); } });
+  }
+  // découpe le texte d'une ligne en mots (span.w) ; les emotes comptent comme un mot
+  function enMots(t) {
+    [...t.childNodes].forEach(nd => {
+      if (nd.nodeType === 3) {
+        const f = document.createDocumentFragment();
+        nd.textContent.split(/(\s+)/).forEach(x => {
+          if (!x) return;
+          if (/^\s+$/.test(x)) { f.appendChild(document.createTextNode(x)); return; }
+          const w = document.createElement("span"); w.className = "w"; w.textContent = x; f.appendChild(w);
+        });
+        nd.replaceWith(f);
+      } else if (nd.tagName === "IMG" && !nd.classList.contains("bdg")) nd.classList.add("w");
+    });
   }
   function ligneChat(m, anime = true) {
     if (!CHAT) return;
@@ -798,8 +812,17 @@
     flip(() => { fil.appendChild(d); while (fil.children.length > 24) fil.firstElementChild.remove(); });
     if (EPHEMERE) {
       // apparition : le fond se déroule de gauche à droite pendant que la ligne se pose
-      gsap.fromTo(d, { opacity: 0, x: -10, clipPath: "inset(-6px 100% -6px -6px)" },
-        { opacity: 1, x: 0, clipPath: "inset(-6px 0% -6px -6px)", duration: .5, ease: "power3.out", clearProps: "clipPath" });
+      enMots(t);
+      const tete = [...t.querySelectorAll(".bdg, .src, .n")], mots = [...t.querySelectorAll(".w")];
+      // la ligne monte d'en bas (sous le bord de la colonne) avec les autres, d'un seul bloc ; son fond se déroule
+      // pendant la montée, puis le pseudo et les mots passent du flou au net
+      gsap.timeline()
+        .fromTo(d, { y: d.offsetHeight + 6 }, { y: 0, duration: .6, ease: "expo.out" }, 0)
+        .fromTo(d, { clipPath: "inset(-6px 100% -6px -6px)" },
+          { clipPath: "inset(-6px 0% -6px -6px)", duration: .5, ease: "expo.out", clearProps: "clipPath" }, 0)
+        .from(tete, { opacity: 0, filter: "blur(6px)", duration: .22, ease: "power2.out", clearProps: "filter" }, .05)
+        .from(mots, { opacity: 0, filter: "blur(6px)", duration: .2, ease: "power2.out", clearProps: "filter",
+          stagger: Math.min(.045, .35 / Math.max(mots.length, 1)) }, .1);
       setTimeout(() => partir(d), DUREE_CHAT);
       // plus de place dans la colonne : les plus anciennes lignes partent tout de suite
       let trop = fil.offsetHeight - fil.parentElement.clientHeight;
