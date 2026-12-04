@@ -757,6 +757,7 @@
     return `rgb(${f(r)},${f(g)},${f(b)})`;
   }
   const DUREE_CHAT = Math.max(5, +(P.get("duree_chat") || 20)) * 1000;   // chat éphémère : 20 s par message
+  const ANIM = P.get("anim") || "3";   // animation du chat éphémère : 3 ressort (choix de DanTek, 04/12), 1 sobre, 2 glissé
   // défilement doux : les lignes déjà affichées glissent vers leur nouvelle place (au lieu de sauter)
   function flip(change) {
     const fil = $("fil"), avant = new Map([...fil.children].map(c => [c, c.getBoundingClientRect().top]));
@@ -765,29 +766,18 @@
       if (!avant.has(c)) return;
       gsap.set(c, { y: 0 });
       const dy = avant.get(c) - c.getBoundingClientRect().top;
-      if (Math.abs(dy) > .5) gsap.fromTo(c, { y: dy }, { y: 0, duration: .6, ease: "expo.out", overwrite: "auto" });
+      if (Math.abs(dy) > .5) gsap.fromTo(c, { y: dy }, { y: 0, duration: .45, ease: "power3.out", overwrite: "auto" });
     });
   }
   // disparition : la ligne glisse vers la gauche en s'effaçant, puis les autres se resserrent
   function partir(d, vite = false) {
     if (d.dataset.part) return;
     d.dataset.part = "1";
-    gsap.to(d, { opacity: 0, x: -14, filter: "blur(6px)", duration: vite ? .22 : .32, ease: "power3.in",
-      onComplete: () => { if (d.parentNode) flip(() => d.remove()); } });
-  }
-  // découpe le texte d'une ligne en mots (span.w) ; les emotes comptent comme un mot
-  function enMots(t) {
-    [...t.childNodes].forEach(nd => {
-      if (nd.nodeType === 3) {
-        const f = document.createDocumentFragment();
-        nd.textContent.split(/(\s+)/).forEach(x => {
-          if (!x) return;
-          if (/^\s+$/.test(x)) { f.appendChild(document.createTextNode(x)); return; }
-          const w = document.createElement("span"); w.className = "w"; w.textContent = x; f.appendChild(w);
-        });
-        nd.replaceWith(f);
-      } else if (nd.tagName === "IMG" && !nd.classList.contains("bdg")) nd.classList.add("w");
-    });
+    const fin = () => { if (d.parentNode) flip(() => d.remove()); };
+    const k = vite ? .7 : 1;
+    if (ANIM === "2") gsap.to(d, { opacity: 0, x: -24, duration: .3 * k, ease: "power2.in", onComplete: fin });
+    else if (ANIM === "3") gsap.to(d, { opacity: 0, scale: .92, duration: .25 * k, ease: "power2.in", onComplete: fin });
+    else gsap.to(d, { opacity: 0, duration: .35 * k, ease: "power1.out", onComplete: fin });
   }
   function ligneChat(m, anime = true) {
     if (!CHAT) return;
@@ -811,18 +801,15 @@
     if (!anime) { fil.appendChild(d); while (fil.children.length > 24) fil.firstElementChild.remove(); return; }
     flip(() => { fil.appendChild(d); while (fil.children.length > 24) fil.firstElementChild.remove(); });
     if (EPHEMERE) {
-      // apparition : le fond se déroule de gauche à droite pendant que la ligne se pose
-      enMots(t);
-      const tete = [...t.querySelectorAll(".bdg, .src, .n")], mots = [...t.querySelectorAll(".w")];
-      // la ligne monte d'en bas (sous le bord de la colonne) avec les autres, d'un seul bloc ; son fond se déroule
-      // pendant la montée, puis le pseudo et les mots passent du flou au net
-      gsap.timeline()
-        .fromTo(d, { y: d.offsetHeight + 6 }, { y: 0, duration: .6, ease: "expo.out" }, 0)
-        .fromTo(d, { clipPath: "inset(-6px 100% -6px -6px)" },
-          { clipPath: "inset(-6px 0% -6px -6px)", duration: .5, ease: "expo.out", clearProps: "clipPath" }, 0)
-        .from(tete, { opacity: 0, filter: "blur(6px)", duration: .22, ease: "power2.out", clearProps: "filter" }, .05)
-        .from(mots, { opacity: 0, filter: "blur(6px)", duration: .2, ease: "power2.out", clearProps: "filter",
-          stagger: Math.min(.045, .35 / Math.max(mots.length, 1)) }, .1);
+      // apparition : la ligne monte avec les autres (même courbe que le défilement : un seul bloc, rien ne se
+      // chevauche), plus un seul effet selon la variante (?anim=1 sobre, 2 glissé, 3 ressort)
+      gsap.fromTo(d, { y: d.offsetHeight + 6 }, { y: 0, duration: .45, ease: "power3.out" });
+      if (ANIM === "2") gsap.fromTo(d, { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: .55, ease: "power4.out" });
+      else if (ANIM === "3") {
+        gsap.set(d, { transformOrigin: "0% 100%" });
+        gsap.fromTo(d, { scale: .82 }, { scale: 1, duration: .55, ease: "back.out(1.6)" });
+        gsap.fromTo(d, { opacity: 0 }, { opacity: 1, duration: .2, ease: "none" });
+      } else gsap.fromTo(d, { opacity: 0 }, { opacity: 1, duration: .4, ease: "power1.out" });
       setTimeout(() => partir(d), DUREE_CHAT);
       // plus de place dans la colonne : les plus anciennes lignes partent tout de suite
       let trop = fil.offsetHeight - fil.parentElement.clientHeight;
