@@ -87,6 +87,11 @@ def viewer_connu_dans(storage):
     return connu
 
 
+def erreurs(res) -> list[str]:
+    """Refus d'un multi_subscribe de twitchio (il ne lève pas d'exception : les échecs sont dans res.errors)."""
+    return [str(getattr(e, "error", e)) for e in (getattr(res, "errors", None) or [])]
+
+
 async def abonner(bot) -> None:
     """Abonnement channel.moderate v2 sur la chaîne de DanTek (jeton streamer). Scopes manquants : avertissement."""
     if not actif():
@@ -95,8 +100,10 @@ async def abonner(bot) -> None:
 
     owner = str(bot.config.owner_id)
     try:
-        await bot.multi_subscribe([eventsub.ChannelModerateV2Subscription(broadcaster_user_id=owner,
-                                                                          moderator_user_id=owner)])
+        res = await bot.multi_subscribe([eventsub.ChannelModerateV2Subscription(broadcaster_user_id=owner,
+                                                                                moderator_user_id=owner)])
+        if refus := erreurs(res):  # twitchio ne lève pas d'exception : les refus sont dans le résultat
+            raise RuntimeError("; ".join(refus))
         LOGGER.info("Bans du chat partagé suivis (un compte banni chez le partenaire sera banni ici aussi).")
     except Exception as exc:
         LOGGER.warning("Bans du chat partagé NON suivis (%s). Il manque sans doute des autorisations au jeton streamer :"

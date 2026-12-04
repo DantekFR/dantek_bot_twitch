@@ -59,7 +59,10 @@ async def abonner_moderation(bot) -> None:
     for cls in (eventsub.ChatMessageDeleteSubscription, eventsub.ChatClearUserMessagesSubscription,
                 eventsub.ChatClearSubscription):
         try:
-            await bot.multi_subscribe([cls(broadcaster_user_id=owner, user_id=bot_id)])
+            res = await bot.multi_subscribe([cls(broadcaster_user_id=owner, user_id=bot_id)])
+            from dantek_bot_twitch.modules.ban_partage import erreurs
+            if refus := erreurs(res):  # twitchio range les refus dans le résultat au lieu de lever une exception
+                raise RuntimeError("; ".join(refus))
         except Exception as exc:
             LOGGER.warning("Abonnement %s (suivi de la modération) : %s", cls.__name__, exc)
 
