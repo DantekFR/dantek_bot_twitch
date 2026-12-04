@@ -96,6 +96,8 @@ class Bot(commands.AutoBot):
                 await self.overlay.demarrer()
                 from dantek_bot_twitch.overlay.alertes import abonner_moderation
                 await abonner_moderation(self)  # le chat affiché suit les suppressions / bans
+                from dantek_bot_twitch.modules import ban_partage
+                await ban_partage.abonner(self)  # bans faits chez la chaîne partenaire (chat partagé)
                 if os.getenv("OVERLAY_ALERTES") == "1":  # alertes maison (sinon StreamElements garde la main)
                     from dantek_bot_twitch.overlay.alertes import abonner
                     await abonner(self)
@@ -402,6 +404,8 @@ class Bot(commands.AutoBot):
 
         LOGGER.info("Token streamer ajouté et persisté.")
         await self._subscribe_chat(payload_user_id)
+        from dantek_bot_twitch.modules import ban_partage
+        await ban_partage.abonner(self)  # nouveaux scopes : pas besoin de relancer le bot
 
     async def event_ready(self) -> None:
         LOGGER.info("[OK] AutoBot prêt.")

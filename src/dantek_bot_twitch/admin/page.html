@@ -123,7 +123,7 @@
   .pastille { display: inline-block; padding: 2px 8px; font-size: 12px; font-weight: 700; font-style: italic;
     background: #17352a; color: var(--vert); }
   .pastille.or { background: #3a2c0b; color: var(--or2); } .pastille.bleu { background: #13264a; color: #93c5fd; }
-  .pastille.gris { background: #1b2622; color: var(--doux); }
+  .pastille.gris { background: #1b2622; color: var(--doux); } .pastille.rouge { background: #3b1414; color: #fca5a5; }
   pre.journal { margin: 0; max-height: 70vh; overflow: auto; font-family: var(--code); font-size: 12.5px; line-height: 1.5;
     background: #03100c; border: 1px solid var(--ligne); padding: 12px 14px; white-space: pre-wrap; word-break: break-word; }
   .journal .w { color: #fbbf24; } .journal .e { color: #f87171; } .journal .i { color: #c9d8d1; }
@@ -440,6 +440,9 @@
         ? "proposée" : "créée"} par ${esc(m.auteur)}${m.statut === "attente" ? ` · <a href="#commandes">à valider</a>` : ""}`);
         if (m.statut === "attente") { toast(`!${m.nom} attend ta validation`); api("commandes").then(r => majAttente(r.commandes)).catch(() => {}); } }
       if (m.type === "parle") activite(`<span class="pastille bleu">Dantekos</span> ${m.auteur ? `<b>${esc(m.auteur)}</b> · ` : ""}${esc(m.texte)}`);
+      if (m.type === "ban_partage") { const t = { banni: "banni ici aussi", connu: "viewer connu : PAS banni, à toi de voir",
+        echec: "ban impossible (voir le journal)" }; activite(`<span class="pastille rouge">ban partagé</span> <b>${esc(m.nom)}</b>, banni chez ${esc(m.source)} · ${t[m.statut] || esc(m.statut)}`);
+        if (m.statut !== "banni") toast(`${m.nom}, banni chez ${m.source} : ${t[m.statut] || m.statut}`); }
       if (m.type === "correction") activite(`<span class="pastille">correction</span> <b>${esc(m.nom)}</b> · échange n°${esc(m.numero)}`);
     };
     es.onerror = () => { es.close(); setTimeout(ecouter, 4000); };

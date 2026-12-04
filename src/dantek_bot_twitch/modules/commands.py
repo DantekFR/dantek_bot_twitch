@@ -343,6 +343,15 @@ class ChatCommands(commands.Component):
         return bool(cle) and time.monotonic() - memoire.get(cle, -1e12) < duree_s
 
     @commands.Component.listener()
+    async def event_mod_action(self, payload) -> None:
+        # chat partagé : un compte banni chez la chaîne partenaire est banni ici aussi (voir ban_partage.py)
+        from dantek_bot_twitch.modules import ban_partage
+        try:
+            await ban_partage.traiter(self.bot, payload)
+        except Exception as exc:
+            LOGGER.warning("Ban partagé : %s", exc)
+
+    @commands.Component.listener()
     async def event_chat_clear(self, payload) -> None:
         if (overlay := getattr(self.bot, "overlay", None)) is not None:
             overlay.chat_retire(tout=True)

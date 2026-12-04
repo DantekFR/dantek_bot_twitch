@@ -163,3 +163,13 @@ RECOMPENSE_MAX_CARACTERES=150
 
 Avec Whisper sur le GPU, le 3B et Gemma ne restent pas chargés ensemble dans les 9 Gio : Ollama recharge.
 Pistes : un seul modèle de langage à la fois, réserve UMA à 4 Go dans le BIOS du Deck, réponses plus courtes.
+
+## Chat partagé : bans repris (04/12)
+
+Quand la chaîne partenaire d'un chat partagé bannit définitivement un compte, le bot le bannit aussi sur la chaîne
+(`modules/ban_partage.py`, abonnement `channel.moderate` v2). Exclusions temporaires non reprises ; un viewer connu de
+la chaîne (a déjà écrit dans le chat, ou a suivi) n'est jamais banni automatiquement : signalé dans le journal et dans
+le fil de /admin. `BAN_PARTAGE=0` coupe tout.
+
+Jeton streamer à refaire une fois (sur la machine du bot, connecté avec le compte de la chaîne) :
+`http://localhost:4343/oauth?scopes=channel:bot%20moderator:read:followers%20channel:manage:redemptions%20moderator:manage:banned_users%20moderator:read:blocked_terms%20moderator:read:chat_settings%20moderator:read:unban_requests%20moderator:read:chat_messages%20moderator:read:warnings%20moderator:read:moderators%20moderator:read:vips&force_verify=true`
