@@ -828,10 +828,32 @@
     });
   }
   let derniers = {}, iDernier = 0;
+  // ?derniers=passage : le cadre n'est plus affiché en permanence (il cachait la mini-carte, les objectifs, l'inventaire des
+  // jeux, 30/11-03/12). Il passe ~16 s toutes les 5 min, et 8 s après chaque nouveau follow / sub / sub offert (après l'alerte).
+  // Réglages : ?toutes=300 (secondes entre deux passages), ?duree=16.
+  const PASSAGE = P.get("derniers") === "passage";
+  const TOUTES = Math.max(30, +(P.get("toutes") || 300)) * 1000, DUREE = Math.max(6, +(P.get("duree") || 16)) * 1000;
+  let enPassage = false, prioritaire = null, charge = false, minuterie = null;
+  function planifier(delai = TOUTES) { clearTimeout(minuterie); minuterie = setTimeout(passage, delai); }
+  function passage() {
+    if (enPassage) return;
+    const d = $("derniers");
+    if (!FICHES.some(f => derniers[f[0]] && derniers[f[0]].nom)) { planifier(); return; }
+    enPassage = true; d.style.display = "none"; montrerDernier();
+    gsap.fromTo(d, { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: .45, ease: "power3.out" });
+    const tour = setInterval(montrerDernier, 5500);
+    setTimeout(() => {
+      clearInterval(tour);
+      gsap.to(d, { opacity: 0, x: -24, duration: .4, ease: "power2.in",
+        onComplete: () => { d.style.display = "none"; enPassage = false; planifier(); } });
+    }, DUREE);
+  }
   const FICHES = [["follow", "DERNIER FOLLOW", "dernier --follow"], ["sub", "DERNIER SUB", "dernier --sub"], ["cadeau", "DERNIER SUB OFFERT", "dernier --sub-offert"]];
   function ficheDernier() {
     const dispo = FICHES.filter(f => derniers[f[0]] && derniers[f[0]].nom);
     if (!dispo.length) return null;
+    const p = dispo.findIndex(f => f[0] === prioritaire);   // nouveau follow / sub : montré en premier
+    if (p >= 0) { iDernier = p; prioritaire = null; }
     const [cle, titre, cmd] = dispo[iDernier++ % dispo.length], v = derniers[cle];
     const plus = cle === "cadeau" && v.nombre > 1 ? `×${v.nombre}` : cle === "sub" && v.mois > 1 ? `${v.mois} mois` : "";
     return { titre, cmd, nom: v.nom, plus };
@@ -890,8 +912,17 @@
         });
     }
   }
-  function majDerniers(d) { derniers = d || {}; if (DERNIERS) montrerDernier(); }
-  if (DERNIERS) setInterval(montrerDernier, 8000);
+  function majDerniers(d) {
+    const avant = derniers; derniers = d || {};
+    if (!DERNIERS) return;
+    if (!PASSAGE) { montrerDernier(); return; }
+    const change = k => derniers[k] && derniers[k].nom && (!avant[k] || ["nom", "mois", "nombre"].some(c => avant[k][c] !== derniers[k][c]));
+    const neuf = charge && FICHES.map(f => f[0]).find(change);
+    charge = true;   // le 1er état reçu (ouverture d'OBS, reconnexion) n'est pas une nouveauté
+    if (neuf) { prioritaire = neuf; if (!enPassage) planifier(8000); }
+  }
+  if (DERNIERS && !PASSAGE) setInterval(montrerDernier, 8000);
+  if (DERNIERS && PASSAGE) planifier(Math.min(60000, TOUTES));   // 1er passage 1 min après l'ouverture
 
   // Le serveur envoie un « ping » toutes les 15 s. Sans rien recevoir pendant 40 s (Wi-Fi du portable coupé…), la connexion
   // est morte même si le navigateur la croit ouverte : on la ferme pour libérer sa place (le navigateur d'OBS n'en ouvre que 6
@@ -936,6 +967,7 @@
       classement(EX, { evenement: "top3", duree: 60 }); }, 42000);
   } else if (demo === "discussion") {
     majDerniers({ follow: { nom: "Kiwi_Rouge" }, sub: { nom: "LaCanardeuse", mois: 14 }, cadeau: { nom: "Moustik", nombre: 5 } });
+    if (PASSAGE) setTimeout(() => majDerniers({ ...derniers, sub: { nom: "Pixel_Nomade", mois: 1 } }), 2000);   // essai d'un nouveau sub
     [["Moustik", "#FF4500", "salut DanTek ! ça parle de quoi ce soir ?"], ["Kiwi_Rouge", "#1E90FF", "le stinger entre les scènes est trop propre"],
      ["LaCanardeuse", "#9ACD32", "on veut le retour de la soirée The Forest"], ["Pixel_Nomade", "#8A2BE2", "première fois ici, bonsoir tout le monde"],
      ["dantekos_bot", "#10B981", "@Pixel_Nomade bienvenue ! Tape !vote pour donner ton avis sur mes réponses."],
