@@ -32,9 +32,14 @@ class ConfigChaine:
         Hors live ou sur le jeu solo : « fait ». Sur un autre jeu : « fait_autre_jeu », qui dit que le jeu solo
         n'est pas celui du live (sinon le modèle prend le jeu solo pour le jeu en cours, vu le 30/11).
         Sans [jeu_solo] dans la config, la ligne est retirée.
+        Catégorie qui n'est pas un jeu (fiche avec jeu = false, ex. les lives dev) : « fait_hors_jeu », sans « jeu en
+        cours » (le 04/12, « Software and Game Development » donnait des « lives de gamedev »).
         """
         nom = (self.jeu_solo.get("nom") or "").strip()
-        if nom and categorie and categorie.casefold() != nom.casefold():
+        hors_jeu = bool(categorie) and self.categories.get(categorie, {}).get("jeu") is False
+        if nom and hors_jeu and self.jeu_solo.get("fait_hors_jeu"):
+            modele = self.jeu_solo["fait_hors_jeu"]
+        elif nom and categorie and categorie.casefold() != nom.casefold():
             modele = self.jeu_solo.get("fait_autre_jeu") or ""
         else:
             modele = self.jeu_solo.get("fait") or "" if nom else ""

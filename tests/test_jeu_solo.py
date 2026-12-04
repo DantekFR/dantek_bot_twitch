@@ -31,12 +31,23 @@ def test_sans_section_la_ligne_disparait():
     assert c.faits_du_live(None) == ["A."] and c.faits_du_live("X") == ["A."]
 
 
+def test_live_dev_sans_jeu_en_cours():
+    c = cfg(categories={"Software and Game Development": {"jeu": False}})
+    c.jeu_solo = {**JEU, "fait_hors_jeu": "Série solo : {jeu}."}
+    assert c.faits_du_live("Software and Game Development")[1] == "Série solo : Crimson Desert."
+    assert c.faits_du_live("Expedition: Into Darkness")[1] == "Série solo : Crimson Desert. Ce n'est pas le jeu de ce live."
+
+
 def test_config_du_depot():
     c = load_chaine(REPO / "config" / "chaine.toml")
     assert "{jeu_solo}" in c.faits
     assert not any("difficulté normale" in f for f in c.faits_du_live(None))
     assert "difficulté normale" in c.categories["Crimson Desert"]["description"]
     assert any("Ce n'est pas le jeu de ce live" in f for f in c.faits_du_live("Expedition: Into Darkness"))
+    dev = c.faits_du_live("Software and Game Development")
+    assert not any("gamedev" in f.casefold() and "vendredi" in f for f in dev)
+    assert not any("jeu en cours" in f for f in dev)
+    assert "pas du développement de jeu" in c.categories["Software and Game Development"]["description"]
 
 
 @pytest.mark.asyncio

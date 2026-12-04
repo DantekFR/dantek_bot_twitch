@@ -10,9 +10,10 @@ bot_name = "Dantekos_Bot"
 faits = [
     "Le streamer s'appelle DanTek.",
     "DanTek est en live du lundi au vendredi, d'environ 10h à 14h.",
-    "Programme des lives : le lundi et le mercredi c'est du dev, le mardi et le jeudi du gaming solo, le vendredi du gamedev.",
+    "Programme des lives : le lundi, le mercredi et le vendredi c'est du dev, le mardi et le jeudi du gaming solo.",
     "Le lundi soir vers 21h, DanTek fait une soirée jeux avec Zelephs, un ami streamer.",
-    "Projet dev en cours : le bot Twitch de la chaîne, Dantekos_Bot, codé en live.",
+    "Projet dev en cours : chat_terminal, un chat Twitch affiché dans le terminal, que DanTek code en Rust en live pour apprendre le langage.",
+    "Dantekos_Bot, le bot de la chaîne, a été codé par DanTek.",
     "{jeu_solo}",
     "Pas de projet gamedev en cours pour l'instant.",
     "Sur les jeux, la chaîne fait de l'exploration plutôt que de la performance.",
@@ -28,6 +29,8 @@ faits = [
 nom = "Crimson Desert"
 fait = "Jeu solo en cours : {jeu}."
 fait_autre_jeu = "Série solo du mardi et du jeudi : {jeu}. Ce n'est pas le jeu de ce live : le jeu en cours est celui de [CATÉGORIE DU LIVE]."
+# Live dans une catégorie qui n'est pas un jeu (fiche avec jeu = false, ex. les lives dev) : pas de « jeu en cours ».
+fait_hors_jeu = "Série solo du mardi et du jeudi : {jeu}."
 
 # Emotes de la chaîne : code exact = sens (la réponse doit respecter le sens).
 # Au démarrage, le bot lit la liste réelle des emotes sur Twitch et signale celles qui n'ont pas de sens ici
@@ -44,3 +47,8 @@ dantekfOK = "d'accord, validé"
 [categories."Crimson Desert"]
 genres = ["Action", "Aventure", "Monde ouvert"]
 description = "Jeu de la série solo de DanTek (mardi et jeudi). Il y joue en difficulté normale, en exploration."
+
+# Catégorie Twitch des lives dev. Son nom contient « Game » : sans cette fiche, le modèle parlait de « live de gamedev » (04/12).
+[categories."Software and Game Development"]
+jeu = false
+description = "Catégorie des lives dev de DanTek. Ce n'est pas du développement de jeu : en ce moment, il apprend le Rust en codant chat_terminal."

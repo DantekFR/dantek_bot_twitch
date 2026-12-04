@@ -362,6 +362,8 @@ class Bot(commands.AutoBot):
                         LOGGER.warning("Emotes sans sens dans chaine.toml (non données à l'IA) : %s", ", ".join(sans_sens))
                     if inconnues:
                         LOGGER.warning("Emotes de chaine.toml absentes de la chaîne : %s", ", ".join(inconnues))
+            if self.repondeur is not None:
+                await self.repondeur.garder_charge()  # 1re réponse du live sans 13 s de chargement
             # plus fréquent en v1 : le début du live sert au bloc [MAINTENANT]
             await asyncio.sleep(120 if self.repondeur is not None else 300)
 
