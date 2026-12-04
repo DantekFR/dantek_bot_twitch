@@ -5,8 +5,7 @@ Activé par OVERLAY=1 dans .env :
 Dans OBS (PC fixe) : source navigateur 1920x1080, URL http://<IP du portable>:8790/overlay?univers=auto
   ?univers=gaming|dev|auto   accent or ou bleu (le gamedev passe en dev) ; auto = selon la catégorie Twitch de la
                          chaîne (OVERLAY_CATEGORIES_DEV, séparées par des virgules), la page suit les changements
-  ?classement=toujours   le panneau des correcteurs reste affiché (sinon : à chaque correction/vote et toutes les 10 min)
-  ?elements=alertes,carte,classement   ce que la source affiche (par défaut) ; ?son=0 : alertes muettes
+  ?elements=alertes,carte   ce que la source affiche (par défaut) ; ?son=0 : alertes muettes
   ?elements=chat,derniers   scène DISCUSSION : chat permanent (à droite) + derniers follow / sub / sub offert qui tournent
                          (gardés dans data/overlay_derniers.json : ils survivent au redémarrage du bot)
   ?elements=chat&chat=ephemere   autres scènes : le chat sans fond, chaque message s'efface au bout de 15 s
@@ -62,7 +61,7 @@ def nouveaux_follows(storage, followers: list[dict], maintenant: float, delai: f
 
 
 def debut_semaine(maintenant: datetime | None = None) -> int:
-    """Lundi 00:00 (heure de Paris) de la semaine en cours, en horodatage Unix : le classement repart à zéro."""
+    """Lundi 00:00 (heure de Paris) de la semaine en cours, en horodatage Unix : les corrections de la semaine partent de là."""
     m = (maintenant or datetime.now(PARIS)).astimezone(PARIS)
     lundi = (m - timedelta(days=m.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
     return int(lundi.timestamp())
@@ -187,16 +186,6 @@ class Overlay:
         self._chat.extend(garder)
         self.diffuser("chat_retire", id=message_id, auteur_id=auteur_id, tout=tout)
 
-    def classement(self) -> dict:
-        storage = getattr(self.bot, "storage", None)
-        if storage is None:
-            return {"corrections": 0, "top": []}
-        try:
-            return storage.classement_correcteurs(debut_semaine(), 3)
-        except Exception as exc:
-            LOGGER.debug("Classement indisponible : %s", exc)
-            return {"corrections": 0, "top": []}
-
     def diffuser(self, type_: str, **donnees) -> None:
         """Envoie un événement à toutes les pages ouvertes (sans attendre)."""
         msg = json.dumps({"type": type_, **donnees}, ensure_ascii=False)
@@ -210,13 +199,6 @@ class Overlay:
         mode : repondre (question payée en points), lire (« Dantekos lit ton message »), oral (DanTek au micro)."""
         extra = {k: v for k, v in (("mode", mode), ("auteur", auteur), ("question", question[:200]), ("apercu", apercu)) if v}
         self.diffuser("parle", texte=texte, duree=round(max(0.5, duree_s), 2), **extra)
-
-    def classement_change(self, **extra) -> None:
-        self.diffuser("classement", classement=self.classement(), **extra)
-
-    def top3(self, duree_s: int = 60) -> None:
-        """Top 3 des correcteurs à l'écran (pseudos seuls), quand quelqu'un tape !vote."""
-        self.diffuser("classement", classement=self.classement(), evenement="top3", duree=duree_s)
 
     GENRES = ("follow", "sub", "resub", "cadeau", "raid", "bits")
 
@@ -301,8 +283,7 @@ class Overlay:
                             headers={"Cache-Control": "no-store"})
 
     async def _etat(self, request: web.Request) -> web.Response:
-        return web.json_response({"classement": self.classement(), "univers": self.univers(), "derniers": self.derniers,
-                                  "chat": list(self._chat)})
+        return web.json_response({"univers": self.univers(), "derniers": self.derniers, "chat": list(self._chat)})
 
     async def _evenements(self, request: web.Request) -> web.StreamResponse:
         rep = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store"})
@@ -310,8 +291,6 @@ class Overlay:
         q: asyncio.Queue = asyncio.Queue()
         self._abonnes.add(q)
         try:
-            debut = json.dumps({"type": "classement", "classement": self.classement()}, ensure_ascii=False)
-            await rep.write(f"data: {debut}\n\n".encode())
             while True:
                 try:
                     msg = await asyncio.wait_for(q.get(), timeout=15)

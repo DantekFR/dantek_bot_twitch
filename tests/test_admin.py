@@ -1,4 +1,4 @@
-"""Interface web de gestion : accès limité au PC de DanTek, état, essais, Dantekos, classement, journal sans secrets."""
+"""Interface web de gestion : accès limité au PC de DanTek, état, essais, Dantekos, corrections, journal sans secrets."""
 
 import asyncio
 import json
@@ -103,10 +103,9 @@ async def test_page_etat_et_essais(tmp_path, monkeypatch):
         assert page.status == 200 and "DANTEKOS" in await page.text()
         e = await (await c.get("/admin/api/etat")).json()
         assert e["bot"]["twitch"] and e["ia"]["modele"] == "dantek-gemma4-v0-q5" and not e["live"]["en_live"]
-        assert e["overlay"]["pages"] == 0 and e["classement"] == {"corrections": 0, "top": []}
+        assert e["overlay"]["pages"] == 0 and e["corrections"] == 0 and "vote" not in e and "classement" not in e
 
         flux = await c.get("/overlay/evenements")
-        await prochain(flux)  # classement initial
         assert (await c.post("/admin/api/test", json={"genre": "raid", "nom": "Pixel_Nomade", "nombre": "42", "apercu": True})).status == 200
         assert (await prochain(flux))[0] == {"type": "alerte", "genre": "raid", "nom": "Pixel_Nomade", "nombre": 42, "apercu": True}
         assert (await c.post("/admin/api/test", json={"genre": "parle", "nom": "Moustik"})).status == 200
@@ -124,7 +123,6 @@ async def test_dire_sans_voix_montre_la_fenetre(tmp_path, monkeypatch):
     _, c = await client_pour(faux_bot(tmp_path))
     try:
         flux = await c.get("/overlay/evenements")
-        await prochain(flux)
         r = await (await c.post("/admin/api/dire", json={"texte": "Bonsoir le chat"})).json()
         assert r == {"ok": True, "voix": False}
         m = (await prochain(flux))[0]
@@ -176,7 +174,7 @@ async def test_demander(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_classement_echanges_reglages_journal(tmp_path, monkeypatch):
+async def test_corrections_echanges_reglages_journal(tmp_path, monkeypatch):
     monkeypatch.delenv("ADMIN_IPS", raising=False)
     log = tmp_path / "bot.log"
     log.write_text("ligne normale\nrefresh access_token=abc123secret\nOverlay prêt\n", encoding="utf-8")
@@ -185,11 +183,11 @@ async def test_classement_echanges_reglages_journal(tmp_path, monkeypatch):
     bot = faux_bot(tmp_path)
     n = bot.storage.log_ia_echange("1", "10", "Moustik", "chat", "m", [], "faux")
     bot.storage.corriger_ia_echange(n, "la bonne", "Moustik", "10")
-    bot.storage.voter_correction(n, "20", "Kiwi")
     _, c = await client_pour(bot)
     try:
-        cl = await (await c.get("/admin/api/classement")).json()
-        assert cl["corrections"][0]["votes"] == 1 and cl["classement"]["top"][0]["nom"] == "Moustik"
+        cl = await (await c.get("/admin/api/corrections")).json()
+        assert cl["corrections"][0]["correction"] == "la bonne" and "votes" not in cl["corrections"][0]
+        assert (await c.get("/admin/api/classement")).status == 404
         ech = await (await c.get("/admin/api/echanges")).json()
         assert ech["echanges"][0]["correction"] == "la bonne" and "messages" not in ech["echanges"][0]
         reg = await (await c.get("/admin/api/reglages")).text()

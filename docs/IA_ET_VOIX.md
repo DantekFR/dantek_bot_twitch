@@ -56,23 +56,15 @@ TTS → VBAN → Voicemeeter → OBS. Chaque échange est chronométré dans le 
   (`outils/bot/relire_echanges.py` du PC) → page de revue locale → `integrer_revue.py` → exemples privés dans
   `entrainement_llm_twitch/data/live/` (ignoré par git : messages réels des viewers).
 
-## Classement des correcteurs (votes du chat)
+## Anti-spam des corrections
 
-- Chaque correction acceptée reçoit un **numéro** (celui de l'échange) : « noté (correction n°12)… !vote 12 ».
-- **`!vote <n°>`** : un point pour une correction de la semaine. Un vote par viewer et par correction, pas pour
-  sa propre correction. **`!classement`** : le top 3 dans le chat (et le panneau de l'overlay).
-- Top 3 = correcteurs qui ont reçu le plus de votes depuis **lundi 00:00** (heure de Paris), puis le plus de corrections.
+- Plus de vote ni de classement depuis le 04/12/2026 (DanTek : « tout le monde s'en fiche ») : les corrections servent
+  seulement au dataset, relues par DanTek après le live. Le bot répond « noté, merci ! Je m'en servirai pour m'entraîner. »
 - **Anti-spam, modos et VIP compris** (le streamer n'y est pas soumis) : un avertissement, puis silence.
 
 ```
 CORRIGE_DELAI=120   # secondes entre deux corrections d'un même viewer
-VOTE_DELAI=300      # secondes entre deux votes d'un même viewer
 ```
-
-**Page de vote en ligne** (`cloudflare/vote/`, mise en ligne : `cloudflare/vote/README.md`) : avec `VOTE_URL` et `VOTE_CLE`,
-les viewers votent sur la page (connexion Twitch) ; `!vote` donne seulement le lien (au plus toutes les 30 s) et affiche le
-top 3 à l'écran pendant 1 minute (pseudos seuls, sans fond). Le bot envoie les corrections et importe les votes chaque minute.
-Sans `VOTE_URL` : ancien vote dans le chat (`!vote <n°>`).
 
 ## Overlay OBS
 
@@ -84,9 +76,8 @@ OVERLAY_PORT=8790
 
 - Source navigateur 1920x1080 dans OBS : `http://<IP du portable>:8790/overlay?univers=gaming` (scènes de jeu) ou
   `?univers=dev` (dev et gamedev). Fond vert profond, accent or (gaming) ou bleu (dev). Réseau local seulement.
-- La carte « Dantekos parle » s'affiche quand le bot parle (mots au rythme de l'audio), le panneau « Corrections de
-  la semaine » à chaque correction ou vote (15 s) et toutes les 10 min. `?classement=toujours` : panneau fixe ;
-  `?elements=alertes,carte,classement` : ce que la source affiche ; `?son=0` : alertes muettes ;
+- La carte « Dantekos parle » s'affiche quand le bot parle (mots au rythme de l'audio).
+  `?elements=alertes,carte` : ce que la source affiche (par défaut) ; `?son=0` : alertes muettes ;
   `?demo=1` (image figée) ou `?demo=anime` (boucle) pour placer la source.
 - **Alertes maison** (`OVERLAY_ALERTES=1`) : sobres, sans panneau ni explosion d'icônes. Le **follow** = le D et le T du
   logo qui se réunissent. Les autres reprennent des références connues de tous, selon l'**univers de la scène** :
@@ -117,7 +108,7 @@ OVERLAY_PORT=8790
 `http://<IP du portable>:8790/admin` (avec `OVERLAY=1`). Réservée aux adresses de `ADMIN_IPS` (par défaut le portable
 et le PC fixe `192.168.1.39`), comme `/overlay/test`. Pages : tableau de bord (état, live, activité en direct),
 alertes (catalogue + aperçu gaming/dev ; les essais restent dans l'aperçu sauf si « Essais aussi sur le stream »),
-Dantekos (le faire parler, lui poser une question, dernières réponses), classement de la semaine, récompenses de
+Dantekos (le faire parler, lui poser une question, dernières réponses), corrections de la semaine (à relire), récompenses de
 points (activer, pause, coût), réglages (lecture seule, sans secrets), journal (`BOT_LOG`, secrets masqués).
 
 ## Commandes texte des viewers (récompense de points)

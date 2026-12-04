@@ -1,4 +1,4 @@
-"""Classement des correcteurs : délais anti-spam, votes, top 3 de la semaine, overlay."""
+"""Corrections (!corrige) relues par DanTek pour le dataset : délais anti-spam, semaine, overlay."""
 
 import asyncio
 import json
@@ -43,7 +43,7 @@ def test_debut_semaine_lundi_minuit_paris():
 def chat(tmp_path):
     db = Database(tmp_path / "bot.db")
     evenements = []
-    bot = SimpleNamespace(storage=db, overlay=SimpleNamespace(classement_change=lambda **e: evenements.append(e)))
+    bot = SimpleNamespace(storage=db, overlay=SimpleNamespace(diffuser=lambda t, **e: evenements.append((t, e))))
     return ChatCommands(bot), db, evenements
 
 
@@ -55,48 +55,29 @@ def echange(db, viewer_id="10"):
     return db.log_ia_echange("c", viewer_id, "Moustik", "chat", "m", [{"role": "user", "content": "q"}], "faux")
 
 
-def test_correction_numerotee_puis_votes(tmp_path):
+def test_correction_enregistree_sans_vote(tmp_path):
     cmd, db, evts = chat(tmp_path)
     n1, n2 = echange(db), echange(db)
     rep = cmd._corriger({"id": n1, "viewer_id": "10"}, viewer("10", "Moustik"), set(), "Moustik", "la bonne réponse")
-    assert f"correction n°{n1}" in rep and f"!vote {n1}" in rep
-    assert evts[-1] == {"evenement": "correction", "numero": n1, "nom": "Moustik"}
+    assert rep == "noté, merci ! Je m'en servirai pour m'entraîner." and "vote" not in rep
+    assert evts[-1] == ("correction", {"numero": n1, "nom": "Moustik"})
     # deuxième correction tout de suite : refusée une fois avec message, puis en silence
     e2 = {"id": n2, "viewer_id": "10"}
     assert "réessaie" in cmd._corriger(e2, viewer("10", "Moustik"), set(), "Moustik", "autre")
     assert cmd._corriger(e2, viewer("10", "Moustik"), set(), "Moustik", "autre") is None
-
-    assert "propre correction" in cmd._voter(viewer("10", "Moustik"), set(), "Moustik", "!vote " + str(n1))
-    assert "+1 pour Moustik" in cmd._voter(viewer("20", "Kiwi"), set(), "Kiwi", str(n1))
-    assert evts[-1]["evenement"] == "vote"
-    assert "prochain vote" in cmd._voter(viewer("20", "Kiwi"), {"moderator"}, "Kiwi", str(n1))
-    assert "pas de correction n°999" in cmd._voter(viewer("30", "Lulu"), set(), "Lulu", "999")
-    assert "numéro" in cmd._voter(viewer("30", "Lulu"), set(), "Lulu", "")
-    # le streamer : pas de délai, mais un seul vote par correction
-    assert "+1" in cmd._voter(viewer("1", "DanTek"), {"broadcaster"}, "DanTek", str(n1))
-    assert "déjà voté" in cmd._voter(viewer("1", "DanTek"), {"broadcaster"}, "DanTek", str(n1))
-
-    c = db.classement_correcteurs(debut_semaine(), 3)
-    assert c == {"corrections": 1, "top": [{"nom": "Moustik", "votes": 2, "corrections": 1}]}
+    assert db.nombre_corrections(debut_semaine()) == 1
+    assert db.corrections_depuis(debut_semaine())[0]["correction"] == "la bonne réponse"
+    # plus de commandes de vote ni de classement
+    assert not hasattr(cmd, "_voter") and not hasattr(cmd, "cmd_vote") and not hasattr(cmd, "cmd_classement")
 
 
-def test_top3_ordre_votes_puis_corrections(tmp_path):
+def test_nombre_corrections_par_semaine(tmp_path):
     db = Database(tmp_path / "bot.db")
-    ids = [echange(db) for _ in range(4)]
+    ids = [echange(db) for _ in range(3)]
     db.corriger_ia_echange(ids[0], "a", "Alice", "A")
-    db.corriger_ia_echange(ids[1], "b", "Alice", "A")
     db.corriger_ia_echange(ids[2], "c", "Bob", "B")
-    db.corriger_ia_echange(ids[3], "d", "Chloé", "C")
-    db.voter_correction(ids[2], "v1", "v1")
-    db.voter_correction(ids[2], "v2", "v2")
-    db.voter_correction(ids[0], "v1", "v1")
-    assert not db.voter_correction(ids[0], "v1", "v1")
-    top = db.classement_correcteurs(0, 3)
-    assert top["corrections"] == 4
-    assert [(p["nom"], p["votes"], p["corrections"]) for p in top["top"]] == [
-        ("Bob", 2, 1), ("Alice", 1, 2), ("Chloé", 0, 1)]
-    # semaine suivante : tout repart à zéro
-    assert db.classement_correcteurs(int(time.time()) + 10, 3) == {"corrections": 0, "top": []}
+    assert db.nombre_corrections(0) == 2
+    assert db.nombre_corrections(int(time.time()) + 10) == 0   # semaine suivante : repart à zéro
 
 
 def test_alertes_depuis_notification():
@@ -129,9 +110,6 @@ async def test_overlay_pousse_les_evenements(tmp_path):
         page = await client.get("/overlay")
         assert "DANTEKOS" in await page.text()
         flux = await client.get("/overlay/evenements")
-        premier = await flux.content.readline()
-        assert json.loads(premier.decode()[6:])["type"] == "classement"
-        await flux.content.readline()
         ov.parle("Salut le chat", 1.5)
         ligne = await asyncio.wait_for(flux.content.readline(), 3)
         assert json.loads(ligne.decode()[6:]) == {"type": "parle", "texte": "Salut le chat", "duree": 1.5}

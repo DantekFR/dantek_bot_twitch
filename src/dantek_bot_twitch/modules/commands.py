@@ -41,16 +41,9 @@ class ChatCommands(commands.Component):
         self._pending: set[asyncio.Task] = set()
         # anti-spam par viewer, modos et VIP compris (le streamer n'y est pas soumis)
         self.delai_corrige = Delai(float(os.getenv("CORRIGE_DELAI", "120")))
-        self.delai_vote = Delai(float(os.getenv("VOTE_DELAI", "300")))
-        self._dernier_lien_vote = -1e9  # !vote avec la page en ligne : lien posté au plus toutes les 30 s
         # derniers messages supprimés et viewers exclus par la modération (échanges jamais publiés)
         self._moderation_messages: dict[str, float] = {}  # identifiant -> heure (time.monotonic)
         self._moderation_viewers: dict[str, float] = {}
-
-    def _overlay_classement(self, **evenement) -> None:
-        overlay = getattr(self.bot, "overlay", None)
-        if overlay is not None:
-            overlay.classement_change(**evenement)
 
     def _storage_call(self, name, default, *args):
         storage = getattr(self.bot, "storage", None)
@@ -290,72 +283,15 @@ class ChatCommands(commands.Component):
         if channel_id:
             self._moderation_recente(channel_id, message_id, vid)
         LOGGER.info("Correction de %s sur l'échange %s : %s", display, numero, texte)
-        self._overlay_classement(evenement="correction", numero=numero, nom=display)
-        if os.getenv("VOTE_URL", "").strip():
-            return "noté, merci ! Je m'en servirai pour m'entraîner. Le chat peut voter pour les meilleures corrections : !vote"
-        return f"noté (correction n°{numero}), merci ! Je m'en servirai pour m'entraîner. Vous la trouvez bonne ? !vote {numero}"
-
-    def _voter(self, chatter, roles: set[str], display: str, argument: str) -> str | None:
-        """!vote <n°> : un point pour une correction de la semaine (classement des correcteurs).
-        Un vote par viewer et par correction, pas pour soi, un vote toutes les VOTE_DELAI secondes (modos compris)."""
-        from dantek_bot_twitch.overlay.serveur import debut_semaine
-
-        m = re.search(r"\d+", argument or "")
-        if not m:
-            return "écris le numéro de la correction : !vote 12"
-        numero = int(m.group())
-        echange = self._storage_call("correction", None, numero)
-        if echange is None or int(echange["corrected_at"] or 0) < debut_semaine():
-            return f"pas de correction n°{numero} cette semaine."
-        vid = str(getattr(chatter, "id", "") or display)
-        if vid == str(echange["correction_by_id"] or "") or display.lower() == str(echange["correction_by"]).lower():
-            return "pas de vote pour ta propre correction 😉"
-        ok, avertir = self.delai_vote.essayer(vid, roles)
-        if not ok:
-            return f"prochain vote dans {en_clair(self.delai_vote.restant(vid))}." if avertir else None
-        if not self._storage_call("voter_correction", False, numero, vid, display):
-            self.delai_vote.annuler(vid)
-            return f"tu as déjà voté pour la correction n°{numero}."
-        self._overlay_classement(evenement="vote", numero=numero, nom=echange["correction_by"])
-        return f"+1 pour {echange['correction_by']} (correction n°{numero}) !"
-
-    @commands.command(name="vote")
-    async def cmd_vote(self, ctx: commands.Context, *, argument: str = "") -> None:
-        """Avec la page de vote en ligne (VOTE_URL) : !vote donne seulement le lien ; il n'est posté qu'une fois toutes
-        les 30 s (pas de pollution du chat). Plus de top 3 à l'écran depuis le 04/12 (DanTek : « tout le monde s'en fiche »).
-        Sans VOTE_URL : ancien vote dans le chat (!vote <n°>)."""
-        url = os.getenv("VOTE_URL", "").strip()
-        if url:
-            maintenant = time.monotonic()
-            if maintenant - self._dernier_lien_vote < 30:
-                return
-            self._dernier_lien_vote = maintenant
-            await ctx.reply(f"Votez pour les meilleures corrections de la semaine ici : {url}")
-            return
-        roles, _ = self._roles(ctx.chatter)
-        display = getattr(ctx.chatter, "display_name", None) or getattr(ctx.chatter, "name", "viewer")
-        reponse = self._voter(ctx.chatter, roles, display, argument)
-        if reponse:
-            await ctx.reply(reponse[0].upper() + reponse[1:])
-
-    @commands.command(name="classement")
-    async def cmd_classement(self, ctx: commands.Context) -> None:
-        from dantek_bot_twitch.overlay.serveur import debut_semaine
-
-        c = self._storage_call("classement_correcteurs", {"corrections": 0, "top": []}, debut_semaine(), 3)
-        if not c["top"]:
-            await ctx.reply("Aucune correction cette semaine : « Répondre » à un de mes messages + !corrige.")
-            return
-        top = ", ".join(f"{i + 1}. {p['nom']} ({p['votes']} vote{'s' if p['votes'] > 1 else ''})"
-                        for i, p in enumerate(c["top"]))
-        await ctx.reply(f"{c['corrections']} corrections cette semaine. Top : {top}")
-        self._overlay_classement(evenement="classement")
+        if (overlay := getattr(self.bot, "overlay", None)) is not None:
+            overlay.diffuser("correction", numero=numero, nom=display)  # fil d'activité de l'admin
+        return "noté, merci ! Je m'en servirai pour m'entraîner."
 
     # --- Chat de la scène DISCUSSION (overlay ?elements=chat) ---
 
     def _overlay_chat(self, payload, chatter, name: str, text: str) -> None:
         overlay = getattr(self.bot, "overlay", None)
-        if overlay is None or text.startswith("!"):  # les commandes (!vote, !corrige…) restent hors de l'écran
+        if overlay is None or text.startswith("!"):  # les commandes (!corrige…) restent hors de l'écran
             return
         try:
             from dantek_bot_twitch.overlay.alertes import morceaux
@@ -410,7 +346,7 @@ class ChatCommands(commands.Component):
     async def event_chat_clear(self, payload) -> None:
         if (overlay := getattr(self.bot, "overlay", None)) is not None:
             overlay.chat_retire(tout=True)
-        # chat vidé (/clear) : rien de la période n'est publié sur la page de vote
+        # chat vidé (/clear) : les échanges de la période sont marqués (supprimés par la modération)
         self._storage_call("masquer_echanges", 0, self._canal_moderation(payload), "", "", True)
 
     # --- Alertes maison de l'overlay (OVERLAY_ALERTES=1) ---

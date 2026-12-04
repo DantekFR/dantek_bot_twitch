@@ -1,4 +1,4 @@
-"""Délais anti-spam par viewer (votes, corrections). Le streamer n'y est pas soumis ; les modos et VIP, si."""
+"""Délais anti-spam par viewer (corrections). Le streamer n'y est pas soumis ; les modos et VIP, si."""
 
 import time
 
@@ -33,7 +33,7 @@ class Delai:
         return True, False
 
     def annuler(self, viewer_id: str) -> None:
-        """L'action n'a pas compté (vote invalide…) : le viewer peut réessayer tout de suite."""
+        """L'action n'a pas compté (refusée…) : le viewer peut réessayer tout de suite."""
         self._dernier.pop(str(viewer_id), None)
         self._averti.discard(str(viewer_id))
 

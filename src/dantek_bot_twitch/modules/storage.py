@@ -119,7 +119,7 @@ class Database:
             cols_ia = {r["name"] for r in self.conn.execute("PRAGMA table_info(ia_echanges)")}
             if "message_id" not in cols_ia:  # identifiant Twitch du message du bot (pour !corrige en réponse)
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN message_id TEXT")
-            if "correction_by_id" not in cols_ia:  # identifiant Twitch du correcteur (classement des correcteurs)
+            if "correction_by_id" not in cols_ia:  # identifiant Twitch du correcteur
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN correction_by_id TEXT")
             if "source_message_id" not in cols_ia:  # identifiant Twitch du message du viewer (suppression par un modo)
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN source_message_id TEXT")
@@ -127,7 +127,7 @@ class Database:
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN masque INTEGER NOT NULL DEFAULT 0")
             if "correction_message_id" not in cols_ia:  # identifiant Twitch du message « !corrige »
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN correction_message_id TEXT")
-            if "retire" not in cols_ia:  # 1 : réponse ou correction supprimée par la modération, pas sur la page de vote
+            if "retire" not in cols_ia:  # 1 : réponse ou correction supprimée par la modération
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN retire INTEGER NOT NULL DEFAULT 0")
             # Commandes texte créées par les viewers avec leurs points (valables N jours)
             self.conn.executescript("""
@@ -148,16 +148,6 @@ class Database:
                               ("redemption_id", "TEXT")):
                 if name not in cols_cp:
                     self.conn.execute(f"ALTER TABLE commandes_perso ADD COLUMN {name} {ddl}")
-            # Votes du chat pour les meilleures corrections (top 3 des correcteurs de la semaine)
-            self.conn.executescript("""
-                CREATE TABLE IF NOT EXISTS votes_corrections (
-                    echange_id INTEGER NOT NULL,
-                    votant_id TEXT NOT NULL,
-                    votant TEXT NOT NULL,
-                    created_at INTEGER NOT NULL,
-                    PRIMARY KEY (echange_id, votant_id)
-                );
-            """)
             self.conn.commit()
 
     # --- Prompt v1 ---
@@ -236,7 +226,7 @@ class Database:
 
     def masquer_echanges(self, channel_id: str, message_id: str = "", viewer_id: str = "", tout: bool = False,
                          fenetre_s: int = 12 * 3600) -> int:
-        """Suit la modération du chat pour la page de vote et l'admin. Renvoie le nombre d'échanges touchés.
+        """Suit la modération du chat pour l'admin et le dataset. Renvoie le nombre d'échanges touchés.
 
         - message_id supprimé par un modo : si c'est le message du viewer, son message est masqué (masque=1) ;
           si c'est la réponse du bot ou le message « !corrige », la correction entière est retirée (retire=1).
@@ -292,7 +282,7 @@ class Database:
             )
             self.conn.commit()
 
-    # --- Classement des correcteurs (votes du chat) ---
+    # --- Corrections (relues par DanTek pour le dataset) ---
 
     def correction(self, echange_id: int) -> sqlite3.Row | None:
         """L'échange s'il a été corrigé (sinon None)."""
@@ -300,31 +290,11 @@ class Database:
             return self.conn.execute("SELECT * FROM ia_echanges WHERE id=? AND correction IS NOT NULL",
                                      (int(echange_id),)).fetchone()
 
-    def voter_correction(self, echange_id: int, votant_id: str, votant: str) -> bool:
-        """Un vote par viewer et par correction ; False si ce viewer a déjà voté pour celle-ci."""
+    def nombre_corrections(self, depuis_ts: int) -> int:
+        """Corrections faites depuis depuis_ts (tableau de bord de l'admin)."""
         with self._lock:
-            cur = self.conn.execute(
-                "INSERT OR IGNORE INTO votes_corrections (echange_id, votant_id, votant, created_at) VALUES (?, ?, ?, ?)",
-                (int(echange_id), str(votant_id), str(votant), int(time.time())))
-            self.conn.commit()
-            return cur.rowcount == 1
-
-    def classement_correcteurs(self, depuis_ts: int, n: int = 3) -> dict:
-        """Corrections faites depuis depuis_ts et top n des correcteurs (votes reçus, puis nombre de corrections).
-        Seuls comptent les votes donnés pendant la même période, pour des corrections de cette période."""
-        with self._lock:
-            total = self.conn.execute("SELECT COUNT(*) FROM ia_echanges WHERE correction IS NOT NULL AND corrected_at>=?",
-                                      (int(depuis_ts),)).fetchone()[0]
-            rows = self.conn.execute(
-                "SELECT e.correction_by AS nom, COUNT(DISTINCT e.id) AS corrections, "
-                "COUNT(v.votant_id) AS votes FROM ia_echanges e "
-                "LEFT JOIN votes_corrections v ON v.echange_id=e.id AND v.created_at>=? "
-                "WHERE e.correction IS NOT NULL AND e.corrected_at>=? "
-                "GROUP BY COALESCE(NULLIF(e.correction_by_id, ''), e.correction_by) "
-                "ORDER BY votes DESC, corrections DESC, MIN(e.corrected_at) LIMIT ?",
-                (int(depuis_ts), int(depuis_ts), int(n))).fetchall()
-        return {"corrections": int(total),
-                "top": [{"nom": r["nom"], "votes": int(r["votes"]), "corrections": int(r["corrections"])} for r in rows]}
+            return int(self.conn.execute("SELECT COUNT(*) FROM ia_echanges WHERE correction IS NOT NULL AND corrected_at>=?",
+                                         (int(depuis_ts),)).fetchone()[0])
 
     # --- Commandes texte des viewers ---
 
@@ -419,7 +389,7 @@ class Database:
             return cur.rowcount == 1
 
     def corrections_depuis(self, depuis_ts: int, limite: int = 100) -> list[dict]:
-        """Corrections faites depuis depuis_ts, les plus récentes d'abord, avec leurs votes (interface d'admin).
+        """Corrections faites depuis depuis_ts, les plus récentes d'abord (interface d'admin).
 
         question : le message du viewer qui a amené la réponse corrigée (pour juger la correction), vide si la
         modération l'a supprimé (masque). retire : la réponse ou la correction a été supprimée par la modération.
@@ -427,8 +397,7 @@ class Database:
         with self._lock:
             rows = self.conn.execute(
                 "SELECT e.id, e.viewer, e.messages, e.masque, e.retire, e.answer, e.correction, e.correction_by, e.correction_by_id, "
-                "e.corrected_at, e.source, "
-                "(SELECT COUNT(*) FROM votes_corrections v WHERE v.echange_id=e.id) AS votes "
+                "e.corrected_at, e.source "
                 "FROM ia_echanges e WHERE e.correction IS NOT NULL AND e.corrected_at>=? "
                 "ORDER BY e.corrected_at DESC LIMIT ?", (int(depuis_ts), int(limite))).fetchall()
         corrections = []

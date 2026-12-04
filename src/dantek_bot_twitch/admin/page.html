@@ -162,7 +162,7 @@
   <a href="#tableau" data-lien="tableau"><i>◆</i>Tableau de bord</a>
   <a href="#alertes" data-lien="alertes"><i>⚡</i>Alertes</a>
   <a href="#dantekos" data-lien="dantekos"><i>›_</i>Dantekos</a>
-  <a href="#classement" data-lien="classement"><i>★</i>Classement</a>
+  <a href="#corrections" data-lien="corrections"><i>✎</i>Corrections</a>
   <a href="#commandes" data-lien="commandes"><i>!</i>Commandes <span class="pastille or" id="nb-attente" style="display:none;margin-left:auto"></span></a>
   <a href="#recompenses" data-lien="recompenses"><i>◈</i>Récompenses</a>
   <a href="#reglages" data-lien="reglages"><i>⚙</i>Réglages</a>
@@ -280,12 +280,10 @@
     </div>
   </section>
 
-  <!-- ================= CLASSEMENT ================= -->
-  <section data-vue="classement">
-    <div class="carte" style="margin-bottom:18px"><h2>Top 3 de la semaine</h2><div class="podium" id="podium"></div>
-      <div class="sous" id="classement-total"></div></div>
-    <div class="carte bleu"><h2>Corrections de la semaine</h2>
-      <div style="overflow:auto"><table><thead><tr><th>N°</th><th>Date</th><th>Par</th><th>Message du viewer et réponse du bot</th><th>Correction</th><th>Votes</th></tr></thead>
+  <!-- ================= CORRECTIONS (à relire pour le dataset) ================= -->
+  <section data-vue="corrections">
+    <div class="carte bleu"><h2>Corrections de la semaine</h2><div class="sous" id="corrections-total" style="margin-bottom:10px"></div>
+      <div style="overflow:auto"><table><thead><tr><th>N°</th><th>Date</th><th>Par</th><th>Message du viewer et réponse du bot</th><th>Correction</th></tr></thead>
       <tbody id="corrections"></tbody></table></div></div>
   </section>
 
@@ -354,9 +352,9 @@
 
   // ---------- navigation ----------
   const TITRES = { tableau: "Tableau de <span>bord</span>", alertes: "Les <span>alertes</span>", dantekos: "Parler à <span>Dantekos</span>",
-    classement: "Classement des <span>correcteurs</span>", recompenses: "Récompenses de <span>points</span>",
+    corrections: "Corrections <span>à relire</span>", recompenses: "Récompenses de <span>points</span>",
     commandes: "Commandes des <span>viewers</span>", reglages: "<span>Réglages</span>", journal: "<span>Journal</span> du bot" };
-  const CHARGER = { tableau: etat, alertes: () => {}, dantekos: echanges, classement, commandes, recompenses, reglages, journal };
+  const CHARGER = { tableau: etat, alertes: () => {}, dantekos: echanges, corrections, commandes, recompenses, reglages, journal };
   function aller() {
     const v = (location.hash || "#tableau").slice(1);
     const vue = TITRES[v] ? v : "tableau";
@@ -389,10 +387,9 @@
     $("t-overlay-s").textContent = `sources OBS + aperçus · alertes maison ${e.overlay.alertes ? "actives" : "coupées"}`;
     $("t-rec").textContent = e.recompenses.actif ? `${e.recompenses.modes.length} active${e.recompenses.modes.length > 1 ? "s" : ""}` : "Coupées";
     $("t-rec-s").textContent = e.recompenses.actif ? `réponse ${e.recompenses.dans_le_chat ? "dans le chat" : "à l'écran"}` : "";
-    const c = e.classement;
-    $("t-corr").textContent = c.corrections;
+    $("t-corr").textContent = e.corrections;
     if (!voixAction) etatVoix();
-    $("t-corr-s").textContent = c.top.length ? "en tête : " + c.top.map(p => `${p.nom} (${p.votes})`).join(", ") : "personne pour l'instant";
+    $("t-corr-s").textContent = "!corrige, à relire pour l'entraînement";
   }
 
   // ---------- bouton de la voix (serveur sur le PC fixe, via l'agent du PC) ----------
@@ -443,8 +440,7 @@
         ? "proposée" : "créée"} par ${esc(m.auteur)}${m.statut === "attente" ? ` · <a href="#commandes">à valider</a>` : ""}`);
         if (m.statut === "attente") { toast(`!${m.nom} attend ta validation`); api("commandes").then(r => majAttente(r.commandes)).catch(() => {}); } }
       if (m.type === "parle") activite(`<span class="pastille bleu">Dantekos</span> ${m.auteur ? `<b>${esc(m.auteur)}</b> · ` : ""}${esc(m.texte)}`);
-      if (m.type === "classement") { if (!premier && m.evenement) activite(`<span class="pastille">${esc(m.evenement)}</span> ` +
-        `${m.nom ? `<b>${esc(m.nom)}</b> ` : ""}${m.numero ? `· correction n°${esc(m.numero)}` : ""}`); premier = false; }
+      if (m.type === "correction") activite(`<span class="pastille">correction</span> <b>${esc(m.nom)}</b> · échange n°${esc(m.numero)}`);
     };
     es.onerror = () => { es.close(); setTimeout(ecouter, 4000); };
   }
@@ -537,22 +533,17 @@
   }
   $("e-rafraichir").onclick = echanges;
 
-  // ---------- classement ----------
-  async function classement() {
+  // ---------- corrections (à relire pour le dataset) ----------
+  async function corrections() {
     try {
-      const { classement: c, corrections } = await api("classement");
-      $("podium").innerHTML = [0, 1, 2].map(i => {
-        const p = c.top[i];
-        return `<div class="p"><div class="rang">${i + 1}</div><div class="nom">${p ? esc(p.nom) : "—"}</div>
-          <div class="sous">${p ? `${p.votes} vote${p.votes > 1 ? "s" : ""} · ${p.corrections} correction${p.corrections > 1 ? "s" : ""}` : "à prendre"}</div></div>`;
-      }).join("");
-      $("classement-total").textContent = `${c.corrections} correction${c.corrections > 1 ? "s" : ""} depuis lundi · votes avec !vote <n°>`;
+      const { corrections } = await api("corrections");
+      $("corrections-total").textContent = `${corrections.length} correction${corrections.length > 1 ? "s" : ""} depuis lundi`;
       $("corrections").innerHTML = corrections.length ? corrections.map(x => `<tr><td class="num">${x.id}</td>
         <td class="num">${heure(x.corrected_at)}</td><td><b>${esc(x.correction_by)}</b></td>
         <td>${x.masque ? `<div class="legende" style="margin:0 0 6px">💬 ${esc(x.viewer)} : message supprimé par la modération (pas publié)</div>`
           : x.question ? `<div class="legende" style="margin:0 0 6px">💬 ${esc(x.viewer)} : ${esc(x.question)}</div>` : ""}${esc(x.answer)}</td>
-        <td>${esc(x.correction)}${x.retire ? `<div class="legende">retirée de la page de vote (supprimée par la modération)</div>` : ""}</td><td class="num"><span class="pastille or">${x.votes}</span></td></tr>`).join("")
-        : `<tr><td colspan="6" class="vide">Pas encore de correction cette semaine.</td></tr>`;
+        <td>${esc(x.correction)}${x.retire ? `<div class="legende">supprimée par la modération</div>` : ""}</td></tr>`).join("")
+        : `<tr><td colspan="5" class="vide">Pas encore de correction cette semaine.</td></tr>`;
     } catch (e) { toast(e.message, true); }
   }
 
