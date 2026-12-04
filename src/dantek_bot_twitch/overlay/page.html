@@ -241,7 +241,7 @@
   const Z = $("alerte");
 
   // ---------- Outils ----------
-  const VERSION_SONS = "20261204b";  // à changer quand un son est remplacé : OBS garde les sons en cache
+  const VERSION_SONS = "20261204c";  // à changer quand un son est remplacé : OBS garde les sons en cache
   const SONS = {}; ["pop", "whoosh", "succes", "impact", "tambours", "boom", "montee", "coin", "ding", "vie", "levelup", "suspense",
     "exploit", "invasion", "coup", "coup_final", "clavier1", "clavier2", "clavier3", "clavier4", "clavier5", "clavier6", "clavier7", "transfert", "modem", "conteneur", "deploy", "relais", "epee", "machine_ecrire"].forEach(n => {
     SONS[n] = new Audio(`/overlay/media/${n}.ogg?v=${VERSION_SONS}`); SONS[n].preload = "auto"; });
@@ -301,8 +301,9 @@
   function follow(a) {
     $("f-nom").textContent = a.nom;
     gsap.set("#follow", { visibility: "visible", opacity: 1, y: 0 });
-    son(NOTIF_FOLLOW, .8);
+    // sons calés sur l'image : le D et le T se rejoignent à 0,52 s (clac du relais à 0,54 s ; « shing » de l'épée à 0,16 s)
     return gsap.timeline()
+      .call(() => son(NOTIF_FOLLOW, .8), null, DEV ? 0 : .36)
       .fromTo("#f-D", { x: -320, y: 84, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: .55, ease: "expo.out" }, 0)
       .fromTo("#f-T", { x: 320, y: -84, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: .55, ease: "expo.out" }, 0)
       .fromTo("#f-V", { opacity: 0 }, { opacity: 1, duration: .18, ease: "power1.in" }, .5)
@@ -334,7 +335,7 @@
         .add(taper(box.querySelector(".t"), cmd), 0)
         .set(box.querySelector(".curseur"), { display: "none" }, .75 + r)
         .set(l[0], { opacity: 1 }, .9 + r).set(l[1], { opacity: 1 }, 1.2 + r).set(l[2], { opacity: 1 }, 1.4 + r)
-        .call(() => son(NOTIF, .6), null, 1.4 + r)
+        .call(() => son(NOTIF, .6), null, .75 + r)   // sonnette sur Entrée, le chariot claque à +0,7 s (paquet installé)
         .fromTo(n, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .4, ease: "power3.out" }, 1.45 + r);
       sortie(tl, n, 4.8 + r);
       return sortie(tl, box, 4.8 + r);
@@ -356,7 +357,7 @@
         .add(taper(box.querySelector(".t"), "uptime"), 0)
         .set(box.querySelector(".curseur"), { display: "none" }, .5 + r)
         .fromTo(l2, { opacity: 0 }, { opacity: 1, duration: .12 }, .6 + r)
-        .call(() => son(NOTIF, .55), null, .6 + r)
+        .call(() => son(NOTIF, .55), null, .5 + r)   // sonnette sur Entrée
         .fromTo(n, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .4, ease: "power3.out" }, .8 + r);
       sortie(tl, n, 4.6 + r);
       return sortie(tl, box, 4.6 + r);
@@ -379,10 +380,10 @@
         .fromTo(box, { opacity: 0, y: -16 }, { opacity: 1, y: 0, duration: .3, ease: "power3.out" }, 0)
         .add(taper(box.querySelector(".t"), cmd), .25)
         .set(box.querySelector(".curseur"), { display: "none" }, 1.15 + q)
-        .call(() => son("transfert", .8), null, 1.15 + q)
+        .call(() => son("transfert", .8), null, 1.45 + q)
         .fromTo(r, { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: .3, ease: "power3.out" }, 1.2 + q)
         .fromTo(titre, { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .35, ease: "power3.out" }, 1.45 + q)
-        .add(compter(titre.querySelector("[data-c]"), 0, n, 1.1, v => "+" + fr(v)), 1.45 + q);
+        .add(compter(titre.querySelector("[data-c]"), 0, n, 1.55, v => "+" + fr(v)), 1.45 + q);  // = durée de la compteuse
       sortie(tl, titre, (gros ? 5.3 : 4.6) + q);
       return sortie(tl, box, (gros ? 5.3 : 4.6) + q);
     },
@@ -454,7 +455,8 @@
       }
       const fin = 1.3 + r + d;
       tl.fromTo(titre, { opacity: 0, scale: 1.3 }, { opacity: 1, scale: 1, duration: .4, ease: "back.out(2)" }, fin)
-        .call(() => { son("deploy", .85); if (n >= 20) secouer(4, .4); }, null, fin - .55);
+        .call(() => son("deploy", .85), null, fin - .54)   // coupe du ticket à 0,54 s : sur l'arrivée du pseudo
+        .call(() => { if (n >= 20) secouer(4, .4); }, null, fin);
       const sortieT = Math.max(5, fin + 3.2);
       sortie(tl, titre, sortieT);
       return sortie(tl, box, sortieT);
@@ -576,7 +578,8 @@
         // un temps d'arrêt : le coffre se tasse... puis s'ouvre en grand
         .to(coffre, { scaleY: .9, scaleX: 1.05, duration: .32, ease: "power2.in", transformOrigin: "50% 100%" }, 1.88)
         .to(fente, { opacity: 1, duration: .32 }, 1.88)
-        .call(() => { son("exploit", .85); flash(.3, .45); }, null, O)
+        .call(() => son("exploit", .85), null, O - .3)   // 1re note de la fanfare à 0,32 s : sur l'ouverture
+        .call(() => flash(.3, .45), null, O)
         .to(coffre, { scaleY: 1, scaleX: 1, duration: .5, ease: "elastic.out(1,.4)" }, O)
         .to(couv, { y: -34, rotation: -22, svgOrigin: "22 74", duration: .3, ease: "back.out(3)" }, O)
         .to(fente, { opacity: 0, duration: .2 }, O)
@@ -670,7 +673,8 @@
         if (n <= 40 || i % Math.ceil(n / 40) === 0 || i === n) tl.call(() => { c.textContent = i; }, null, t)
           .fromTo(c, { scale: 1.35 }, { scale: 1, duration: .12, ease: "power2.out", transformOrigin: "left center" }, t);
         poser(i, t);
-        if (n <= 40 || i % Math.ceil(n / 40) === 0) tl.call(() => son("coup", .55, .9 + Math.random() * .25), null, t);
+        // le dernier coup est le coup final (0,05 s plus tard) : pas de double impact
+        if (i < n && (n <= 40 || i % Math.ceil(n / 40) === 0)) tl.call(() => son("coup", .55, .9 + Math.random() * .25), null, t);
       }
       const enorme = n >= 50;
       tl.call(() => { son("coup_final", enorme ? 1 : .8); if (enorme) flash(n >= 100 ? .5 : .3, .4);
