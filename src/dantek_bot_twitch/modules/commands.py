@@ -300,8 +300,10 @@ class ChatCommands(commands.Component):
             if hors_chaine(payload):  # chat partagé : l'écran dit de quelle chaîne vient le message
                 sb = payload.source_broadcaster
                 source = getattr(sb, "display_name", None) or getattr(sb, "name", "") or ""
+            badges = [f"{x.set_id}/{x.id}" for x in (getattr(payload, "badges", None) or [])]
             overlay.chat(str(getattr(payload, "id", "") or ""), str(getattr(chatter, "id", "") or ""),
-                         getattr(chatter, "display_name", None) or name, couleur, morceaux(payload), source=source)
+                         getattr(chatter, "display_name", None) or name, couleur, morceaux(payload), source=source,
+                         badges=badges)
         except Exception as exc:
             LOGGER.debug("Chat de l'overlay : %s", exc)
 

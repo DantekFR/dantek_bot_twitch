@@ -135,6 +135,7 @@
     -webkit-mask: linear-gradient(180deg, transparent 0, #000 70px); mask: linear-gradient(180deg, transparent 0, #000 70px); }
   #chat .msg { overflow-wrap: anywhere; will-change: transform, opacity; }
   #chat .msg img { height: 1.35em; vertical-align: -.32em; margin: 0 1px; }
+  #chat .msg img.bdg { height: 1em; vertical-align: -.14em; margin: 0 4px 0 0; }   /* badges de la chaîne */
   #chat .msg .n { font-weight: 700; }
   /* chat partagé : petite étiquette de la chaîne d'origine devant le pseudo (rien pour les messages de la chaîne) */
   #chat .msg .src { display: inline-block; font-size: .6em; font-weight: 700; font-style: normal; letter-spacing: .06em;
@@ -176,13 +177,17 @@
   body.dev #derniers .nom-d { font-size: 32px; font-weight: 700; color: #f2f4f8; margin-top: 4px; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
   body.dev #derniers .nom-d small { font-size: 20px; color: #9aa0ad; margin-left: 10px; font-weight: 400; }
-  /* autres scènes (?chat=ephemere) : pas de fond, chaque message s'efface au bout de 15 s ; colonne de droite,
+  /* autres scènes (?chat=ephemere) : style « sous-titres » (choix de DanTek, 04/12) : fond sombre derrière les lignes de
+     texte seulement, liseré de l'univers pour Dantekos ; chaque message reste 20 s (?duree_chat=20). Colonne de droite,
      au-dessus de la caméra en GAMEPLAY, dans la marge à droite de VS Code en DEV (source à part : réglable dans OBS) */
   body.ephemere #chat { left: 1570px; top: 120px; width: 330px; height: 440px; }
   body.ephemere #chat .zone { inset: 0; -webkit-mask: none; mask: none; }
-  body.ephemere #chat .msg { font-size: 22px; line-height: 1.3; font-weight: 600; color: #fff; margin-top: 8px;
-    text-shadow: var(--contour); }
+  body.ephemere #chat .msg { font-size: 22px; line-height: 1.55; font-weight: 600; color: #fbf7ec; margin-top: 6px; }
+  body.ephemere #chat .msg .t { background: rgba(8, 12, 10, .74); -webkit-box-decoration-break: clone;
+    box-decoration-break: clone; padding: 3px 10px; text-shadow: 0 1px 2px #000; }
+  body.ephemere #chat .msg.bot .t { box-shadow: inset 3px 0 0 var(--accent); }
   body.ephemere.dev #chat .msg { font-family: var(--code); font-size: 19px; }
+  body.ephemere.dev #chat .msg .t { background: rgba(7, 11, 22, .78); }
   body.ephemere #chat .msg .h { display: none; }
   /* ?seul=1 : petite source à placer librement dans chaque scène d'OBS (chat 340x460, derniers 440x150) */
   body.seul #chat { left: 0; top: 0; }
@@ -733,7 +738,7 @@
   // ---------- Scène DISCUSSION : chat permanent + derniers follow / sub / sub offert qui tournent ----------
   const CHAT = elements.includes("chat"), DERNIERS = elements.includes("derniers");
   const heure = () => new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  const EPHEMERE = P.get("chat") === "ephemere";   // autres scènes : sans fond, 15 s par message
+  const EPHEMERE = P.get("chat") === "ephemere";   // autres scènes : style sous-titres, 20 s par message
   if (EPHEMERE) document.body.classList.add("ephemere");
   if (P.get("seul") === "1") document.body.classList.add("seul");
   if (CHAT && EPHEMERE) { $("chat").style.display = "block"; $("chat").innerHTML = `<div class="zone"><div class="fil" id="fil"></div></div>`; }
@@ -751,33 +756,64 @@
     const k = 110 / Math.max(l, 1), f = v => Math.min(255, Math.round(v * k + 40));
     return `rgb(${f(r)},${f(g)},${f(b)})`;
   }
+  const DUREE_CHAT = Math.max(5, +(P.get("duree_chat") || 20)) * 1000;   // chat éphémère : 20 s par message
+  // défilement doux : les lignes déjà affichées glissent vers leur nouvelle place (au lieu de sauter)
+  function flip(change) {
+    const fil = $("fil"), avant = new Map([...fil.children].map(c => [c, c.getBoundingClientRect().top]));
+    change();
+    [...fil.children].forEach(c => {
+      if (!avant.has(c)) return;
+      gsap.set(c, { y: 0 });
+      const dy = avant.get(c) - c.getBoundingClientRect().top;
+      if (Math.abs(dy) > .5) gsap.fromTo(c, { y: dy }, { y: 0, duration: .45, ease: "power2.out", overwrite: "auto" });
+    });
+  }
+  // disparition : la ligne glisse vers la gauche en s'effaçant, puis les autres se resserrent
+  function partir(d, vite = false) {
+    if (d.dataset.part) return;
+    d.dataset.part = "1";
+    gsap.to(d, { opacity: 0, x: -18, duration: vite ? .3 : .55, ease: "power2.in",
+      onComplete: () => { if (d.parentNode) flip(() => d.remove()); } });
+  }
   function ligneChat(m, anime = true) {
     if (!CHAT) return;
-    const fil = $("fil"), d = document.createElement("div");
+    if (EPHEMERE && !anime) return;   // l'historique ne revient pas : seuls les nouveaux messages passent
+    const fil = $("fil"), d = document.createElement("div"), t = document.createElement("span");
     d.className = "msg"; d.dataset.id = m.id || ""; d.dataset.auteur = m.auteur_id || "";
+    if ((m.nom || "").toLowerCase() === "dantekos_bot") d.classList.add("bot");
+    t.className = "t";
     const n = document.createElement("span"); n.className = "n"; n.style.color = lisible(m.couleur);
     n.textContent = m.nom + (DEV ? ">" : " :");
-    if (DEV) { const h = document.createElement("span"); h.className = "h"; h.textContent = heure(); d.appendChild(h); }
-    if (m.source) { const s = document.createElement("span"); s.className = "src"; s.textContent = m.source; d.appendChild(s); }
-    d.appendChild(n); d.appendChild(document.createTextNode(" "));
+    if (DEV) { const h = document.createElement("span"); h.className = "h"; h.textContent = heure(); t.appendChild(h); }
+    if (m.source) { const s = document.createElement("span"); s.className = "src"; s.textContent = m.source; t.appendChild(s); }
+    (m.badges || []).forEach(u => { const i = document.createElement("img"); i.className = "bdg"; i.alt = ""; i.src = u; t.appendChild(i); });
+    t.appendChild(n); t.appendChild(document.createTextNode(" "));
     (m.morceaux || []).forEach(p => {
       if (p.e) { const i = document.createElement("img"); i.alt = p.t || "";
-        i.src = `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(p.e)}/default/dark/2.0`; d.appendChild(i); }
-      else d.appendChild(document.createTextNode(p.t));
+        i.src = `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(p.e)}/default/dark/2.0`; t.appendChild(i); }
+      else t.appendChild(document.createTextNode(p.t));
     });
-    fil.appendChild(d);
-    while (fil.children.length > 24) fil.firstElementChild.remove();
+    d.appendChild(t);
+    if (!anime) { fil.appendChild(d); while (fil.children.length > 24) fil.firstElementChild.remove(); return; }
+    flip(() => { fil.appendChild(d); while (fil.children.length > 24) fil.firstElementChild.remove(); });
     if (EPHEMERE) {
-      if (!anime) { d.remove(); return; }   // l'historique ne revient pas : seuls les nouveaux messages passent
-      gsap.to(d, { opacity: 0, duration: .5, delay: 15, onComplete: () => d.remove() });
-    }
-    if (anime) gsap.from(d, DEV ? { opacity: 0, duration: .25 } : { opacity: 0, x: 30, duration: .35, ease: "power3.out" });
+      // apparition : le fond se déroule de gauche à droite pendant que la ligne se pose
+      gsap.fromTo(d, { opacity: 0, x: -10, clipPath: "inset(-6px 100% -6px -6px)" },
+        { opacity: 1, x: 0, clipPath: "inset(-6px 0% -6px -6px)", duration: .5, ease: "power3.out", clearProps: "clipPath" });
+      setTimeout(() => partir(d), DUREE_CHAT);
+      // plus de place dans la colonne : les plus anciennes lignes partent tout de suite
+      let trop = fil.offsetHeight - fil.parentElement.clientHeight;
+      for (const c of [...fil.children]) {
+        if (trop <= 0 || c === d) break;
+        if (!c.dataset.part) partir(c, true);
+        trop -= c.offsetHeight + 6;
+      }
+    } else gsap.from(d, DEV ? { opacity: 0, duration: .25 } : { opacity: 0, x: 30, duration: .35, ease: "power3.out" });
   }
   function retirerChat(r) {
     if (!CHAT) return;
     [...$("fil").children].forEach(d => {
-      if (r.tout || (r.id && d.dataset.id === r.id) || (r.auteur_id && d.dataset.auteur === r.auteur_id))
-        gsap.to(d, { opacity: 0, height: 0, marginTop: 0, duration: .3, onComplete: () => d.remove() });
+      if (r.tout || (r.id && d.dataset.id === r.id) || (r.auteur_id && d.dataset.auteur === r.auteur_id)) partir(d, true);
     });
   }
   let derniers = {}, iDernier = 0;
@@ -923,6 +959,17 @@
      ["dantekos_bot", "#10B981", "@Pixel_Nomade bienvenue ! Si je me trompe, réponds-moi avec !corrige."],
      ["Moustik", "#FF4500", "GG pour le tournoi de LLM"], ["Kiwi_Rouge", "#1E90FF", "le petit modèle en local c'était fou"]]
       .forEach(([nom, couleur, t], i) => ligneChat({ id: "d" + i, nom, couleur, morceaux: [{ t }] }, EPHEMERE));
+  } else if (demo === "chat") {
+    const B = "https://static-cdn.jtvnw.net/badges/v1/";
+    const EX = [["Moustik", "#FF4500", "salut DanTek ! ça parle de quoi ce soir ?", [B + "3267646d-33f0-4b17-b3df-f923a41db1d0/2"]],
+      ["Kiwi_Rouge", "#1E90FF", "le stinger entre les scènes est trop propre", [B + "b817aba4-fad8-49e2-b88a-7cc744dfa6ec/2"]],
+      ["dantekos_bot", "#10B981", "@Kiwi_Rouge merci ! Si je me trompe, réponds-moi avec !corrige.", []],
+      ["LaCanardeuse", "#9ACD32", "on veut le retour de la soirée The Forest, avec les cannibales en feu et tout", []],
+      ["Pixel_Nomade", "#8A2BE2", "première fois ici, bonsoir tout le monde", [B + "5d9f2208-5dd8-11e7-8513-2ff4adfae661/2"]]];
+    let k = 0;
+    const un = () => { const [nom, couleur, t, badges] = EX[k % EX.length];
+      ligneChat({ id: "d" + k, nom, couleur, badges, morceaux: [{ t }] }); k++; };
+    un(); setInterval(un, +(P.get("tous") || 2500));
   } else if (demo === "parle" || demo === "lire") {
     const m = demo === "lire" ? { texte: "coucou le stream, bonne soirée à tous !", duree: 3, mode: "lire", auteur: "Moustik" } : EX_PARLE;
     parle(m); setInterval(() => parle(m), 12000);
