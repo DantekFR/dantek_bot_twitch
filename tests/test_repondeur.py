@@ -79,12 +79,14 @@ async def test_live_profils_historique(bot):
     backdate(db, 3 * 24 * 3600)
     db.log_chat_message_v1(CH, "7", "Luna", "coucou le chat", {"moderator"}, 0)
     db.log_chat_message_v1(CH, "999", "Dantekos_Bot", "@Luna salut !", {"bot"}, 0, True)
+    db.log_chat_message_v1(CH, "999", "Dantekos_Bot", "@Moustik bienvenue !", {"bot"}, 0, True)
     r = rep(bot)
     inp = await r.build_inputs(Auteur("42", "Moustik", {"subscriber"}, 5), "@Dantekos_Bot tu connais @luna ?", CH)
     assert [p.name for p in inp.profiles] == ["Moustik", "Luna"]
     assert inp.profiles[0].status == "abonné depuis 5 mois" and inp.profiles[1].status == "modo"
     assert inp.profiles[0].last_seen is not None and inp.profiles[1].last_seen is None
     assert [(m.author, m.status) for m in inp.history] == [("Luna", "modo"), ("Dantekos_Bot", "bot")]
+    assert [m.text for m in inp.history][1:] == ["@Moustik bienvenue !"]  # la réponse à Luna est retirée
     assert inp.category == "The Forest" and inp.genres == ["Survie"]
     sys_prompt = r.messages(inp)[0]["content"]
     assert "Titre : Finale du tournoi" in sys_prompt and "dantekfLOL" in sys_prompt

@@ -24,6 +24,10 @@ LOGGER = logging.getLogger("IA")
 # Historique hors live : on ne remonte pas plus loin (« les historiques longs n'existent que pendant un live »)
 HISTORY_OFFLINE = timedelta(hours=1)
 HISTORY_MAX_ROWS = 80                  # le plafond en tokens (1 300) coupe de toute façon les plus anciens
+# Réponses du bot gardées dans l'historique : seulement celles à l'auteur du message, des dernières minutes.
+# Sinon le modèle recopie ses anciennes réponses à d'autres viewers, erreurs comprises (03/12 : « DanTek a
+# mentionné que la V2 arrive demain… », une blague d un viewer, répétée à un autre).
+BOT_REPLY_WINDOW = timedelta(minutes=5)
 FOLLOW_TTL_FOLLOWER = 24 * 3600        # cache de la date de follow
 FOLLOW_TTL_NON_FOLLOWER = 3600         # un non-follower peut follow pendant le live
 OLLAMA_OPTIONS = {"num_predict": 150, "num_ctx": 4096}  # mêmes réglages que l'éval
@@ -54,6 +58,18 @@ def clean_answer(raw: str, bot_name: str) -> str:
     text = " ".join(text.split())
     text = re.sub(rf"^(?:{re.escape(bot_name)}|Bot|Assistant)\s*:\s*", "", text, flags=re.IGNORECASE)
     return text[:450].strip()
+
+
+def keep_bot_reply(text: str, created_at: int, author: str, now: datetime) -> bool:
+    """Réponse du bot « @pseudo … » : gardée si elle s'adresse à l'auteur du message et date de moins de
+    BOT_REPLY_WINDOW. Les messages du bot qui ne visent personne (annonces, commandes) restent."""
+    text = text.strip()
+    if not text.startswith("@"):
+        return True
+    cible = text[1:].split(maxsplit=1)[0].rstrip(",:;.!?") if len(text) > 1 else ""
+    if not author or cible.casefold() != author.lstrip("@").casefold():
+        return False
+    return now.timestamp() - created_at <= BOT_REPLY_WINDOW.total_seconds()
 
 
 @dataclass
@@ -142,11 +158,13 @@ class RepondeurV1:
         texte = " ".join((self.bot.storage.get_viewer_facts(viewer_id) or "").split())
         return neutralize(texte)[:RESUME_MAX_CHARS]
 
-    def _history(self, channel_id: str, live: LiveContext, now: datetime) -> list[ChatMessage]:
+    def _history(self, channel_id: str, live: LiveContext, now: datetime, author: str = "") -> list[ChatMessage]:
         since = live.started_at or (now - HISTORY_OFFLINE)
         rows = self.bot.storage.history_rows(channel_id, int(since.timestamp()), HISTORY_MAX_ROWS)
         out = []
         for r in rows:
+            if r["is_bot"] and not keep_bot_reply(r["text"] or "", r["created_at"], author, now):
+                continue
             roles = {"bot"} if r["is_bot"] else set(filter(None, (r["roles"] or "").split(",")))
             out.append(ChatMessage(
                 author=r["viewer"] or "viewer",
@@ -201,7 +219,7 @@ class RepondeurV1:
             emotes=self.chaine.emotes,
             now=now,
             profiles=profiles,
-            history=self._history(channel_id, live, now),
+            history=self._history(channel_id, live, now, auteur.name),
             author=auteur.name,
             message=neutralize(message),
             category=live.category if live.started_at else None,
