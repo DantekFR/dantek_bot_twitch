@@ -31,6 +31,10 @@ BOT_REPLY_WINDOW = timedelta(minutes=5)
 FOLLOW_TTL_FOLLOWER = 24 * 3600        # cache de la date de follow
 FOLLOW_TTL_NON_FOLLOWER = 3600         # un non-follower peut follow pendant le live
 OLLAMA_OPTIONS = {"num_predict": 150, "num_ctx": 4096}  # mêmes réglages que l'éval
+# Réponse identique à une réponse du bot déjà dans l'historique (« encore un stp » du 04/12) : une seule nouvelle
+# tentative, avec un peu de hasard. La température 0 donne sinon toujours la même phrase.
+TEMPERATURE_REPRISE = 0.8
+_REPONSE_BOT = re.compile(r"^\[\d\d:\d\d\] .+? \(bot\) : (?:@\S+\s+)?(.*)$", re.M)
 RESUME_MAX_CHARS = 360  # une à deux phrases + faits récents datés : le bloc des profils est plafonné à 600 tokens
 
 # Jetons de contrôle (Ministral / Mistral, Gemma, Qwen) : écrits en toutes lettres dans un message, ils
@@ -58,6 +62,20 @@ def clean_answer(raw: str, bot_name: str) -> str:
     text = " ".join(text.split())
     text = re.sub(rf"^(?:{re.escape(bot_name)}|Bot|Assistant)\s*:\s*", "", text, flags=re.IGNORECASE)
     return text[:450].strip()
+
+
+def _cle_reponse(texte: str) -> str:
+    """Réponse ramenée à ses mots (sans casse, ponctuation ni mention) pour repérer une répétition."""
+    texte = re.sub(r"^@\S+\s+", "", texte.strip())
+    return " ".join(re.findall(r"\w+", texte.casefold()))
+
+
+def deja_repondu(answer: str, messages: list[dict]) -> bool:
+    """La réponse reprend mot pour mot une réponse du bot présente dans l'historique du prompt."""
+    cle = _cle_reponse(answer)
+    if not cle or not messages:
+        return False
+    return any(_cle_reponse(m) == cle for m in _REPONSE_BOT.findall(messages[-1].get("content", "")))
 
 
 def keep_bot_reply(text: str, created_at: int, author: str, now: datetime) -> bool:
@@ -235,8 +253,36 @@ class RepondeurV1:
     # --- Modèle ---
 
     async def ask(self, messages: list[dict]) -> str | None:
+        answer = await self._ask(messages, self.temperature)
+        if answer and deja_repondu(answer, messages):
+            LOGGER.info("IA : réponse déjà donnée, nouvelle tentative")
+            autre = await self._ask(messages, TEMPERATURE_REPRISE)
+            if autre and not deja_repondu(autre, messages):
+                return autre
+        return answer
+
+    async def garder_charge(self) -> None:
+        """Recharge le modèle s'il n'est plus en mémoire sur le serveur Ollama (le Deck).
+
+        keep_alive=-1 ne suffit pas : le 04/12, le modèle était déchargé et la 1re réponse a pris 25 s (13 s de
+        chargement + 12 s de prompt). Appelé toutes les 2 min par la boucle de contexte du bot."""
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(f"{self.url}/api/ps", timeout=aiohttp.ClientTimeout(total=5)) as r:
+                    charges = [m.get("name", "") for m in (await r.json()).get("models", [])] if r.status == 200 else None
+                if charges is None or any(n.split(":")[0] == self.model.split(":")[0] for n in charges):
+                    return
+                t = time.time()
+                async with session.post(f"{self.url}/api/generate", json={"model": self.model, "keep_alive": -1},
+                                        timeout=aiohttp.ClientTimeout(total=60)) as r:
+                    await r.read()
+                LOGGER.info("IA : modèle %s rechargé sur le serveur (%.1f s)", self.model, time.time() - t)
+        except Exception as exc:
+            LOGGER.debug("Préchargement du modèle : %s", exc)
+
+    async def _ask(self, messages: list[dict], temperature: float) -> str | None:
         payload = {"model": self.model, "messages": messages, "stream": False,
-                   "options": {**OLLAMA_OPTIONS, "temperature": self.temperature}, "keep_alive": -1}
+                   "options": {**OLLAMA_OPTIONS, "temperature": temperature}, "keep_alive": -1}
         if any(k in self.model.lower() for k in ("qwen", "gemma")):
             payload["think"] = False  # modèles à réflexion : désactivée (comme au banc)
         t = time.time()
