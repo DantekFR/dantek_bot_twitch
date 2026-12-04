@@ -108,6 +108,39 @@ async def test_le_streamer_n_a_pas_de_profil(bot):
     assert inp.profiles == []
 
 
+@pytest.mark.asyncio
+async def test_nom_dit_au_micro_puis_question_enchainee(bot):
+    """01/12 : « Il y a Pixel Nomade TV… » puis « il me semblait que c'était son anniversaire » (sans nom)."""
+    db = bot.storage
+    db.set_follow("77", "2026-11-04T13:27:20Z")
+    db.log_chat_message_v1(CH, "77", "pixel_nomadetv", "salut", set(), 0)
+    db.set_viewer_facts("77", "pixel_nomadetv", "Le 30/11 : fête son anniversaire le 1er.")
+    r = rep(bot)
+    dantek = Auteur(CH, "DanTekFR", {"broadcaster"})
+    inp = await r.build_inputs(dantek, "@Dantekos_Bot Tu sais quel jour on est pour Pixel Nomade TV ?", CH)
+    assert [p.name for p in inp.profiles] == ["pixel_nomadetv"]
+    inp = await r.build_inputs(dantek, "@Dantekos_Bot Il me semblait que dans le résumé, c'était son anniversaire.", CH)
+    assert [p.name for p in inp.profiles] == ["pixel_nomadetv"]
+    assert "anniversaire" in inp.profiles[0].summary
+    # un autre auteur ne profite pas de la reprise
+    inp = await r.build_inputs(Auteur("5", "Luna", set()), "@Dantekos_Bot c'était son anniversaire ?", CH)
+    assert inp.profiles == []
+
+
+@pytest.mark.asyncio
+async def test_question_enchainee_expire(bot):
+    import dantek_bot_twitch.ia.repondeur as mod
+    bot.storage.set_follow("77", "2026-11-04T13:27:20Z")
+    bot.storage.log_chat_message_v1(CH, "77", "pixel_nomadetv", "salut", set(), 0)
+    r = rep(bot)
+    dantek = Auteur(CH, "DanTekFR", {"broadcaster"})
+    await r.build_inputs(dantek, "@Dantekos_Bot salue Pixel Nomade TV", CH)
+    quand, cites = r._derniers_cites[CH]
+    r._derniers_cites[CH] = (quand - mod.SUITE_CITES - 1, cites)
+    inp = await r.build_inputs(dantek, "@Dantekos_Bot c'était son anniversaire ?", CH)
+    assert inp.profiles == []
+
+
 def test_journal_et_correction(bot):
     db = bot.storage
     i = db.log_ia_echange(CH, "42", "Moustik", "chat", "dantek-gemma4-v0-q5",
