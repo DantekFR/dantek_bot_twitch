@@ -127,21 +127,6 @@
     animation: rebond .7s ease-in-out infinite alternate; }
   @keyframes rebond { from { transform: translateY(0); } to { transform: translateY(6px); } }
 
-  /* --- Classement : trois lignes, sans blocs --- */
-  #classement { position: absolute; top: 44px; left: 52px; width: 380px; text-align: left; visibility: hidden;
-    text-shadow: var(--ombre); will-change: transform, opacity; }
-  /* top 3 des correcteurs : les pseudos seuls, sans fond (affiché 1 minute quand quelqu'un tape !vote) */
-  #classement ol { list-style: none; margin: 0; padding: 0; }
-  #classement li { font-size: 28px; font-weight: 700; font-style: italic; line-height: 1.35; white-space: nowrap; }
-  #classement li .rang { color: var(--accent); font-size: 20px; margin-right: 10px; vertical-align: 2px; }
-  body.dev #classement li .rang { font-family: var(--code); font-style: normal; }
-  /* titre : qu'on comprenne que c'est le classement des corrections (!corrige) */
-  #classement .titre-c { font-size: 20px; font-weight: 800; font-style: italic; letter-spacing: .18em; color: var(--accent);
-    white-space: nowrap; }
-  #classement .aide-c { font-size: 17px; font-weight: 600; color: #d3d8dd; margin: 2px 0 8px; white-space: nowrap; }
-  #classement .aide-c b { color: var(--texte); }
-  body.dev #classement .titre-c { font-family: var(--code); font-style: normal; letter-spacing: 0; font-size: 19px; }
-  body.dev #classement .aide-c { font-family: var(--code); font-size: 15px; color: #9fb2d4; }
   /* --- Scène DISCUSSION (?elements=chat,derniers) : chat permanent à droite, derniers follow / sub / sub offert --- */
   #chat { position: absolute; left: 1362px; top: 56px; width: 520px; height: 800px; display: none; }
   #derniers { position: absolute; left: 1362px; top: 880px; width: 520px; height: 128px; display: none; }
@@ -219,7 +204,6 @@
   <div id="alerte"></div>
 </div>
 <div id="carte"></div>
-<div id="classement"><div class="titre-c" id="titre-c"></div><div class="aide-c" id="aide-c"></div><ol id="top"></ol></div>
 <div id="chat"></div>
 <div id="derniers"></div>
 
@@ -234,8 +218,7 @@
   }
   const DEV = (AUTO ? universBot() : P.get("univers")) === "dev";
   document.body.classList.add(DEV ? "dev" : "gaming");
-  const elements = (P.get("elements") || "alertes,carte,classement").split(",");
-  const classementToujours = P.get("classement") === "toujours";
+  const elements = (P.get("elements") || "alertes,carte").split(",");
   const avecSon = P.get("son") !== "0";
   const $ = id => document.getElementById(id);
   const Z = $("alerte");
@@ -747,36 +730,6 @@
       .set(c, { visibility: "hidden" });
   }
 
-  // ---------- Classement des correcteurs ----------
-  let minuteurPanneau = null;
-  function montrerPanneau(secondes) {
-    if (!elements.includes("classement")) return;
-    const p = $("classement");
-    if (p.style.visibility !== "visible") {
-      gsap.set(p, { visibility: "visible" });
-      gsap.fromTo(p, { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: .5, ease: "power3.out" });
-    }
-    clearTimeout(minuteurPanneau);
-    if (!classementToujours) minuteurPanneau = setTimeout(() => gsap.to(p, { opacity: 0, x: -20, duration: .4,
-      ease: "power2.in", onComplete: () => gsap.set(p, { visibility: "hidden" }) }), secondes * 1000);
-  }
-  // titre du top 3 : gaming en capitales, dev en commentaire de terminal
-  $("titre-c").textContent = DEV ? "# top 3 des correcteurs" : "TOP 3 DES CORRECTEURS";
-  $("aide-c").innerHTML = DEV ? "// <b>!corrige</b> quand Dantekos se trompe" : "<b>!corrige</b> quand Dantekos se trompe";
-  function classement(c, evt) {
-    const ol = $("top"); ol.innerHTML = "";
-    c.top.forEach((p, i) => {
-      const li = document.createElement("li");
-      li.innerHTML = `<span class="rang">${i + 1}</span><span class="n"></span>`;
-      li.querySelector(".n").textContent = p.nom; ol.appendChild(li);
-    });
-    // affiché seulement quand quelqu'un tape !vote (1 minute), et seulement s'il y a déjà des correcteurs
-    if (c.top.length && (classementToujours || (evt && evt.evenement === "top3"))) {
-      montrerPanneau(evt && evt.duree ? evt.duree : 60);
-      gsap.fromTo("#top li", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: .4, ease: "power3.out", stagger: .12 });
-    }
-  }
-
   // ---------- Scène DISCUSSION : chat permanent + derniers follow / sub / sub offert qui tournent ----------
   const CHAT = elements.includes("chat"), DERNIERS = elements.includes("derniers");
   const heure = () => new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -944,7 +897,6 @@
       const m = JSON.parse(e.data);
       if (m.apercu && P.get("apercu") !== "1") return;  // essai « aperçu seulement » : pas sur le stream
       if (m.type === "parle") parle(m);
-      if (m.type === "classement") classement(m.classement, m.evenement ? m : null);
       if (m.type === "alerte") alerte(m);
       if (m.type === "chat") ligneChat(m);
       if (m.type === "chat_retire") retirerChat(m);
@@ -954,27 +906,23 @@
     es.onerror = () => { ceLui.close(); if (es === ceLui) { es = null; setTimeout(connecter, 3000); } };
   }
 
-  // ?demo=anime : tout le catalogue, puis la carte et le classement ; ?demo=<genre>&nombre=N&mois=M : une alerte en boucle
+  // ?demo=anime : tout le catalogue, puis la carte ; ?demo=<genre>&nombre=N&mois=M : une alerte en boucle
   const demo = P.get("demo");
   const EX_PARLE = { texte: "Ce soir c'est Sons of the Forest, en mode normal : on explore, on ne fait pas la course.",
     duree: 5, mode: "repondre", auteur: "Moustik", question: "c'est quoi le jeu ce soir ?" };
-  const EX = { corrections: 17, top: [{ nom: "Moustik", votes: 9 }, { nom: "Kiwi_Rouge", votes: 6 }, { nom: "LaCanardeuse", votes: 2 }] };
   if (demo === "anime") {
     [{ genre: "follow", nom: "Kiwi_Rouge" }, { genre: "sub", nom: "Moustik" }, { genre: "resub", nom: "LaCanardeuse", mois: 14 },
      { genre: "bits", nom: "Moustik", nombre: 1500 }, { genre: "raid", nom: "Pixel_Nomade", nombre: 42 },
      { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 20 }, { genre: "cadeau", nom: "Moustik", nombre: 100 }].forEach(alerte);
-    setTimeout(() => { parle(EX_PARLE);
-      classement(EX, { evenement: "top3", duree: 60 }); }, 42000);
+    setTimeout(() => parle(EX_PARLE), 42000);
   } else if (demo === "discussion") {
     majDerniers({ follow: { nom: "Kiwi_Rouge" }, sub: { nom: "LaCanardeuse", mois: 14 }, cadeau: { nom: "Moustik", nombre: 5 } });
     if (PASSAGE) setTimeout(() => majDerniers({ ...derniers, sub: { nom: "Pixel_Nomade", mois: 1 } }), 2000);   // essai d'un nouveau sub
     [["Moustik", "#FF4500", "salut DanTek ! ça parle de quoi ce soir ?"], ["Kiwi_Rouge", "#1E90FF", "le stinger entre les scènes est trop propre"],
      ["LaCanardeuse", "#9ACD32", "on veut le retour de la soirée The Forest"], ["Pixel_Nomade", "#8A2BE2", "première fois ici, bonsoir tout le monde"],
-     ["dantekos_bot", "#10B981", "@Pixel_Nomade bienvenue ! Tape !vote pour donner ton avis sur mes réponses."],
+     ["dantekos_bot", "#10B981", "@Pixel_Nomade bienvenue ! Si je me trompe, réponds-moi avec !corrige."],
      ["Moustik", "#FF4500", "GG pour le tournoi de LLM"], ["Kiwi_Rouge", "#1E90FF", "le petit modèle en local c'était fou"]]
       .forEach(([nom, couleur, t], i) => ligneChat({ id: "d" + i, nom, couleur, morceaux: [{ t }] }, EPHEMERE));
-  } else if (demo === "top3") {
-    classement(EX, { evenement: "top3", duree: 60 });
   } else if (demo === "parle" || demo === "lire") {
     const m = demo === "lire" ? { texte: "coucou le stream, bonne soirée à tous !", duree: 3, mode: "lire", auteur: "Moustik" } : EX_PARLE;
     parle(m); setInterval(() => parle(m), 12000);
@@ -983,7 +931,6 @@
     alerte(a); setInterval(() => alerte(a), 12000);
   } else {
     connecter();
-    if (classementToujours) montrerPanneau(0);
   }
 </script>
 </body>

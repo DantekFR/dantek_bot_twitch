@@ -87,7 +87,7 @@ class Bot(commands.AutoBot):
             await self._subscribe_chat(self.config.owner_id)
         self._refresh_task = asyncio.create_task(self._token_refresh_loop())
         self._stream_context_task = asyncio.create_task(self._stream_context_loop())
-        # Page d'overlay pour OBS (OVERLAY=1) : carte « Dantekos parle », classement des correcteurs
+        # Page d'overlay pour OBS (OVERLAY=1) : carte « Dantekos parle », alertes, chat
         self.overlay = None
         if os.getenv("OVERLAY") == "1":
             from dantek_bot_twitch.overlay.serveur import Overlay
@@ -111,19 +111,6 @@ class Bot(commands.AutoBot):
                 await self.commandes_perso.demarrer()
             except Exception as exc:
                 LOGGER.error("Commandes perso non démarrées : %s", exc)
-        # Page de vote en ligne (Cloudflare) : envoi des corrections, récupération des votes (VOTE_URL + VOTE_CLE)
-        self.vote_en_ligne = None
-        if self.storage is not None:
-            from dantek_bot_twitch.modules.vote_en_ligne import VoteEnLigne
-            self.vote_en_ligne = VoteEnLigne(self)
-            self.vote_en_ligne.demarrer()
-            if self.vote_en_ligne.actif and self.overlay is None:
-                # sans overlay, il faut quand même suivre la modération : un message supprimé n'est pas publié
-                from dantek_bot_twitch.overlay.alertes import abonner_moderation
-                try:
-                    await abonner_moderation(self)
-                except Exception as exc:
-                    LOGGER.error("Suivi de la modération non démarré : %s", exc)
         # Demandes orales du streamer (VOIX=1, nécessite IA_PROMPT=v1)
         self.oral = None
         if os.getenv("VOIX") == "1":
@@ -156,8 +143,6 @@ class Bot(commands.AutoBot):
             self.oral.arreter()
         if getattr(self, "commandes_perso", None) is not None:
             self.commandes_perso.arreter()
-        if getattr(self, "vote_en_ligne", None) is not None:
-            self.vote_en_ligne.arreter()
         if getattr(self, "overlay", None) is not None:
             await self.overlay.arreter()
         if self.storage is not None:

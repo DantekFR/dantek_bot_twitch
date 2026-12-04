@@ -4,7 +4,7 @@ Servie par le serveur de l'overlay (OVERLAY=1). Accès limité aux adresses de A
 l'ordinateur du bot ; ajouter l'IP d'un autre PC si besoin), comme les essais /overlay/test. Ne jamais ouvrir ce port sur Internet.
 
 Ce qu'elle permet : état du bot et du live, aperçu de l'overlay (gaming / dev), essai de chaque alerte et de la
-fenêtre « Dantekos parle », faire parler Dantekos ou lui poser une question, classement et corrections de la semaine,
+fenêtre « Dantekos parle », faire parler Dantekos ou lui poser une question, corrections de la semaine,
 récompenses de points (activer, mettre en pause, coût), réglages (lecture seule, sans secrets) et journal.
 Bouton « Lancer / Arrêter la voix » : le bot passe par l'agent de la voix (outils_pc/agent_voix.py, sur la machine
 du serveur de voix ; joint sur 127.0.0.1:8180, par un tunnel SSH si elle est ailleurs ; AGENT_VOIX_URL).
@@ -30,7 +30,7 @@ REGLAGES = ("IA_PROMPT", "OLLAMA_URL", "OLLAMA_MODEL", "IA_TEMPERATURE", "VOIX",
             "VOIX_CHAT", "WHISPER_URL", "TTS_URL", "RECOMPENSE_VOIX", "RECOMPENSE_COUT", "RECOMPENSE_LIRE_COUT",
             "RECOMPENSE_COOLDOWN", "RECOMPENSE_MAX_CARACTERES", "RECOMPENSE_FILTRE", "RECOMPENSE_CHAT", "COMMANDES_PERSO",
             "COMMANDE_PERSO_TITRE", "COMMANDE_PERSO_COUT", "COMMANDE_PERSO_JOURS", "COMMANDE_PERSO_DELAI", "OVERLAY",
-            "OVERLAY_PORT", "OVERLAY_ALERTES", "CORRIGE_DELAI", "VOTE_DELAI", "VOTE_URL", "ADMIN_IPS")
+            "OVERLAY_PORT", "OVERLAY_ALERTES", "CORRIGE_DELAI", "ADMIN_IPS")
 AGENT_VOIX = os.getenv("AGENT_VOIX_URL", "http://127.0.0.1:8180")
 SECRET = re.compile(r"(?i)(access_token|refresh_token|client_secret|password|mot de passe|oauth:|bearer)\S*[\s=:\"']*\S+")
 
@@ -122,7 +122,7 @@ class Admin:
         r.add_post("/admin/api/demander", self.demander)
         r.add_get("/admin/api/voix", self.voix_serveur)
         r.add_post("/admin/api/voix", self.voix_serveur)
-        r.add_get("/admin/api/classement", self.classement)
+        r.add_get("/admin/api/corrections", self.corrections)
         r.add_get("/admin/api/echanges", self.echanges)
         r.add_get("/admin/api/recompenses", self.recompenses)
         r.add_post("/admin/api/recompenses/{rid}", self.modifier_recompense)
@@ -169,9 +169,7 @@ class Admin:
             "recompenses": {"actif": rec is not None, "modes": sorted(set((getattr(rec, "modes", {}) or {}).values())),
                             "dans_le_chat": bool(rec.dans_le_chat) if rec is not None else None},
             "overlay": {"pages": self.overlay.pages_ouvertes, "alertes": os.getenv("OVERLAY_ALERTES") == "1"},
-            "vote": {"actif": bool(getattr(getattr(b, "vote_en_ligne", None), "actif", False)),
-                     "url": os.getenv("VOTE_URL", ""), "erreur": getattr(getattr(b, "vote_en_ligne", None), "erreur", "")},
-            "classement": self.overlay.classement(),
+            "corrections": self._nombre_corrections(),
         })
 
     async def voix_serveur(self, request: web.Request) -> web.Response:
@@ -262,15 +260,24 @@ class Admin:
             self.overlay.parle(reponse, max(2.0, len(reponse) / 14), mode="oral", auteur=nom, question=question)
         return web.json_response({"reponse": reponse, "secondes": round(time.time() - t0, 1)})
 
-    # --- classement et échanges ---
+    # --- corrections et échanges ---
 
-    async def classement(self, request: web.Request) -> web.Response:
+    def _nombre_corrections(self) -> int:
+        from dantek_bot_twitch.overlay.serveur import debut_semaine
+
+        storage = getattr(self.bot, "storage", None)
+        try:
+            return storage.nombre_corrections(debut_semaine()) if storage is not None else 0
+        except Exception:
+            return 0
+
+    async def corrections(self, request: web.Request) -> web.Response:
+        """Corrections de la semaine (!corrige), à relire par DanTek pour le dataset d'entraînement."""
         from dantek_bot_twitch.overlay.serveur import debut_semaine
 
         storage = getattr(self.bot, "storage", None)
         corrections = storage.corrections_depuis(debut_semaine(), 100) if storage is not None else []
-        return web.json_response({"classement": self.overlay.classement(), "corrections": corrections,
-                                  "debut_semaine": debut_semaine()})
+        return web.json_response({"corrections": corrections, "debut_semaine": debut_semaine()})
 
     async def echanges(self, request: web.Request) -> web.Response:
         storage = getattr(self.bot, "storage", None)
