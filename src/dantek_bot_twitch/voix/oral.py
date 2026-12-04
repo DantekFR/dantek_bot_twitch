@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass
 
 from dantek_bot_twitch.ia.repondeur import Auteur
+from dantek_bot_twitch.voix.texte_oral import texte_pour_la_voix
 from dantek_bot_twitch.voix import vban
 from dantek_bot_twitch.voix.audio import Prise, from_wav, resample, rms, to_mono, to_stereo, to_wav
 from dantek_bot_twitch.voix.stt import creer_stt
@@ -117,7 +118,7 @@ class Oral:
         quelle question, quel mode (repondre, lire, oral) pour la fenêtre."""
         if not self.emetteur:
             return False
-        audio, _ = await self.tts.dire(texte)
+        audio, _ = await self.tts.dire(texte_pour_la_voix(texte))  # l'écran garde le texte d'origine
         if not audio:
             return False
         await self._jouer(audio, affiche if affiche is not None else texte, **contexte)
@@ -170,7 +171,7 @@ class Oral:
                     self.bot.storage.log_chat_message_v1(owner, str(self.bot.config.bot_id), rep.chaine.bot_name,
                                                          envoi, {"bot"}, 0, True)
         rep.journaliser(owner, owner, nom, "oral", msgs, reponse, message_id=envoye)
-        audio, t_tts = await self.tts.dire(reponse)
+        audio, t_tts = await self.tts.dire(texte_pour_la_voix(reponse))
         mesures["tts_s"] = round(t_tts, 2)
         mesures["avant_voix_s"] = round(time.time() - t0, 2)
         if audio and self.emetteur:
