@@ -321,8 +321,8 @@ class ChatCommands(commands.Component):
 
     @commands.command(name="vote")
     async def cmd_vote(self, ctx: commands.Context, *, argument: str = "") -> None:
-        """Avec la page de vote en ligne (VOTE_URL) : !vote donne seulement le lien et montre le top 3 à l'écran
-        pendant 1 minute ; le lien n'est posté qu'une fois toutes les 30 s (pas de pollution du chat).
+        """Avec la page de vote en ligne (VOTE_URL) : !vote donne seulement le lien ; il n'est posté qu'une fois toutes
+        les 30 s (pas de pollution du chat). Plus de top 3 à l'écran depuis le 04/12 (DanTek : « tout le monde s'en fiche »).
         Sans VOTE_URL : ancien vote dans le chat (!vote <n°>)."""
         url = os.getenv("VOTE_URL", "").strip()
         if url:
@@ -330,9 +330,6 @@ class ChatCommands(commands.Component):
             if maintenant - self._dernier_lien_vote < 30:
                 return
             self._dernier_lien_vote = maintenant
-            overlay = getattr(self.bot, "overlay", None)
-            if overlay is not None:
-                overlay.top3(60)
             await ctx.reply(f"Votez pour les meilleures corrections de la semaine ici : {url}")
             return
         roles, _ = self._roles(ctx.chatter)
