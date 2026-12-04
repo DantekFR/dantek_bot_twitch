@@ -97,3 +97,5 @@ def test_desactivable(monkeypatch):
 def test_erreurs_du_multi_subscribe():
     assert bp.erreurs(N(errors=[N(error="403 missing scope")])) == ["403 missing scope"]
     assert bp.erreurs(N(errors=[])) == [] and bp.erreurs(None) == []
+    assert bp.erreurs(N(errors=[N(error=N(status=409))])) == []
+    assert bp.erreurs(N(errors=[N(error="Conflict: subscription already exists")])) == []

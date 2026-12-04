@@ -88,8 +88,15 @@ def viewer_connu_dans(storage):
 
 
 def erreurs(res) -> list[str]:
-    """Refus d'un multi_subscribe de twitchio (il ne lève pas d'exception : les échecs sont dans res.errors)."""
-    return [str(getattr(e, "error", e)) for e in (getattr(res, "errors", None) or [])]
+    """Refus d'un multi_subscribe de twitchio (il ne lève pas d'exception : les échecs sont dans res.errors).
+    Un abonnement déjà existant (409, gardé par Twitch d'un démarrage à l'autre) n'est pas un refus."""
+    out = []
+    for e in getattr(res, "errors", None) or []:
+        err = getattr(e, "error", e)
+        if getattr(err, "status", None) == 409 or "already exists" in str(err):
+            continue
+        out.append(str(err))
+    return out
 
 
 async def abonner(bot) -> None:
