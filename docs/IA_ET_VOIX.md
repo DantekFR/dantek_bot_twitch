@@ -33,6 +33,7 @@ WHISPER_URL=http://192.168.1.38:8178  # whisper-server sur le Deck (service syst
 VOIX_GEMMA_MODEL=hf.co/unsloth/gemma-4-E4B-it-GGUF:Q4_K_M
 VOIX_MODE=appui                       # appui : bouton macro Voicemeeter qui active le flux VBAN ; continu : seuil
 VOIX_VBAN_ENTREE=BotMic               # flux VBAN du micro envoyé par Voicemeeter (PC fixe)
+VOIX_VBAN_COMMANDE=BotCmd             # 2e flux du micro (Alt+C) : commandes, jamais envoyées à l'IA ; vide = aucun
 VOIX_VBAN_SOURCE=<IP du PC fixe>
 VOIX_TTS=aucun                        # http quand le serveur OmniVoice tournera (TTS_URL=…)
 VOIX_VBAN_SORTIE=BotVoix              # voix du bot renvoyée vers Voicemeeter (puis OBS)
@@ -42,6 +43,15 @@ VOIX_CHAT=1                           # la réponse est aussi écrite dans le ch
 
 Chaîne : micro (Voicemeeter, VBAN) → prise → STT → IA (même prompt v1, le streamer « mentionne » le bot) → chat et
 TTS → VBAN → Voicemeeter → OBS. Chaque échange est chronométré dans le journal (STT, IA, TTS, total avant la voix).
+
+Deux touches, deux flux VBAN du même micro (même port, même source), chacun activé par un bouton de Voicemeeter
+Macro Buttons (raccourcis clavier globaux Alt+B et Alt+C) :
+- **Alt+B** (flux `BotMic`) : une question à l'IA. « Dantekos, lance un sondage : … » y reste reconnu (filet de
+  sécurité, avec des mots stricts).
+- **Alt+C** (flux `BotCmd`) : une commande au bot, qui ne part **jamais** à l'IA. Aujourd'hui les sondages
+  (« sondage : quel boss ensuite ? Le dragon ou la forteresse, 3 minutes », « fin du sondage », « annule le
+  sondage ») ; une phrase pas comprise, Dantekos répond « Je n'ai pas compris la commande. » et sa fenêtre montre ce
+  qu'il a entendu.
 
 - Tester sans micro : `uv run python scripts/essai_voix.py --stt whisper --stt gemma prise1.wav prise2.wav`.
 - Pas encore fait : serveur OmniVoice (`POST /tts {"text"}` → WAV), bloc oral dédié (prompt v2), TTS des bits.
@@ -224,10 +234,12 @@ du chat), puis le résultat pendant 12 s.
   `!sondage Quel boss ensuite ? Le dragon ou la forteresse` (durée par défaut `SONDAGE_DUREE=120`) ;
   `!sondage fin` (résultat tout de suite), `!sondage annule` (retiré, sans résultat). Le chat ne reçoit que les
   erreurs : le reste est dit par Dantekos.
-- Oral (Alt+B) : « Dantekos, lance un sondage : quel boss ensuite ? Le dragon ou la forteresse, pendant 3 minutes »,
-  « Dantekos, sondage sur le prochain boss, entre le dragon et la forteresse », « fin du sondage », « annule le
-  sondage ». La phrase est reconnue avant l'IA (`voix/oral.py`) : seuls des mots comme « Dantekos », « lance »,
-  « fais », « un » peuvent précéder « sondage », pour que « c'est quoi un sondage ? » reste une question pour l'IA.
+- Oral, touche des commandes (Alt+C, jamais envoyée à l'IA) : « sondage : quel boss ensuite ? Le dragon ou la
+  forteresse, 3 minutes », « je voudrais un sondage sur le prochain boss, entre le dragon et la forteresse »,
+  « fin du sondage », « annule le sondage ». La durée se dit à la fin (« 3 minutes », « pendant 30 secondes »).
+- Oral, touche des questions (Alt+B) : la phrase reste reconnue avant l'IA (`voix/oral.py`), mais seuls des mots
+  comme « Dantekos », « lance », « fais », « un » peuvent alors précéder « sondage », pour que « c'est quoi un
+  sondage ? » reste une question pour l'IA.
 - Limites de Twitch : question de 60 caractères, 2 à 5 choix de 25 caractères, 15 s à 30 min, chaîne affiliée.
 - Scope `channel:manage:polls` ajouté au lien de réautorisation du jeton streamer (`ban_partage.lien_autorisation()`) :
   sans lui, Dantekos dit qu'il n'a pas encore le droit de lancer des sondages et le journal donne le lien.

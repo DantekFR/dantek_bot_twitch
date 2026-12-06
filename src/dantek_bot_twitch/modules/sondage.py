@@ -10,8 +10,10 @@ Ce sont les vrais sondages de Twitch : le chat vote dans l'interface de Twitch, 
 Chat : !sondage Quel boss ensuite ? | Le dragon | La forteresse | 3 min
        (ou « !sondage Quel boss ensuite ? Le dragon ou la forteresse »)
        !sondage fin (résultat tout de suite)     !sondage annule (retiré, sans résultat)
-Oral : « Dantekos, lance un sondage : quel boss ensuite ? Le dragon ou la forteresse, pendant 3 minutes »
-       « Dantekos, fin du sondage »     « Dantekos, annule le sondage »
+Oral, Alt+C (touche des commandes, jamais envoyée à l'IA) : « sondage : quel boss ensuite ? Le dragon ou la forteresse,
+       3 minutes »     « fin du sondage »     « annule le sondage »
+Oral, Alt+B (touche des questions à l'IA, filet de sécurité) : « Dantekos, lance un sondage : … », « Dantekos, fin du
+       sondage » ; seuls des mots comme « Dantekos », « lance », « un » peuvent alors précéder « sondage ».
 Réglages (.env) : SONDAGES=0 coupe tout ; SONDAGE_DUREE=120 (secondes, de 15 à 1800 ; durée par défaut).
 """
 
@@ -35,6 +37,10 @@ NOMBRES = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "si
 RE_DUREE = re.compile(r"[,;.]?\s*\b(?:pendant|durant|sur|en|pour|durée(?:\s+de)?)\s+(\d+|" + "|".join(NOMBRES) +
                       r")\s*(minutes?|mn|min|secondes?|sec|s)\b\.?", re.IGNORECASE)
 RE_DUREE_SEULE = re.compile(r"(\d+|" + "|".join(NOMBRES) + r")\s*(minutes?|mn|min|secondes?|sec|s)", re.IGNORECASE)
+# durée dite à la fin, sans « pendant » : « … le dragon ou la forteresse, 3 minutes. » (pas « 5 minutes ou 10 minutes »,
+# ni « maintenant ou dans 5 minutes », qui sont des choix)
+RE_DUREE_FIN = re.compile(r"(?:[,;.]\s*|(?<!\bou)(?<!\bet)(?<!\bdans)\s+)\b(\d+|" + "|".join(NOMBRES) +
+                          r")\s*(minutes?|mn|min|secondes?|sec)\s*[.!]?\s*$", re.IGNORECASE)
 RE_SEPARATEURS = re.compile(r"\s*(?:[,;/]|\bou bien\b|\bou alors\b|\bou\b|\bsoit\b)\s*", re.IGNORECASE)
 RE_NUMERO_CHOIX = re.compile(r"\b(?:choix|réponse)\s*(?:n°|numéro)?\s*(?:\d|un|une|deux|trois|quatre|cinq|[a-e])\b\s*:?",
                              re.IGNORECASE)
@@ -101,7 +107,7 @@ def analyser(texte: str, duree: int | None = None) -> Demande:
     """Question, choix et durée d'un sondage écrit (« … ? A | B | 3 min ») ou dit (« … ? A ou B, pendant 3 minutes »)."""
     d = Demande(duree=duree or duree_defaut())
     t = " ".join((texte or "").replace("’", "'").split())
-    m = RE_DUREE.search(t)
+    m = RE_DUREE.search(t) or ("|" not in t and RE_DUREE_FIN.search(t))
     if m:
         n = int(m.group(1)) if m.group(1).isdigit() else NOMBRES[m.group(1).lower()]
         d.duree = max(15, min(1800, n * 60 if m.group(2).lower().startswith("m") else n))
@@ -146,8 +152,12 @@ def analyser(texte: str, duree: int | None = None) -> Demande:
     return d
 
 
-def analyser_oral(texte: str) -> tuple[str, Demande | None] | None:
-    """Phrase dite à Dantekos : ("lancer", demande), ("fin", None), ("annule", None) ; None si ce n'est pas un sondage."""
+def analyser_oral(texte: str, strict: bool = True) -> tuple[str, Demande | None] | None:
+    """Phrase dite à Dantekos : ("lancer", demande), ("fin", None), ("annule", None) ; None si ce n'est pas un sondage.
+
+    strict (Alt+B, la touche des questions à l'IA) : seuls des mots comme « Dantekos », « lance », « un » peuvent précéder
+    « sondage », pour que « c'est quoi un sondage ? » reste une question. Non strict (Alt+C, la touche des commandes) :
+    tout ce qui parle de sondage est une commande (« je voudrais un sondage : … »)."""
     t = " ".join((texte or "").replace("’", "'").split())
     m = re.search(r"\bsondages?\b", t, re.IGNORECASE)
     if not m:
@@ -156,13 +166,15 @@ def analyser_oral(texte: str) -> tuple[str, Demande | None] | None:
     apres = t[m.end():].strip()
     if len(avant) > 9:
         return None
-    if any(w in MOTS_ANNULE for w in avant) and all(w in AVANT_LANCER | MOTS_ANNULE for w in avant):
+    morceaux = [p for w in avant for p in w.split("-") if p]   # « annule-moi », « arrête-le »
+    if any(p in MOTS_ANNULE for p in morceaux) and (not strict or all(w in AVANT_LANCER | MOTS_ANNULE for w in avant)):
         return ("annule", None)
     fin_apres = re.match(r"^[\s,.]*(?:est\s+)?(?:termin|fini|fin\b|clos)", apres, re.IGNORECASE)
-    if (any(w in MOTS_FIN - {"du", "au", "la"} for w in avant) and all(w in AVANT_LANCER | MOTS_FIN for w in avant)) \
-            or (fin_apres and all(w in AVANT_LANCER for w in avant)):
+    fin_avant = any(p in MOTS_FIN - {"du", "au", "la"} for p in morceaux)
+    if (fin_avant and (not strict or all(w in AVANT_LANCER | MOTS_FIN for w in avant))) \
+            or (fin_apres and (not strict or all(w in AVANT_LANCER for w in avant))):
         return ("fin", None)
-    if not all(w in AVANT_LANCER for w in avant):
+    if strict and not all(w in AVANT_LANCER for w in avant):
         return None   # « c'est quoi un sondage ? » : une vraie question pour l'IA
     return ("lancer", analyser(apres))
 
@@ -362,9 +374,10 @@ class Sondages:
         self._taches.add(t)
         t.add_done_callback(self._taches.discard)
 
-    async def oral(self, texte: str) -> bool:
-        """Demande orale de DanTek (voix/oral.py) : True si c'était un sondage (l'IA ne répond pas)."""
-        a = analyser_oral(texte)
+    async def oral(self, texte: str, strict: bool = True) -> bool:
+        """Demande orale de DanTek (voix/oral.py) : True si c'était un sondage (l'IA ne répond pas).
+        strict=False pour la touche des commandes (Alt+C)."""
+        a = analyser_oral(texte, strict)
         if a is None:
             return False
         action, demande = a

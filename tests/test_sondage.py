@@ -1,4 +1,4 @@
-"""Sondages Twitch : !sondage et demandes orales (Alt+B), analyse de la phrase, résultat dit par Dantekos."""
+"""Sondages Twitch : !sondage et demandes orales (Alt+C, et Alt+B en filet), analyse de la phrase, résultat dit par Dantekos."""
 
 import asyncio
 from types import SimpleNamespace
@@ -93,6 +93,26 @@ def test_lancer_puis_resultat(monkeypatch):
     asyncio.run(scenario())
     assert dits == ["Fin du sondage : La forteresse, avec 75 % des votes."]
     assert ecran[0]["etat"] == "en_cours" and ecran[-1]["etat"] == "fini" and ecran[-1]["total"] == 8
+
+
+def test_touche_des_commandes():
+    """Alt+C : tout ce qui parle de sondage est une commande ; durée dite à la fin sans « pendant »."""
+    phrase = "Je voudrais un sondage : quel jeu demain ? Crimson ou Sons of the Forest, 3 minutes."
+    assert sondage.analyser_oral(phrase) is None   # Alt+B : ressemble à une phrase pour l'IA
+    action, d = sondage.analyser_oral(phrase, strict=False)
+    assert action == "lancer" and d.choix == ["Crimson", "Sons of the Forest"] and d.duree == 180
+    assert sondage.analyser_oral("Bon, on arrête le sondage", strict=False) == ("fin", None)
+    assert sondage.analyser_oral("Bon, on arrête le sondage") == ("fin", None)
+    assert sondage.analyser_oral("Vas-y supprime-moi ce sondage", strict=False) == ("annule", None)
+    assert sondage.analyser_oral("Lance un vote", strict=False) is None
+    _, d = sondage.analyser_oral("Je voudrais un sondage sur le prochain boss, entre le dragon et la forteresse", strict=False)
+    assert d.question == "Le prochain boss ?" and d.choix == ["Le dragon", "La forteresse"]
+    # « 5 minutes ou 10 minutes », « dans 5 minutes » : ce sont des choix, pas la durée
+    assert sondage.analyser("On joue combien ? 5 minutes ou 10 minutes").choix == ["5 minutes", "10 minutes"]
+    d = sondage.analyser("La pause ? Maintenant ou dans 5 minutes")
+    assert d.choix == ["Maintenant", "Dans 5 minutes"] and d.duree == sondage.duree_defaut()
+    d = sondage.analyser("Quel boss ? Le dragon ou la forteresse 3 minutes")
+    assert d.choix == ["Le dragon", "La forteresse"] and d.duree == 180
 
 
 def test_oral_ne_touche_pas_aux_questions():

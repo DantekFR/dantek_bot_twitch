@@ -49,6 +49,22 @@ async def test_vban_par_le_reseau():
     assert b"".join(recus) == pcm
 
 
+@pytest.mark.asyncio
+async def test_vban_deux_flux_sur_le_meme_port():
+    """Alt+B (BotMic, questions à l'IA) et Alt+C (BotCmd, commandes) : deux flux sur le même port, bien séparés."""
+    micro, cmd = [], []
+    tr = await vban.ecouter({"BotMic": lambda pcm, r, c: micro.append(pcm), "BotCmd": lambda pcm, r, c: cmd.append(pcm)},
+                            port=16981, host="127.0.0.1")
+    a, b, c = (vban.Emetteur("127.0.0.1", nom, port=16981) for nom in ("BotMic", "botcmd", "Autre"))
+    pcm_a, pcm_b = sinus(2400), sinus(2400, f=880.0)
+    await a.envoyer(pcm_a, 48000, 1)
+    await b.envoyer(pcm_b, 48000, 1)
+    await c.envoyer(sinus(256), 48000, 1)   # flux inconnu : ignoré
+    await asyncio.sleep(0.1)
+    a.fermer(); b.fermer(); c.fermer(); tr.close()
+    assert b"".join(micro) == pcm_a and b"".join(cmd) == pcm_b
+
+
 def test_prise_appui_fin_quand_le_flux_s_arrete():
     p = Prise(mode="appui", fin_silence=0.5)
     bloc = sinus(480)  # 10 ms à 48 kHz
