@@ -276,8 +276,20 @@ class Overlay:
         if genre == "fumee":  # fumée au-dessus de la tête, comme la récompense de points
             self.fumee(nom)
             return None
+        if genre == "serie":  # série de visionnage lue par Dantekos (voix seulement, rien dans le chat)
+            series = getattr(self.bot, "series", None)
+            if series is None:
+                return "séries de visionnage coupées (SERIES=0)"
+            n = str(p.get("nombre", "") or "")
+            t = asyncio.ensure_future(series.traiter(nom, int(n) if n.isdigit() else 15,
+                                                     str(p.get("texte") or "Toujours là pour le live !")[:200],
+                                                     essai=True))
+            self._essais = getattr(self, "_essais", set())
+            self._essais.add(t)
+            t.add_done_callback(self._essais.discard)
+            return None
         if genre not in self.GENRES:
-            return f"genre parmi {', '.join(self.GENRES + ('parle', 'lire', 'fumee'))}"
+            return f"genre parmi {', '.join(self.GENRES + ('parle', 'lire', 'fumee', 'serie'))}"
         details = {}
         for k in ("nombre", "mois"):
             v = str(p.get(k, "") or "")

@@ -32,7 +32,7 @@ REGLAGES = ("IA_PROMPT", "OLLAMA_URL", "OLLAMA_MODEL", "IA_TEMPERATURE", "VOIX",
             "COMMANDE_PERSO_TITRE", "COMMANDE_PERSO_COUT", "COMMANDE_PERSO_JOURS", "COMMANDE_PERSO_DELAI", "OVERLAY",
             "OVERLAY_PORT", "OVERLAY_ALERTES", "CORRIGE_DELAI", "ADMIN_IPS", "PUBS", "PUB_SCENE",
             "PUB_AVANCE", "PUB_DUREE", "RELANCE", "RELANCE_MINUTES", "RELANCE_VOIX",
-            "RELANCE_SCENES")
+            "RELANCE_SCENES", "SERIES", "SERIES_MAX_CARACTERES")
 AGENT_VOIX = os.getenv("AGENT_VOIX_URL", "http://127.0.0.1:8180")
 SECRET = re.compile(r"(?i)(access_token|refresh_token|client_secret|password|mot de passe|oauth:|bearer)\S*[\s=:\"']*\S+")
 

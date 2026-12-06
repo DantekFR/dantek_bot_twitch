@@ -187,3 +187,10 @@ scopes précédents :
 une question au chat (message + voix et fenêtre de l'overlay si la voix est branchée). Rien sur les scènes PAUSE et
 FIN STREAM (scène signalée par l'overlay d'OBS). Origine : 01/12 au matin, 105 min sans message.
 Réglages : `RELANCE=0`, `RELANCE_MINUTES=20`, `RELANCE_VOIX=0` (chat seulement), `RELANCE_SCENES=PAUSE,FIN STREAM`.
+
+## Séries de visionnage (06/12)
+
+`modules/series.py`. Quand un viewer partage sa série de visionnage (notification du chat `watch_streak`), Dantekos
+dit à voix haute « Merci X pour ta série de N lives d'affilée ! X dit : … » avec le message du viewer (fenêtre
+« Dantekos lit ton message »). Pas d'alerte à l'écran (choix de DanTek). Sans voix : merci écrit dans le chat.
+Essai : `/overlay/test?genre=serie&nom=Moustik&nombre=15&texte=...` (voix seulement). `SERIES=0` coupe tout.

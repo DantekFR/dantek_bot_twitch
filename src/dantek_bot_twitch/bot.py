@@ -150,6 +150,11 @@ class Bot(commands.AutoBot):
         if relance.actif():
             self.relance = relance.Relance(self)
             self.relance.demarrer()
+        # Séries de visionnage partagées : Dantekos remercie à voix haute et lit le message (SERIES=0 pour couper)
+        self.series = None
+        from dantek_bot_twitch.modules import series
+        if series.actif():
+            self.series = series.Series(self)
 
     async def event_command_error(self, payload) -> None:
         """Commande inconnue de twitchio (ex. !capitaine, une commande perso des viewers) : pas une erreur."""
@@ -169,6 +174,8 @@ class Bot(commands.AutoBot):
             self.pubs.arreter()
         if getattr(self, "relance", None) is not None:
             self.relance.arreter()
+        if getattr(self, "series", None) is not None:
+            self.series.arreter()
         if getattr(self, "oral", None) is not None:
             self.oral.arreter()
         if getattr(self, "commandes_perso", None) is not None:
