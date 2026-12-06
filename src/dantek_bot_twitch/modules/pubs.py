@@ -8,8 +8,8 @@
 
 Twitch : POST /channels/commercial (scope channel:edit:commercial) et GET /channels/ads (channel:read:ads), avec le
 jeton « streamer ». Sans ces scopes : avertissement dans le journal avec le lien de réautorisation.
-Réglages (.env) : PUBS=0 coupe tout ; PUB_SCENE=PAUSE ; PUB_AVANCE=300 ; PUB_DUREE (secondes, 30 à 180 ; par défaut la
-durée de la prochaine pub prévue par Twitch, sinon 90).
+Réglages (.env) : PUBS=0 coupe tout ; PUB_SCENE=PAUSE ; PUB_AVANCE=300 ; PUB_DUREE=180 (secondes, 30 à 180 : 3 min,
+choix de DanTek le 06/12 ; une pub de 3 min repousse le plus loin les pubs automatiques).
 """
 
 import asyncio
@@ -47,14 +47,10 @@ def instant(valeur) -> float | None:
         return None
 
 
-def duree_pub(planning: dict | None) -> int:
-    """Durée de la pub lancée à la pause : PUB_DUREE, sinon celle de la prochaine pub prévue, sinon 90 s."""
-    choix = os.getenv("PUB_DUREE", "").strip()
-    if choix.isdigit():
-        d = int(choix)
-    else:
-        d = int((planning or {}).get("duration") or 0) or 90
-    return max(30, min(180, d))
+def duree_pub(planning: dict | None = None) -> int:
+    """Durée de la pub lancée à la pause : PUB_DUREE, 3 min par défaut (Twitch : 30 à 180 s)."""
+    choix = os.getenv("PUB_DUREE", "180").strip()
+    return max(30, min(180, int(choix) if choix.isdigit() else 180))
 
 
 def texte_duree(s: int) -> str:
