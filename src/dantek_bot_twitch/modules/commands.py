@@ -14,6 +14,12 @@ from dantek_bot_twitch.utils.ratelimit import Delai, en_clair
 
 # Commande de correction : le nouveau nom d'abord (06/12), puis l'ancien encore accepté
 PREFIXES_CORRECTION = ("!correction", "!corrige")
+# Réponses de !discord, !love, !redonnelargent (aussi à la voix, touche des commandes : voix/commandes_orales.py)
+TEXTES_FIXES = {
+    "discord": "Voici l'adresse du Discord : discord.gg/KEPpFSEMFY",
+    "love": "dantekfLove Derrière chaque grand streamer se cache une femme exceptionnelle… qui attend toujours qu'il éteigne son PC. dantekfLOL",
+    "redonnelargent": "@DanTekFR ne rembourse rien il a une famille à nourrir",
+}
 
 LOGGER = logging.getLogger("Commands")
 
@@ -441,15 +447,17 @@ class ChatCommands(commands.Component):
     async def cmd_refuse(self, ctx: commands.Context, *, nom: str = "") -> None:
         await self._valider_commande(ctx, nom, False)
 
-    @commands.command(name="commandes")
-    async def cmd_commandes(self, ctx: commands.Context) -> None:
-        """Liste des commandes texte créées par les viewers (actives)."""
+    def texte_commandes(self) -> str:
+        """Liste des commandes texte créées par les viewers (actives) : !commandes, et à la voix (Alt+C)."""
         storage = getattr(self.bot, "storage", None)
         actives = storage.liste_commandes() if storage is not None else []
         if not actives:
-            await ctx.reply("Aucune commande perso active. Crée la tienne avec tes points de chaîne !")
-            return
-        await ctx.reply("Commandes des viewers : " + " ".join(f"!{c['nom']}" for c in actives[:25]))
+            return "Aucune commande perso active. Crée la tienne avec tes points de chaîne !"
+        return "Commandes des viewers : " + " ".join(f"!{c['nom']}" for c in actives[:25])
+
+    @commands.command(name="commandes")
+    async def cmd_commandes(self, ctx: commands.Context) -> None:
+        await ctx.reply(self.texte_commandes())
 
     @commands.command(name="correction", aliases=["corrige"])
     async def cmd_correction(self, ctx: commands.Context, *, texte: str = "") -> None:
@@ -527,13 +535,17 @@ class ChatCommands(commands.Component):
         roles, _ = self._roles(ctx.chatter)
         if not roles & {"broadcaster", "moderator"}:
             return
+        await ctx.reply(await self.texte_raid())
+
+    async def texte_raid(self) -> str:
+        """Réponse de !raid (aussi à la voix, Alt+C) : les chaînes suivies en live (modules/raid.py)."""
         from dantek_bot_twitch.modules import raid
 
         try:
-            await ctx.reply(await raid.reponse(self.bot))
+            return await raid.reponse(self.bot)
         except Exception as exc:
             LOGGER.warning("!raid : %s", exc)
-            await ctx.reply("Je n'arrive pas à lire les chaînes en live pour l'instant.")
+            return "Je n'arrive pas à lire les chaînes en live pour l'instant."
 
     @commands.command(name="sondage")
     async def cmd_sondage(self, ctx: commands.Context, *, texte: str = "") -> None:
@@ -560,22 +572,26 @@ class ChatCommands(commands.Component):
         else:
             sondages.dire_en_fond(phrase)
 
-    @commands.command(name="planning")
-    async def cmd_planning(self, ctx: commands.Context) -> None:
-        """Prochains lives : section [planning] de config/chaine.toml, relue à chaque fois (modules/planning.py)."""
+    def texte_planning(self) -> str:
+        """Prochains lives : section [planning] de config/chaine.toml, relue à chaque fois (modules/planning.py) ;
+        !planning, et à la voix (Alt+C)."""
         from dantek_bot_twitch.modules import planning
 
         texte = planning.texte_chat(planning.lire(self.bot.config.chaine_path))
-        await ctx.reply(texte or "Le planning n'est pas encore affiché, DanTek l'annonce en live.")
+        return texte or "Le planning n'est pas encore affiché, DanTek l'annonce en live."
+
+    @commands.command(name="planning")
+    async def cmd_planning(self, ctx: commands.Context) -> None:
+        await ctx.reply(self.texte_planning())
 
     @commands.command(name="discord")
     async def cmd_discord(self, ctx: commands.Context) -> None:
-        await ctx.reply("Voici l'adresse du Discord : discord.gg/KEPpFSEMFY")
+        await ctx.reply(TEXTES_FIXES["discord"])
 
     @commands.command(name="love")
     async def cmd_love(self, ctx: commands.Context) -> None:
-        await ctx.reply("dantekfLove Derrière chaque grand streamer se cache une femme exceptionnelle… qui attend toujours qu'il éteigne son PC. dantekfLOL")
+        await ctx.reply(TEXTES_FIXES["love"])
 
     @commands.command(name="redonnelargent")
     async def cmd_redonnelargent(self, ctx: commands.Context) -> None:
-        await ctx.reply("@DanTekFR ne rembourse rien il a une famille à nourrir")
+        await ctx.reply(TEXTES_FIXES["redonnelargent"])
