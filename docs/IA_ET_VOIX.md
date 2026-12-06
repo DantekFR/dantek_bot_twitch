@@ -204,3 +204,9 @@ Essai : `/overlay/test?genre=serie&nom=Moustik&nombre=15&texte=...` (voix seulem
 Section `[planning]` de `config/chaine.toml` : la commande `!planning` la relit à chaque fois, et la ligne
 `{planning}` des faits la donne à l'IA (lue au démarrage du bot). À mettre à jour chaque semaine ou dès qu'un projet
 est fini. Remplace les anciens faits « en live du lundi au vendredi », « Programme des lives » et « soirée du lundi ».
+
+## Commande !raid (06/12)
+
+`modules/raid.py`. Streamer et modos : `!raid` liste les chaînes suivies par DanTek qui sont en live (même univers dev
+ou gaming d'abord, `RAID_MAX=5`). Le bot propose, il ne lance pas le raid. Scope `user:read:follows` ajouté au lien
+de réautorisation du jeton streamer.

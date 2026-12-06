@@ -515,6 +515,20 @@ class ChatCommands(commands.Component):
         if sent:
             self._storage_call("log_exchange", None, vid, chatter_name, question, answer)
 
+    @commands.command(name="raid")
+    async def cmd_raid(self, ctx: commands.Context) -> None:
+        """Chaînes suivies en live, pour choisir le raid de fin (streamer et modos ; modules/raid.py)."""
+        roles, _ = self._roles(ctx.chatter)
+        if not roles & {"broadcaster", "moderator"}:
+            return
+        from dantek_bot_twitch.modules import raid
+
+        try:
+            await ctx.reply(await raid.reponse(self.bot))
+        except Exception as exc:
+            LOGGER.warning("!raid : %s", exc)
+            await ctx.reply("Je n'arrive pas à lire les chaînes en live pour l'instant.")
+
     @commands.command(name="planning")
     async def cmd_planning(self, ctx: commands.Context) -> None:
         """Prochains lives : section [planning] de config/chaine.toml, relue à chaque fois (modules/planning.py)."""
