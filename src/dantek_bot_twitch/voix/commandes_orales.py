@@ -77,6 +77,8 @@ supprime supprimer supprimez desactive desactiver desactivez retire retirer reti
 enleve enlever enlevez oublie oublier oubliez laisse laisser laissez prolonge prolonger prolongez
 attends attend attendez
 """.split())
+# Négations au sens strict : placées avant « sondage », la phrase ne va pas aux sondages (« annule pas le sondage »)
+NEGATIONS_PURES = {"pas", "ne", "n", "non", "nan", "jamais", "plus"}
 # Mots qui peuvent précéder « accepte » / « refuse », puis « correction »
 MOTS_AVANT_VALIDATION = MOTS_APPEL | {"ai", "c", "faut", "on"}
 MOTS_AVANT_CORRECTION = MOTS_AVANT_VALIDATION | {"petite", "nouvelle", "voici", "voila", "non", "mais", "attention",
@@ -236,6 +238,17 @@ def _apres_mot_cle(texte: str, regex: re.Pattern, avant: set[str]) -> re.Match |
     if m is None or not all(w in avant for w in a_plat(texte[:m.start()]).split()):
         return None
     return m
+
+
+def hors_sondage(texte: str) -> bool:
+    """Phrase qui ne doit pas aller aux sondages (voix/oral.py les essaie avant les autres commandes) : correction ou
+    accepte / refuse en tête, ou négation avant « sondage » (« annule pas le sondage », « ne lance pas de sondage »)."""
+    if (_apres_mot_cle(texte, RE_CORRECTION, MOTS_AVANT_CORRECTION) is not None
+            or _apres_mot_cle(texte, RE_VALIDATION, MOTS_AVANT_VALIDATION) is not None):
+        return True
+    mots = a_plat(texte).split()
+    i = next((k for k, m in enumerate(mots) if m.startswith("sondage")), None)
+    return i is not None and bool(NEGATIONS_PURES & set(mots[:i]))
 
 
 def _correction(reste: str) -> Demande | None:

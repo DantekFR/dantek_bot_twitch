@@ -214,7 +214,8 @@ class Oral:
         Dantekos dit qu'il n'a pas compris, et sa fenêtre montre ce qu'il a entendu."""
         mesures = {"texte": texte, "stt_s": round(t_stt, 2), "commande": None}
         sondages = getattr(self.bot, "sondages", None)
-        if sondages is not None and await sondages.oral(texte, strict=False):
+        # négation avant « sondage », correction ou accepte / refuse en tête : pas un sondage (commandes_orales)
+        if sondages is not None and not commandes_orales.hors_sondage(texte) and await sondages.oral(texte, strict=False):
             mesures["commande"] = "sondage"
             return mesures
         effet = await commandes_orales.traiter(self.bot, texte)
