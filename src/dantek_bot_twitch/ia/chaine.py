@@ -25,6 +25,7 @@ class ConfigChaine:
     categories: dict[str, dict] = field(default_factory=dict)
     surnoms: dict[str, str] = field(default_factory=dict)   # {surnom dit ou écrit: pseudo Twitch}, config/surnoms.toml
     jeu_solo: dict[str, str] = field(default_factory=dict)  # [jeu_solo] : nom, fait, fait_autre_jeu
+    planning: dict = field(default_factory=dict)            # [planning] : ligne « {planning} » et commande !planning
 
     def faits_du_live(self, categorie: str | None) -> list[str]:
         """Faits donnés au modèle : la ligne « {jeu_solo} » dépend du jeu du live.
@@ -45,10 +46,15 @@ class ConfigChaine:
             modele = self.jeu_solo.get("fait") or "" if nom else ""
         ligne = modele.replace("{jeu}", nom).strip()
         out = []
+        from dantek_bot_twitch.modules.planning import fait as fait_planning
+
         for fait in self.faits:
             if fait == "{jeu_solo}":
                 if ligne:
                     out.append(ligne)
+            elif fait == "{planning}":
+                if p := fait_planning(self.planning):
+                    out.append(p)
             else:
                 out.append(fait)
         return out
@@ -79,6 +85,7 @@ def load_chaine(path: Path) -> ConfigChaine:
         categories=dict(data.get("categories") or {}),
         surnoms=load_surnoms(path.parent / "surnoms.toml"),
         jeu_solo={str(k): str(v) for k, v in (data.get("jeu_solo") or {}).items()},
+        planning=dict(data.get("planning") or {}),
     )
 
 
