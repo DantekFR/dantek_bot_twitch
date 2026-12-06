@@ -77,6 +77,7 @@ class Overlay:
         self.bot = bot
         self.hote, self.port = hote, int(port)
         self._abonnes: set[asyncio.Queue] = set()
+        self._pages_fumee: set[asyncio.Queue] = set()  # sources « FUMEE » (overlay/fumee.html) connectées
         self._runner: web.AppRunner | None = None
         self._tache_follow: asyncio.Task | None = None
         self._chat: deque = deque(maxlen=30)   # derniers messages : une page rechargée retrouve le chat
@@ -242,7 +243,6 @@ class Overlay:
         app.router.add_get("/overlay/etat", self._etat)
         app.router.add_get("/overlay/test", self._test)
         app.router.add_get("/overlay/fumee", self._page_fumee)
-        app.router.add_post("/overlay/fumee", self._declencher_fumee)
         app.router.add_static("/overlay/media", MEDIA)
         Admin(self.bot, self).installer(app)  # interface de gestion : /admin
         return app
@@ -251,6 +251,11 @@ class Overlay:
     def pages_ouvertes(self) -> int:
         """Nombre de pages connectées (sources OBS, aperçus de l'interface)."""
         return len(self._abonnes)
+
+    @property
+    def pages_fumee(self) -> int:
+        """Nombre de sources « FUMEE » connectées (la récompense est remboursée s'il n'y en a aucune)."""
+        return len(self._pages_fumee)
 
     def essai(self, p) -> str | None:
         """Alerte ou fenêtre d'essai (rien n'est envoyé au chat). Renvoie un message d'erreur, ou None si c'est parti."""
@@ -267,8 +272,11 @@ class Overlay:
                            5.0, mode="repondre", auteur=nom, question=str(p.get("question") or "c'est quoi le jeu ce soir ?"),
                            apercu=apercu)
             return None
+        if genre == "fumee":  # fumée au-dessus de la tête, comme la récompense de points
+            self.fumee(nom)
+            return None
         if genre not in self.GENRES:
-            return f"genre parmi {', '.join(self.GENRES + ('parle', 'lire'))}"
+            return f"genre parmi {', '.join(self.GENRES + ('parle', 'lire', 'fumee'))}"
         details = {}
         for k in ("nombre", "mois"):
             v = str(p.get(k, "") or "")
@@ -308,11 +316,6 @@ class Overlay:
         return web.Response(text=FUMEE.read_text(encoding="utf-8"), content_type="text/html",
                             headers={"Cache-Control": "no-store"})
 
-    async def _declencher_fumee(self, request: web.Request) -> web.Response:
-        """POST /overlay/fumee : raccourci clavier du PC de DanTek (filtré par ADMIN_IPS)."""
-        self.fumee("DanTek")
-        return web.json_response({"ok": True, "pages": self.pages_ouvertes})
-
     async def _etat(self, request: web.Request) -> web.Response:
         return web.json_response({"univers": self.univers(), "derniers": self.derniers, "chat": list(self._chat)})
 
@@ -321,6 +324,8 @@ class Overlay:
         await rep.prepare(request)
         q: asyncio.Queue = asyncio.Queue()
         self._abonnes.add(q)
+        if request.query.get("page") == "fumee":
+            self._pages_fumee.add(q)
         try:
             while True:
                 try:
@@ -333,4 +338,5 @@ class Overlay:
             pass
         finally:
             self._abonnes.discard(q)
+            self._pages_fumee.discard(q)
         return rep
