@@ -1,11 +1,11 @@
 """Fumée au-dessus de la tête du streamer (idée de DanTek, 30/11/2026 ; « chauffer ma tête pour faire rire quand je
 suis en réflexion profonde », 05/12).
 
-La fumée est dessinée par overlay/fumee.html, une source OBS placée avec la caméra (scène « CAMERA + FUMÉE ») :
-elle joue quand le bot diffuse l'événement « fumee ». Deux déclencheurs :
-  - le streamer : POST /overlay/fumee (raccourci clavier du PC, machines de ADMIN_IPS seulement) ;
-  - les viewers : récompense de points « Fais chauffer la tête de DanTek », créée DÉSACTIVÉE (à activer dans le
-    tableau de bord Twitch), sans texte à saisir.
+La fumée est dessinée par overlay/fumee.html, une source OBS « FUMEE » posée sur la caméra : elle joue 10 s quand le
+bot diffuse l'événement « fumee » et suit la tête (suivi_tete.py sur le PC d'OBS). Un seul déclencheur, voulu par
+DanTek (06/12) : la récompense de points « Fais chauffer la tête de DanTek », créée DÉSACTIVÉE (à activer dans le
+tableau de bord Twitch), sans texte à saisir ; remboursée si aucune source FUMEE n'est ouverte.
+Essai sans points : /overlay/test?genre=fumee (machines de ADMIN_IPS).
 Réglages (.env) : FUMEE=0 pour couper la récompense ; FUMEE_TITRE, FUMEE_COUT=500, FUMEE_COOLDOWN=120 (secondes).
 """
 
@@ -100,8 +100,8 @@ class RecompenseFumee:
         nom = getattr(p.user, "display_name", None) or getattr(p.user, "name", "viewer")
         overlay = getattr(self.bot, "overlay", None)
         try:
-            if overlay is None or not overlay.pages_ouvertes:
-                LOGGER.warning("Fumée de %s : pas d'overlay ouvert, points remboursés.", nom)
+            if overlay is None or not overlay.pages_fumee:
+                LOGGER.warning("Fumée de %s : aucune source FUMEE ouverte, points remboursés.", nom)
                 await p.refund(token_for=owner)
                 return
             overlay.fumee(nom)

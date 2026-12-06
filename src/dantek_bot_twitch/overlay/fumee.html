@@ -4,22 +4,29 @@
 <meta charset="utf-8">
 <title>Fumée au-dessus de la tête</title>
 <style>
-  /* Source OBS « FUMÉE » (600x800, fond transparent), placée avec la caméra : le bas-centre = le haut de la tête.
-     Joue quand la source devient visible (raccourci OBS, « Arrêter la source quand elle n'est pas visible » coché)
-     et quand le bot envoie « fumee » (récompense de points de chaîne).
-     ?style=volutes (choisi par DanTek le 06/12) | surchauffe | vapeur   ?duree=8 (s)   ?auto=0 : ne joue pas au chargement */
-  html, body { margin: 0; width: 600px; height: 800px; overflow: hidden; background: transparent; }
+  /* Source OBS « FUMEE » (1320x1580, fond transparent), posée sur la caméra avec la même échelle : les 880 px du bas
+     = l'image de la caméra rognée (1320x880), les 700 px du haut = la place pour que la fumée monte.
+     Joue seulement quand le bot envoie « fumee » (récompense de points « Fais chauffer la tête de DanTek »), 10 s.
+     Pendant ce temps elle suit la tête : outils/fumee/suivi_tete.py sur le PC d'OBS (http://127.0.0.1:8791/tete).
+     ?style=volutes (choisi par DanTek le 06/12) | surchauffe | vapeur   ?duree=10 (s)
+     ?tete=0.5,0.15 : position fixe (essais)   ?suivi=0 : sans suivi   ?auto=1 : joue au chargement (essais) */
+  html, body { margin: 0; width: 1320px; height: 1580px; overflow: hidden; background: transparent; }
   canvas { display: block; }
 </style>
 </head>
 <body>
-<canvas id="c" width="600" height="800"></canvas>
+<canvas id="c" width="1320" height="1580"></canvas>
 <script>
 (() => {
   const P = new URLSearchParams(location.search);
-  const STYLE = P.get("style") || "volutes";   // choix de DanTek (06/12)
-  const DUREE = Math.max(2, +(P.get("duree") || 8));
-  const W = 600, H = 800, X0 = W / 2, Y0 = H - 40;   // point d'émission : le haut de la tête
+  const STYLE = P.get("style") || "volutes";
+  const DUREE = Math.max(3, +(P.get("duree") || 10));       // durée totale : la dernière volute s'efface à DUREE
+  const W = 1320, MARGE = 700, CAM_H = 880, H = MARGE + CAM_H;
+  const SUIVI = P.get("suivi") === "0" ? null : (P.get("suivi") || "http://127.0.0.1:8791/tete");
+  // haut de la tête dans l'image de la caméra (0..1) ; par défaut : DanTek assis au centre
+  let tete = (P.get("tete") || "0.5,0.17").split(",").map(Number);
+  const pos = t => [t[0] * W, MARGE + t[1] * CAM_H + 22];   // un peu dans les cheveux : la fumée sort du crâne
+  let [X0, Y0] = pos(tete);                                    // point d'émission, glisse vers la tête
 
   // hasard reproductible (même fumée à chaque essai filmé)
   let graine = 1234567;
@@ -61,18 +68,34 @@
   S.couleurs.forEach(c => { for (let i = 0; i < 3; i++) textures.push(bouffee(c, S.dur)); });
 
   const ctx = document.getElementById("c").getContext("2d");
-  let particules = [], debut = null, emission = 0, prochaineSaccade = 0, actif = false;
+  let particules = [], debut = null, emission = 0, prochaineSaccade = 0, actif = false, ecoule = 0;
 
   function naitre() {
     const v = S.vitesse[0] + rnd() * (S.vitesse[1] - S.vitesse[0]);
     const a = -Math.PI / 2 + (rnd() - 0.5) * S.ecart * 2;
     particules.push({ x: X0 + (rnd() - 0.5) * 50, y: Y0 + (rnd() - 0.5) * 12, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
-      t: 0, vie: S.vie[0] + rnd() * (S.vie[1] - S.vie[0]), r0: S.taille[0] + rnd() * (S.taille[1] - S.taille[0]),
+      t: 0, vie: Math.min(S.vie[0] + rnd() * (S.vie[1] - S.vie[0]), DUREE - ecoule), r0: S.taille[0] + rnd() * (S.taille[1] - S.taille[0]),
       rot: rnd() * Math.PI * 2, vrot: (rnd() - 0.5) * 0.8, tex: textures[(rnd() * textures.length) | 0],
       phase: rnd() * 10 });
   }
 
-  function jouer() { actif = true; debut = null; emission = 0; prochaineSaccade = 0; }
+  // suivi de la tête : demandé 4 fois par seconde pendant l'animation ; sans réponse, la fumée reste où elle est
+  let attente = false;
+  async function suivre() {
+    if (!SUIVI || attente) return;
+    attente = true;
+    try {
+      const ac = new AbortController(); setTimeout(() => ac.abort(), 600);
+      const r = await (await fetch(SUIVI, { signal: ac.signal, cache: "no-store" })).json();
+      if (r.ok) tete = [r.x, r.y];
+    } catch (e) { /* suivi absent : position par défaut */ }
+    attente = false;
+  }
+  let fil = null;
+  function jouer() {
+    actif = true; debut = null; emission = 0; prochaineSaccade = 0;
+    if (SUIVI && !fil) { suivre(); fil = setInterval(() => { if (actif) suivre(); else { clearInterval(fil); fil = null; } }, 250); }
+  }
   window.jouerFumee = jouer;
 
   let avant = null;
@@ -80,16 +103,19 @@
     const dt = avant === null ? 0 : Math.min(0.05, (now - avant) / 1000); avant = now;
     if (actif) {
       if (debut === null) debut = now;
-      const ecoule = (now - debut) / 1000;
-      if (ecoule < DUREE) {
+      ecoule = (now - debut) / 1000;
+      // le point d'émission rejoint la tête en douceur (pas de saut quand DanTek bouge)
+      const [cx, cy] = pos(tete), k = 1 - Math.exp(-dt * 6);
+      X0 += (cx - X0) * k; Y0 += (cy - Y0) * k;
+      if (ecoule < DUREE - 2.5) {   // on arrête d'émettre avant la fin : tout est dissipé à DUREE
         if (S.saccade) {   // vapeur : bouffées régulières
           if (ecoule >= prochaineSaccade) { for (let i = 0; i < S.parSaccade; i++) naitre(); prochaineSaccade += S.saccade; }
         } else {           // débit qui monte en 0,6 s et retombe sur la dernière seconde
-          const k = Math.min(1, ecoule / 0.6) * Math.min(1, (DUREE - ecoule) / 1);
+          const k = Math.min(1, ecoule / 0.6) * Math.min(1, (DUREE - 2.5 - ecoule) / 1);
           emission += S.debit * k * dt;
           while (emission >= 1) { naitre(); emission -= 1; }
         }
-      } else if (!particules.length) actif = false;
+      } else if (!particules.length || ecoule > DUREE + 0.5) { actif = false; particules = []; }
     }
     ctx.clearRect(0, 0, W, H);
     particules = particules.filter(p => (p.t += dt) < p.vie);
@@ -111,14 +137,14 @@
   }
   requestAnimationFrame(image);
 
-  if (P.get("auto") !== "0") jouer();
+  if (P.get("auto") === "1" || P.get("demo")) jouer();
   if (P.get("boucle")) setInterval(jouer, +P.get("boucle") * 1000);   // aperçu
 
   // signal du bot (récompense de points de chaîne)
   if (!P.get("demo")) {
     let es = null;
     const connecter = () => {
-      es = new EventSource("/overlay/evenements");
+      es = new EventSource("/overlay/evenements?page=fumee");
       es.onmessage = e => { const m = JSON.parse(e.data); if (m.type === "fumee") jouer(); };
       es.onerror = () => { es.close(); setTimeout(connecter, 3000); };
     };

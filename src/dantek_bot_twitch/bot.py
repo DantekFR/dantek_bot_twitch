@@ -113,7 +113,7 @@ class Bot(commands.AutoBot):
                 await self.commandes_perso.demarrer()
             except Exception as exc:
                 LOGGER.error("Commandes perso non démarrées : %s", exc)
-        # Fumée au-dessus de la tête : récompense de points (FUMEE=0 pour couper ; le raccourci du PC marche sans)
+        # Fumée au-dessus de la tête : récompense de points (FUMEE=0 pour la couper)
         self.fumee = None
         if getattr(self, "overlay", None) is not None:
             from dantek_bot_twitch.modules import fumee

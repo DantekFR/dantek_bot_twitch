@@ -1,4 +1,4 @@
-"""Fumée au-dessus de la tête : signal de l'overlay, déclenchement par le PC, récompense de points."""
+"""Fumée au-dessus de la tête : signal de l'overlay, essai, récompense de points (seul déclencheur)."""
 
 import asyncio
 import json
@@ -51,13 +51,15 @@ async def test_recompense_declenche_ou_rembourse():
     r = fumee.RecompenseFumee(bot)
     r.reward_id = "abc"
     assert r.recevoir(Echange("autre")) is False
-    # aucune page ouverte (OBS fermé) : remboursé
+    # aucune source FUMEE (OBS fermé, ou seulement l'overlay principal) : remboursé
+    ov._abonnes.add(asyncio.Queue())
     e = Echange("abc")
     await r.traiter(e)
     assert e.rembourse and not e.fait
     # page ouverte : fumée envoyée, échange validé
     q = asyncio.Queue()
     ov._abonnes.add(q)
+    ov._pages_fumee.add(q)
     e = Echange("abc")
     await r.traiter(e)
     assert e.fait and not e.rembourse
@@ -65,7 +67,7 @@ async def test_recompense_declenche_ou_rembourse():
 
 
 @pytest.mark.asyncio
-async def test_routes_page_et_declenchement(tmp_path, monkeypatch):
+async def test_page_et_essai(tmp_path, monkeypatch):
     from aiohttp.test_utils import TestClient, TestServer
     from test_admin import faux_bot
 
@@ -75,14 +77,16 @@ async def test_routes_page_et_declenchement(tmp_path, monkeypatch):
     await client.start_server()
     try:
         r = await client.get("/overlay/fumee")
-        assert r.status == 200 and "volutes" in await r.text()
+        texte = await r.text()
+        assert r.status == 200 and "volutes" in texte and "8791/tete" in texte
+        # plus de déclenchement direct (DanTek ne veut pas de raccourci) : seulement l'essai protégé
+        assert (await client.post("/overlay/fumee")).status == 405
         q = asyncio.Queue()
         ov._abonnes.add(q)
-        r = await client.post("/overlay/fumee")
+        r = await client.get("/overlay/test", params={"genre": "fumee"})
         assert r.status == 200
-        assert json.loads(q.get_nowait())["type"] == "fumee"
-        # une autre machine ne peut pas déclencher
+        assert json.loads(q.get_nowait()) == {"type": "fumee", "auteur": "Viewer_Test"}
         monkeypatch.setenv("ADMIN_IPS", "192.168.1.39")
-        assert (await client.post("/overlay/fumee")).status == 403
+        assert (await client.get("/overlay/test", params={"genre": "fumee"})).status == 403
     finally:
         await client.close()
