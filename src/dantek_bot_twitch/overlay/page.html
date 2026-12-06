@@ -850,9 +850,8 @@
     const debut = Date.now();
     enPassage = true; d.style.display = "none"; montrerDernier();
     gsap.fromTo(d, { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: .45, ease: "power3.out" });
-    const tour = setInterval(montrerDernier, PAR);   // chaque dernier une fois, PAR secondes chacun
+    for (let k = 1; k < n; k++) setTimeout(montrerDernier, k * PAR);   // chaque dernier une fois, PAR secondes chacun
     setTimeout(() => {
-      clearInterval(tour);
       gsap.to(d, { opacity: 0, x: -24, duration: .4, ease: "power2.in",
         onComplete: () => { d.style.display = "none"; enPassage = false;
           planifier(Math.max(30000, TOUTES - (Date.now() - debut))); } });   // toutes les 5 min, d'un début à l'autre
