@@ -33,6 +33,7 @@ from aiohttp import web
 
 LOGGER = logging.getLogger("Overlay")
 PAGE = Path(__file__).with_name("page.html")
+FUMEE = Path(__file__).with_name("fumee.html")  # fumée au-dessus de la tête (source avec la caméra)
 MEDIA = Path(__file__).with_name("media")  # GSAP, plaques d'alerte EffectCraft (WebM alpha), bruitages
 PARIS = ZoneInfo("Europe/Paris")
 CATEGORIES_DEV = "Software and Game Development,Science & Technology"
@@ -210,6 +211,10 @@ class Overlay:
             if q.qsize() < 50:
                 q.put_nowait(msg)
 
+    def fumee(self, auteur: str = "") -> None:
+        """Fumée au-dessus de la tête du streamer (overlay/fumee.html)."""
+        self.diffuser("fumee", auteur=str(auteur)[:25])
+
     def parle(self, texte: str, duree_s: float, mode: str = "", auteur: str = "", question: str = "",
               apercu: bool = False) -> None:
         """Fenêtre « Dantekos parle » (terminal en dev, boîte de dialogue RPG en gaming), au rythme de la voix.
@@ -238,6 +243,8 @@ class Overlay:
         app.router.add_get("/overlay/evenements", self._evenements)
         app.router.add_get("/overlay/etat", self._etat)
         app.router.add_get("/overlay/test", self._test)
+        app.router.add_get("/overlay/fumee", self._page_fumee)
+        app.router.add_post("/overlay/fumee", self._declencher_fumee)
         app.router.add_static("/overlay/media", MEDIA)
         Admin(self.bot, self).installer(app)  # interface de gestion : /admin
         return app
@@ -298,6 +305,15 @@ class Overlay:
     async def _page(self, request: web.Request) -> web.Response:
         return web.Response(text=PAGE.read_text(encoding="utf-8"), content_type="text/html",
                             headers={"Cache-Control": "no-store"})
+
+    async def _page_fumee(self, request: web.Request) -> web.Response:
+        return web.Response(text=FUMEE.read_text(encoding="utf-8"), content_type="text/html",
+                            headers={"Cache-Control": "no-store"})
+
+    async def _declencher_fumee(self, request: web.Request) -> web.Response:
+        """POST /overlay/fumee : raccourci clavier du PC de DanTek (filtré par ADMIN_IPS)."""
+        self.fumee("DanTek")
+        return web.json_response({"ok": True, "pages": self.pages_ouvertes})
 
     async def _etat(self, request: web.Request) -> web.Response:
         return web.json_response({"univers": self.univers(), "derniers": self.derniers, "chat": list(self._chat)})

@@ -54,7 +54,9 @@ def ip_autorisee(remote: str | None) -> bool:
 @web.middleware
 async def filtre_ip(request: web.Request, handler):
     """L'interface et les essais ne répondent qu'aux machines autorisées (OBS, lui, lit /overlay librement)."""
-    if (request.path.startswith("/admin") or request.path.startswith("/overlay/test")) and not ip_autorisee(request.remote):
+    protege = (request.path.startswith("/admin") or request.path.startswith("/overlay/test")
+               or (request.path == "/overlay/fumee" and request.method == "POST"))
+    if protege and not ip_autorisee(request.remote):
         LOGGER.warning("Accès refusé à %s depuis %s", request.path, request.remote)
         return web.json_response({"erreur": "accès réservé au PC de DanTek (ADMIN_IPS)"}, status=403)
     return await handler(request)

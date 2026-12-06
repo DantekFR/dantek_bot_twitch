@@ -113,6 +113,16 @@ class Bot(commands.AutoBot):
                 await self.commandes_perso.demarrer()
             except Exception as exc:
                 LOGGER.error("Commandes perso non démarrées : %s", exc)
+        # Fumée au-dessus de la tête : récompense de points (FUMEE=0 pour couper ; le raccourci du PC marche sans)
+        self.fumee = None
+        if getattr(self, "overlay", None) is not None:
+            from dantek_bot_twitch.modules import fumee
+            if fumee.actif():
+                try:
+                    self.fumee = fumee.RecompenseFumee(self)
+                    await self.fumee.demarrer()
+                except Exception as exc:
+                    LOGGER.error("Récompense fumée non démarrée : %s", exc)
         # Demandes orales du streamer (VOIX=1, nécessite IA_PROMPT=v1)
         self.oral = None
         if os.getenv("VOIX") == "1":
@@ -141,6 +151,8 @@ class Bot(commands.AutoBot):
                 task.cancel()
         if getattr(self, "recompense", None) is not None:
             self.recompense.arreter()
+        if getattr(self, "fumee", None) is not None:
+            self.fumee.arreter()
         if getattr(self, "oral", None) is not None:
             self.oral.arreter()
         if getattr(self, "commandes_perso", None) is not None:
