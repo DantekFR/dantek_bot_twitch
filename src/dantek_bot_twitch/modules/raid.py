@@ -14,6 +14,8 @@ import aiohttp
 LOGGER = logging.getLogger("Raid")
 HELIX = "https://api.twitch.tv/helix/streams/followed"
 SCOPES = ("user:read:follows",)
+# pas de jeton streamer, ou droit manquant : à la voix (Alt+C), c'est dit à DanTek au lieu d'être écrit dans le chat
+ERREUR_LECTURE = "Je ne peux pas lire les chaînes suivies pour l'instant (autorisation Twitch à refaire)."
 
 
 def univers(categorie: str, categories_dev: set[str]) -> str:
@@ -60,7 +62,7 @@ async def en_live(bot) -> list[dict] | None:
 async def reponse(bot) -> str:
     streams = await en_live(bot)
     if streams is None:
-        return "Je ne peux pas lire les chaînes suivies pour l'instant (autorisation Twitch à refaire)."
+        return ERREUR_LECTURE
     overlay = getattr(bot, "overlay", None)
     if overlay is not None:
         dev, mon_univers = overlay.categories_dev, overlay.univers()

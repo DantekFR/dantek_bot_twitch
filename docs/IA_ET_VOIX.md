@@ -252,29 +252,42 @@ du chat), puis le résultat pendant 12 s.
 
 `voix/commandes_orales.py`, appelé par la touche des commandes après les sondages. Sans IA : la phrase transcrite est
 comparée aux noms des commandes. Ce qui est pour les viewers part dans le chat (le même message que la commande) ; ce
-qui est pour le streamer (accusé, erreur, liste d'attente) est dit par Dantekos. Jamais les deux.
+qui est pour le streamer (accusé, erreur, liste d'attente, erreur de lecture de `!raid`) est dit par Dantekos. Jamais
+les deux. **Dans le doute, rien n'est fait** et Dantekos dit « Je n'ai pas compris la commande. ».
 
 | On dit (exemples) | Effet |
 | --- | --- |
 | « Discord », « envoie le lien du Discord » | message de `!discord` dans le chat |
 | « Love » | message de `!love` |
-| « Redonne l'argent », « rembourse » | message de `!redonnelargent` |
+| « Redonne l'argent », « rends-lui l'argent » | message de `!redonnelargent` (« rembourse » n'en est pas une forme : refuser une commande rembourse déjà les points) |
 | « Planning », « c'est quand le prochain live ? » | message de `!planning` |
 | « Les commandes », « liste des commandes » | message de `!commandes` |
-| « Raid », « qui est en live ? » | message de `!raid` (chaînes suivies en live ; le bot ne lance pas le raid) |
+| « Raid », « qui est en live ? » | message de `!raid` (chaînes suivies en live ; le bot ne lance pas le raid). Jeton ou droit Twitch manquant : Dantekos le dit, rien dans le chat |
 | Nom d'une commande de viewer : « capitaine », « la commande capitaine » | son texte dans le chat (pas de délai pour le streamer) |
-| « Correction : c'est Canberra », « la bonne réponse c'est 42 » | corrige la dernière réponse de l'IA (10 min) ; Dantekos : « Noté, merci ! … » |
+| « Correction : c'est Canberra », « la bonne réponse c'est 42 » | corrige la dernière réponse de l'IA (10 min) ; Dantekos : « Noté : Canberra. » |
 | « Accepte capitaine », « refuse la commande de Capitaine_Pixel » | `!accepte` / `!refuse` (le viewer est prévenu dans le chat) |
-| « Accepte » ou « refuse » seul | Dantekos dit les commandes en attente |
+| « Accepte » seul, « commandes en attente » | Dantekos dit les commandes en attente |
 | « Sondage : … », « fin du sondage », « annule le sondage » | voir « Sondages Twitch » plus haut |
 
-- Les mots autour ne comptent pas : « Dantekos », « envoie », « mets », « la commande », « point d'exclamation »,
-  « dans le chat », « s'il te plaît »… Une phrase libre marche si elle ne cite qu'une commande (« c'est quoi le
-  planning de la semaine ? »). Deux commandes dans la même phrase : rien n'est fait.
+- Les mots autour ne comptent pas : « Dantekos », « euh », « envoie », « mets », « la commande », « point
+  d'exclamation », « dans le chat », « s'il te plaît »… Une phrase libre ne marche que pour une commande du bot citée
+  par son nom (« c'est quoi le planning de la semaine ? ») ou par une forme de plusieurs mots (« c'est quand le
+  prochain live ? ») ; une commande de viewer se dit seule, avec des mots d'appel autour.
+- Rien n'est fait (« pas compris ») : négation ou contre-ordre (« pas le Discord », « annule le raid », « accepte, euh
+  non, refuse… », « supprime la commande capitaine ») ; deux commandes dans la même phrase (« Discord et planning »,
+  « Commandes Discord ») ; « bonne réponse » sans « : » ni « c'est » (« bonne réponse Pseudo_Test ! » est une félicitation).
+- Accepte / refuse (irréversible) : la cible doit être le nom exact d'une commande en attente ou le pseudo exact de son
+  créateur, sans autre mot et sans tolérance aux fautes ; sinon rien n'est fait et Dantekos dit « Je ne sais pas de
+  quelle commande tu parles. » puis la liste d'attente.
+- Correction : si ce qui suit n'est pas une réponse (« correction acceptée », « c'est faux », « dans le chat »), rien
+  n'est enregistré et Dantekos dit « Dis la bonne réponse juste après « correction ». ».
 - Fautes de transcription : formes connues (« discorde », « raide », « rends l'argent ») et petite tolérance pour les
-  noms d'au moins 5 lettres (« plannin », « capitain »). Le nom d'une commande de viewer passe avant une forme parlée.
-- Journal : « Touche des commandes : « … » -> !discord » (avec ce que Dantekos a dit, s'il a parlé) ; rien de reconnu :
-  « Touche des commandes : « … » pas comprise ». Chat injoignable : Dantekos dit « Je n'arrive pas à écrire dans le
-  chat. »
-- Nouvelle commande du chat : son nom et ses formes parlées dans `FORMES`, son texte dans `_texte_du_chat`.
-- Tests : `tests/test_commandes_orales.py` (phrases réalistes, faux bot : rien ne part sur Twitch).
+  noms d'au moins 5 lettres (« plannin », « capitain »), jamais pour accepte / refuse. Le nom d'une commande de viewer
+  passe avant une forme parlée. Une commande de viewer dont le nom est un mot d'appel (`!merci`, `!go`, `!lien`…) ne
+  marche pas à la voix.
+- Journal : « Touche des commandes : « … » -> !discord » (avec ce que Dantekos a dit, s'il a parlé) ; négation :
+  « … : négation ou contre-ordre, rien n'est fait » ; rien de reconnu : « Touche des commandes : « … » pas comprise ».
+  Chat injoignable : Dantekos dit « Je n'arrive pas à écrire dans le chat. »
+- Nouvelle commande du chat : son nom et ses formes parlées dans `FORMES`, son texte dans `_texte_du_chat`, son nom dans
+  `RESERVEES` (`modules/commandes_perso.py`) ; un test vérifie que les deux listes suivent les commandes du chat.
+- Tests : `tests/test_commandes_orales.py` (phrases réalistes et phrases piégées, faux bot : rien ne part sur Twitch).

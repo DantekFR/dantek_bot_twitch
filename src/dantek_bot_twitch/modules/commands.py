@@ -20,6 +20,11 @@ TEXTES_FIXES = {
     "love": "dantekfLove Derrière chaque grand streamer se cache une femme exceptionnelle… qui attend toujours qu'il éteigne son PC. dantekfLOL",
     "redonnelargent": "@DanTekFR ne rembourse rien il a une famille à nourrir",
 }
+# Réponse de !correction enregistrée (à la voix, Dantekos dit « Noté : <la bonne réponse>. »)
+CORRECTION_NOTEE = "noté, merci ! Je m'en servirai pour m'entraîner."
+# !raid quand Twitch ne répond pas : à la voix, c'est dit à DanTek au lieu d'être écrit dans le chat
+RAID_INDISPONIBLE = "Je n'arrive pas à lire les chaînes en live pour l'instant."
+LIMITE_CHAT = 450  # longueur maximale d'un message du bot (Twitch refuse au-delà de 500)
 
 LOGGER = logging.getLogger("Commands")
 
@@ -106,7 +111,7 @@ class ChatCommands(commands.Component):
             LOGGER.error("Envoi impossible : config.bot_id ou config.twitch_client_id absent.")
             return False
 
-        message = text[:450]
+        message = text[:LIMITE_CHAT]
 
         headers = {
             "Authorization": f"Bearer {token}",
@@ -297,7 +302,7 @@ class ChatCommands(commands.Component):
         LOGGER.info("Correction de %s sur l'échange %s : %s", display, numero, texte)
         if (overlay := getattr(self.bot, "overlay", None)) is not None:
             overlay.diffuser("correction", numero=numero, nom=display)  # fil d'activité de l'admin
-        return "noté, merci ! Je m'en servirai pour m'entraîner."
+        return CORRECTION_NOTEE
 
     # --- Chat de la scène DISCUSSION (overlay ?elements=chat) ---
 
@@ -453,7 +458,12 @@ class ChatCommands(commands.Component):
         actives = storage.liste_commandes() if storage is not None else []
         if not actives:
             return "Aucune commande perso active. Crée la tienne avec tes points de chaîne !"
-        return "Commandes des viewers : " + " ".join(f"!{c['nom']}" for c in actives[:25])
+        noms = [f"!{c['nom']}" for c in actives]
+        texte = "Commandes des viewers : " + " ".join(noms)
+        while len(texte) > LIMITE_CHAT and len(noms) > 1:  # coupé sur un nom entier
+            noms.pop()
+            texte = "Commandes des viewers : " + " ".join(noms) + " …"
+        return texte
 
     @commands.command(name="commandes")
     async def cmd_commandes(self, ctx: commands.Context) -> None:
@@ -545,7 +555,7 @@ class ChatCommands(commands.Component):
             return await raid.reponse(self.bot)
         except Exception as exc:
             LOGGER.warning("!raid : %s", exc)
-            return "Je n'arrive pas à lire les chaînes en live pour l'instant."
+            return RAID_INDISPONIBLE
 
     @commands.command(name="sondage")
     async def cmd_sondage(self, ctx: commands.Context, *, texte: str = "") -> None:
