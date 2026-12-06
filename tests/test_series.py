@@ -43,10 +43,10 @@ def test_voix_puis_message():
     assert not b.envois
 
 
-def test_sans_voix_merci_dans_le_chat_sauf_essai():
+def test_jamais_dans_le_chat():
     b = Bot(voix=False)
-    assert asyncio.run(series.Series(b).traiter("Moustik", 15, "")) == "chat"
-    assert b.envois == ["Merci @Moustik pour ta série de 15 lives d'affilée !"]
+    assert asyncio.run(series.Series(b).traiter("Moustik", 15, "")) == "sans_voix"
+    assert not b.envois
     b = Bot(voix=False)
     assert asyncio.run(series.Series(b).traiter("Moustik", 15, "", essai=True)) == "sans_voix"
     assert not b.envois
