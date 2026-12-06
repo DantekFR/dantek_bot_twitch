@@ -343,7 +343,10 @@ class Overlay:
                             headers={"Cache-Control": "no-store"})
 
     async def _etat(self, request: web.Request) -> web.Response:
-        return web.json_response({"univers": self.univers(), "derniers": self.derniers, "chat": list(self._chat)})
+        sondages = getattr(self.bot, "sondages", None)
+        sondage = sondages.etat_overlay() if sondages is not None else None
+        return web.json_response({"univers": self.univers(), "derniers": self.derniers, "chat": list(self._chat),
+                                  "sondage": sondage if sondage and sondage.get("etat") == "en_cours" else None})
 
     async def _evenements(self, request: web.Request) -> web.StreamResponse:
         rep = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store"})

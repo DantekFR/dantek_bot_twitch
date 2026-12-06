@@ -212,3 +212,23 @@ de réautorisation du jeton streamer.
 La commande de correction s'appelle `!correction` (demande de DanTek). `!corrige`, appris par le chat le 30/11, reste
 accepté (alias, et en « Répondre » au message du bot), mais les textes du bot et de l'écran n'annoncent que
 `!correction`.
+
+## Sondages Twitch, au chat ou à l'oral (06/12)
+
+`modules/sondage.py`. Ce sont les vrais sondages de Twitch (le chat vote dans l'interface de Twitch, une voix par
+compte) ; Dantekos les annonce et lit le résultat à la voix, et le cadre « sondage » de la page principale de l'overlay
+montre les votes en direct (gaming : en haut à gauche, sous le cadre des derniers ; dev : en haut à droite, au-dessus
+du chat), puis le résultat pendant 12 s.
+
+- Chat (streamer et modos) : `!sondage Quel boss ensuite ? | Le dragon | La forteresse | 3 min`, ou
+  `!sondage Quel boss ensuite ? Le dragon ou la forteresse` (durée par défaut `SONDAGE_DUREE=120`) ;
+  `!sondage fin` (résultat tout de suite), `!sondage annule` (retiré, sans résultat). Le chat ne reçoit que les
+  erreurs : le reste est dit par Dantekos.
+- Oral (Alt+B) : « Dantekos, lance un sondage : quel boss ensuite ? Le dragon ou la forteresse, pendant 3 minutes »,
+  « Dantekos, sondage sur le prochain boss, entre le dragon et la forteresse », « fin du sondage », « annule le
+  sondage ». La phrase est reconnue avant l'IA (`voix/oral.py`) : seuls des mots comme « Dantekos », « lance »,
+  « fais », « un » peuvent précéder « sondage », pour que « c'est quoi un sondage ? » reste une question pour l'IA.
+- Limites de Twitch : question de 60 caractères, 2 à 5 choix de 25 caractères, 15 s à 30 min, chaîne affiliée.
+- Scope `channel:manage:polls` ajouté au lien de réautorisation du jeton streamer (`ban_partage.lien_autorisation()`) :
+  sans lui, Dantekos dit qu'il n'a pas encore le droit de lancer des sondages et le journal donne le lien.
+- Aperçu : page de l'overlay avec `?demo=sondage` (et `&univers=dev`). `SONDAGES=0` coupe tout.

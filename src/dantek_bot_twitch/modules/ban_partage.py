@@ -33,7 +33,8 @@ SCOPES = (
 # scopes déjà donnés au jeton streamer, à garder dans le lien de réautorisation
 SCOPES_EXISTANTS = ("channel:bot", "moderator:read:followers", "channel:manage:redemptions",
                     "channel:edit:commercial", "channel:read:ads",  # pubs (modules/pubs.py)
-                    "user:read:follows")  # !raid (modules/raid.py)
+                    "user:read:follows",  # !raid (modules/raid.py)
+                    "channel:manage:polls")  # !sondage et sondages à l'oral (modules/sondage.py)
 
 
 def lien_autorisation() -> str:

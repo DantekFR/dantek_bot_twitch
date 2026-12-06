@@ -155,6 +155,11 @@ class Bot(commands.AutoBot):
         from dantek_bot_twitch.modules import series
         if series.actif():
             self.series = series.Series(self)
+        # Sondages Twitch : !sondage et à l'oral (Alt+B), annoncés et lus par Dantekos (SONDAGES=0 pour couper)
+        self.sondages = None
+        from dantek_bot_twitch.modules import sondage
+        if sondage.actif():
+            self.sondages = sondage.Sondages(self)
 
     async def event_command_error(self, payload) -> None:
         """Commande inconnue de twitchio (ex. !capitaine, une commande perso des viewers) : pas une erreur."""
@@ -176,6 +181,8 @@ class Bot(commands.AutoBot):
             self.relance.arreter()
         if getattr(self, "series", None) is not None:
             self.series.arreter()
+        if getattr(self, "sondages", None) is not None:
+            self.sondages.arreter()
         if getattr(self, "oral", None) is not None:
             self.oral.arreter()
         if getattr(self, "commandes_perso", None) is not None:

@@ -535,6 +535,31 @@ class ChatCommands(commands.Component):
             LOGGER.warning("!raid : %s", exc)
             await ctx.reply("Je n'arrive pas à lire les chaînes en live pour l'instant.")
 
+    @commands.command(name="sondage")
+    async def cmd_sondage(self, ctx: commands.Context, *, texte: str = "") -> None:
+        """!sondage Question ? | choix 1 | choix 2 | 2 min ; !sondage fin ; !sondage annule (streamer et modos ;
+        modules/sondage.py). Dantekos annonce le sondage et dit le résultat à la voix : le chat ne reçoit que les erreurs."""
+        roles, _ = self._roles(ctx.chatter)
+        sondages = getattr(self.bot, "sondages", None)
+        if not roles & {"broadcaster", "moderator"} or sondages is None:
+            return
+        from dantek_bot_twitch.modules import sondage
+
+        mot = texte.strip().lower().rstrip(".!")
+        if not mot:
+            await ctx.reply("!sondage Question ? | choix 1 | choix 2 | 2 min (puis « !sondage fin » ou « !sondage annule »)")
+            return
+        if mot in ("fin", "stop", "termine", "arrête", "arrete"):
+            phrase = await sondages.terminer()
+        elif mot in ("annule", "annuler"):
+            phrase = await sondages.terminer(annuler=True)
+        else:
+            phrase = await sondages.lancer(sondage.analyser(texte))
+        if sondage.est_erreur(phrase):
+            await ctx.reply(phrase)
+        else:
+            sondages.dire_en_fond(phrase)
+
     @commands.command(name="planning")
     async def cmd_planning(self, ctx: commands.Context) -> None:
         """Prochains lives : section [planning] de config/chaine.toml, relue à chaque fois (modules/planning.py)."""
