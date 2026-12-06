@@ -196,5 +196,5 @@ Réglages : `RELANCE=0`, `RELANCE_MINUTES=20`, `RELANCE_VOIX=0` (chat seulement)
 
 `modules/series.py`. Quand un viewer partage sa série de visionnage (notification du chat `watch_streak`), Dantekos
 dit à voix haute « Merci X pour ta série de N lives d'affilée ! X dit : … » avec le message du viewer (fenêtre
-« Dantekos lit ton message »). Pas d'alerte à l'écran (choix de DanTek). Sans voix : merci écrit dans le chat.
+« Dantekos lit ton message »). Pas d'alerte à l'écran (choix de DanTek). Jamais de message dans le chat (choix de DanTek).
 Essai : `/overlay/test?genre=serie&nom=Moustik&nombre=15&texte=...` (voix seulement). `SERIES=0` coupe tout.

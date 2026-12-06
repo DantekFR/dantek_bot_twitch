@@ -3,7 +3,7 @@ pendant 1 h 30 ; choix de DanTek le 06/12 : pas d'alerte à l'écran, Dantekos l
 que le viewer a écrit en partageant sa série).
 
 Twitch : notification du chat de type « watch_streak » (channel.chat.notification, déjà suivie par le bot).
-Voix absente : merci écrit dans le chat à la place. Plusieurs séries d'un coup : lues l'une après l'autre.
+Jamais de message dans le chat (choix de DanTek, 06/12) : voix absente = rien, noté dans le journal. Plusieurs séries d'un coup : lues l'une après l'autre.
 Essai : /overlay/test?genre=serie&nom=Moustik&nombre=15&texte=... (voix seulement).
 Réglages (.env) : SERIES=0 coupe tout ; SERIES_MAX_CARACTERES=200 (longueur lue du message du viewer).
 """
@@ -55,7 +55,7 @@ class Series:
         return True
 
     async def traiter(self, nom: str, serie: int, texte: str, essai: bool = False) -> str:
-        """essai : /overlay/test?genre=serie (voix seulement, jamais de message dans le chat)."""
+        """essai : /overlay/test?genre=serie (même chose, rien n'est envoyé à Twitch)."""
         async with self._verrou:  # une série après l'autre : les voix ne se chevauchent pas
             LOGGER.info("Série de visionnage : %s, %d lives d'affilée, « %s »", nom, serie, texte)
             oral = getattr(self.bot, "oral", None)
@@ -66,13 +66,8 @@ class Series:
                         return "voix"
                 except Exception as exc:
                     LOGGER.warning("Série de %s : erreur de voix (%s)", nom, exc)
-            commandes = getattr(self.bot, "commandes", None)
-            if essai:
-                return "sans_voix"
-            if commandes is not None:
-                await commandes._send_bot_message(f"Merci @{nom} pour ta série de {serie} lives d'affilée !",
-                                                  str(self.bot.config.owner_id))
-            return "chat"
+            LOGGER.warning("Série de %s non lue : voix indisponible.", nom)
+            return "sans_voix"
 
     def arreter(self) -> None:
         for t in list(self._taches):
