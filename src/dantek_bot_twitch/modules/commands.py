@@ -155,6 +155,7 @@ class ChatCommands(commands.Component):
         self._overlay_chat(payload, chatter, name, text)
         if name.lower() == BOT_LOGIN:
             return
+        self.bot.dernier_chat = time.time()  # relance du chat muet (modules/relance.py)
         if hors_chaine(payload):
             source = getattr(payload.source_broadcaster, "name", "") or "?"
             LOGGER.info("[CHAT PARTAGÉ %s] %s: %s", source, name, text)
