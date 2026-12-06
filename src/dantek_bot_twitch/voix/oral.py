@@ -7,7 +7,10 @@ Activé par VOIX=1 dans .env (nécessite IA_PROMPT=v1). Réglages :
   VOIX_VBAN_ENTREE=BotMic       VOIX_VBAN_SOURCE=<IP qui envoie le micro> (flux du micro reçu ; 127.0.0.1 si tout est sur cet ordinateur)
   VOIX_VBAN_SORTIE=BotVoix      VOIX_VBAN_DEST=<IP de Voicemeeter>     (voix du bot renvoyée vers Voicemeeter/OBS)
   VOIX_CHAT=1                   la réponse est aussi écrite dans le chat
+  VOIX_VBAN_COMMANDE=BotCmd     2e flux du micro, la touche des commandes (vide : pas de touche des commandes)
 Chaque échange est chronométré (STT, IA, TTS, total jusqu'au début de la voix) dans le journal.
+Deux touches : Alt+B (flux BotMic) pour une question à l'IA ; Alt+C (flux BotCmd) pour une commande au bot (sondages),
+qui ne part jamais à l'IA : une commande pas comprise, Dantekos le dit.
 """
 
 import asyncio
@@ -31,6 +34,8 @@ RMS_MIN = float(os.getenv("VOIX_RMS_MIN", "300"))
 # Phrases que Whisper invente sur du silence ou du bruit (sous-titres de ses données d'entraînement)
 HALLUCINATIONS = re.compile(r"sous-titr|radio-canada|amara\.org|merci d'avoir regard|abonnez-vous|"
                             r"thanks? for watching|subtitles by", re.IGNORECASE)
+# Touche des commandes : phrase dite quand aucune commande ne correspond (ce qui a été entendu s'affiche dans sa fenêtre)
+PAS_COMPRIS = "Je n'ai pas compris la commande."
 
 
 @dataclass
@@ -48,6 +53,7 @@ class ConfigVoix:
     sortie: str = "BotVoix"
     dest: str | None = None
     chat: bool = True
+    commande: str = "BotCmd"   # 2e flux VBAN (Alt+C) : commandes au bot, jamais envoyées à l'IA ; "" : désactivé
 
     @classmethod
     def depuis_env(cls) -> "ConfigVoix":
@@ -57,7 +63,7 @@ class ConfigVoix:
                    tts_url=e("TTS_URL", ""), tts_url_dev=e("TTS_URL_DEV", ""), tts_voix=e("VOIX_TTS_VOIX", ""), mode=e("VOIX_MODE", "appui"),
                    entree=e("VOIX_VBAN_ENTREE", "BotMic"), source=e("VOIX_VBAN_SOURCE") or None,
                    sortie=e("VOIX_VBAN_SORTIE", "BotVoix"), dest=e("VOIX_VBAN_DEST") or None,
-                   chat=e("VOIX_CHAT", "1") == "1")
+                   chat=e("VOIX_CHAT", "1") == "1", commande=e("VOIX_VBAN_COMMANDE", "BotCmd").strip())
 
 
 class Oral:
@@ -69,13 +75,17 @@ class Oral:
                              lambda: getattr(bot, "categorie_chaine", "") or getattr(getattr(bot, "live", None),
                                                                                     "category", "") or "")
         self.prise = Prise(mode=cfg.mode)
-        self.file: asyncio.Queue[tuple[bytes, int]] = asyncio.Queue()
+        self.prise_cmd = Prise(mode=cfg.mode)   # touche des commandes (Alt+C, flux cfg.commande)
+        self.file: asyncio.Queue[tuple[bytes, int, bool]] = asyncio.Queue()   # (pcm, fréquence, commande ?)
         self.emetteur = vban.Emetteur(cfg.dest, cfg.sortie) if cfg.dest else None
         self._transport = None
         self._tasks: list[asyncio.Task] = []
 
     async def demarrer(self):
-        self._transport = await vban.ecouter(self.cfg.entree, self._audio, source_ip=self.cfg.source)
+        flux = {self.cfg.entree: self._audio}
+        if self.cfg.commande and self.cfg.commande.lower() != self.cfg.entree.lower():
+            flux[self.cfg.commande] = self._audio_commande
+        self._transport = await vban.ecouter(flux, source_ip=self.cfg.source)
         self._tasks = [asyncio.create_task(self._veille()), asyncio.create_task(self._traiter())]
         LOGGER.info("Oral prêt : STT %s, TTS %s, mode %s, sortie %s", self.stt.nom, self.tts.nom, self.cfg.mode,
                     f"{self.cfg.dest} « {self.cfg.sortie} »" if self.emetteur else "aucune")
@@ -88,34 +98,43 @@ class Oral:
         if self.emetteur:
             self.emetteur.fermer()
 
-    def _audio(self, pcm16: bytes, rate: int, channels: int):
-        fini = self.prise.ajouter(to_mono(pcm16, channels), rate, time.monotonic())
+    def _audio(self, pcm16: bytes, rate: int, channels: int, commande: bool = False):
+        prise = self.prise_cmd if commande else self.prise
+        fini = prise.ajouter(to_mono(pcm16, channels), rate, time.monotonic())
         if fini:
-            self.file.put_nowait((fini, self.prise.rate))
+            self.file.put_nowait((fini, prise.rate, commande))
+
+    def _audio_commande(self, pcm16: bytes, rate: int, channels: int):
+        self._audio(pcm16, rate, channels, commande=True)
+
+    def _verifier(self, t: float):
+        """Termine les prises dont le flux s'est arrêté (touche relâchée), sur les deux touches."""
+        for prise, commande in ((self.prise, False), (self.prise_cmd, True)):
+            fini = prise.verifier(t)
+            if fini:
+                self.file.put_nowait((fini, prise.rate, commande))
 
     async def _veille(self):
         while True:
             await asyncio.sleep(0.1)
-            fini = self.prise.verifier(time.monotonic())
-            if fini:
-                self.file.put_nowait((fini, self.prise.rate))
+            self._verifier(time.monotonic())
 
     async def _traiter(self):
         while True:
-            pcm, rate = await self.file.get()
+            pcm, rate, commande = await self.file.get()
             niveau = rms(pcm)
             if niveau < RMS_MIN:  # bouton allumé sans parler : Whisper inventerait une phrase
                 LOGGER.info("Prise de %.1f s trop silencieuse (RMS %.0f) : ignorée.", len(pcm) / 2 / rate, niveau)
                 continue
             try:
-                await self.echange(to_wav(resample(pcm, rate, 16000), 16000), len(pcm) / 2 / rate)
+                await self.echange(to_wav(resample(pcm, rate, 16000), 16000), len(pcm) / 2 / rate, commande)
             except Exception as exc:
                 LOGGER.exception("Échange oral en erreur : %s", exc)
 
     async def parler(self, texte: str, affiche: str | None = None, **contexte) -> bool:
         """Dit un texte avec la voix du bot (OmniVoice -> VBAN -> Voicemeeter -> OBS). False si la voix est absente.
         `affiche` : texte montré dans la fenêtre de l'overlay (par défaut le texte dit) ; `contexte` : qui demande,
-        quelle question, quel mode (repondre, lire, oral) pour la fenêtre."""
+        quelle question, quel mode (repondre, lire, oral, sondage, commande) pour la fenêtre."""
         if not self.emetteur:
             return False
         audio, _ = await self.tts.dire(texte_pour_la_voix(texte))  # l'écran garde le texte d'origine
@@ -134,8 +153,9 @@ class Oral:
             overlay.parle(texte, len(stereo) / (48000 * 2 * 2), **contexte)
         await self.emetteur.envoyer(stereo, 48000, 2)
 
-    async def echange(self, wav16k: bytes, duree: float) -> dict:
-        """Une demande orale complète ; renvoie les temps mesurés (aussi utilisé par scripts/essai_voix.py)."""
+    async def echange(self, wav16k: bytes, duree: float, commande: bool = False) -> dict:
+        """Une demande orale complète ; renvoie les temps mesurés (aussi utilisé par scripts/essai_voix.py).
+        commande=True : touche des commandes (Alt+C), la phrase ne part jamais à l'IA."""
         t0 = time.time()
         texte, t_stt = await self.stt.transcrire(wav16k)
         if texte and HALLUCINATIONS.search(texte):
@@ -144,9 +164,11 @@ class Oral:
         if not re.search(r"\w", texte or ""):  # « ... » ou ponctuation seule
             texte = ""
         if not texte:
-            LOGGER.info("Prise de %.1f s : rien compris.", duree)
+            LOGGER.info("Prise de %.1f s%s : rien compris.", duree, " (touche des commandes)" if commande else "")
             return {"texte": "", "stt_s": t_stt}
-        # « Dantekos, lance un sondage : … », « fin du sondage » : une commande, pas une question pour l'IA
+        if commande:
+            return await self._commande(texte, t_stt)
+        # Alt+B, filet de sécurité : « Dantekos, lance un sondage : … », « fin du sondage » restent des commandes
         sondages = getattr(self.bot, "sondages", None)
         if sondages is not None and await sondages.oral(texte):
             return {"texte": texte, "stt_s": round(t_stt, 2), "commande": "sondage"}
@@ -183,4 +205,17 @@ class Oral:
         self.bot.storage.log_exchange(owner, nom, f"[oral] {texte}", reponse)
         LOGGER.info("Oral : « %s » -> « %s » | STT %.1f s, IA %.1f s, TTS %.1f s, avant la voix %.1f s",
                     texte, reponse, t_stt, t_ia, t_tts, mesures["avant_voix_s"])
+        return mesures
+
+    async def _commande(self, texte: str, t_stt: float) -> dict:
+        """Touche des commandes (Alt+C) : la phrase ne part jamais à l'IA. Sondage lancé, fini ou annulé ; sinon
+        Dantekos dit qu'il n'a pas compris, et sa fenêtre montre ce qu'il a entendu."""
+        mesures = {"texte": texte, "stt_s": round(t_stt, 2), "commande": None}
+        sondages = getattr(self.bot, "sondages", None)
+        if sondages is not None and await sondages.oral(texte, strict=False):
+            mesures["commande"] = "sondage"
+            return mesures
+        LOGGER.info("Touche des commandes : « %s » pas comprise", texte)
+        nom = self.bot.storage.display_name(str(self.bot.config.owner_id)) or "DanTek"
+        await self.parler(PAS_COMPRIS, mode="commande", auteur=nom, question=texte)
         return mesures

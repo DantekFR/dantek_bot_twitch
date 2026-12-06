@@ -110,7 +110,7 @@ Après une mise à jour du bot : clic droit sur la source → *Propriétés* →
 | `!vote`, `!classement` | tout le monde | lien de la page de vote (ou `!vote <n°>`), top 3 de la semaine |
 | `!commandes` | tout le monde | commandes texte créées par les viewers |
 | `!accepte`, `!refuse` | streamer, modos | valider une commande texte de viewer |
-| `!sondage Question ? \| choix 1 \| choix 2 \| 2 min` | streamer, modos | vrai sondage Twitch, annoncé puis lu par Dantekos à la voix (`!sondage fin`, `!sondage annule`) ; aussi à l'oral : « Dantekos, lance un sondage : … » |
+| `!sondage Question ? \| choix 1 \| choix 2 \| 2 min` | streamer, modos | vrai sondage Twitch, annoncé puis lu par Dantekos à la voix (`!sondage fin`, `!sondage annule`) ; aussi à l'oral, touche des commandes : « sondage : … » |
 
 ---
 
@@ -118,8 +118,9 @@ Après une mise à jour du bot : clic droit sur la source → *Propriétés* →
 
 1. **Le serveur de voix** (`outils_pc/serveur_tts`, OmniVoice) : voir [outils_pc/LISEZMOI.md](outils_pc/LISEZMOI.md).
    Il tourne sous Linux ou WSL ; `TTS_URL=http://127.0.0.1:8179` et `VOIX_TTS=http` dans `.env`.
-2. **Le micro** : Voicemeeter envoie ton micro en VBAN (flux `BotMic` vers `127.0.0.1`) pendant que tu appuies sur
-   un bouton ; le bot renvoie sa voix en VBAN (flux `BotVoix`) vers Voicemeeter, puis OBS.
+2. **Le micro** : Voicemeeter envoie ton micro en VBAN vers `127.0.0.1` pendant que tu appuies sur un bouton : flux
+   `BotMic` pour parler à l'IA, flux `BotCmd` pour les commandes (sondages), qui ne partent jamais à l'IA. Le bot
+   renvoie sa voix en VBAN (flux `BotVoix`) vers Voicemeeter, puis OBS.
 3. **La transcription** : `VOIX_STT=whisper` (un whisper-server de whisper.cpp sur `WHISPER_URL`) ou
    `VOIX_STT=gemma` (Gemma 4 E4B dans Ollama comprend l'audio directement).
 4. `VOIX=1` et `IA_PROMPT=v1`. Le bouton **« Lancer / Arrêter la voix »** du panneau passe par

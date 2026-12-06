@@ -752,7 +752,7 @@
   }
 
   // ---------- « Dantekos parle » : une fenêtre s'ouvre, le texte s'écrit au rythme de la voix ----------
-  // m : { texte, duree, mode (repondre | lire | oral | sondage), auteur, question }
+  // m : { texte, duree, mode (repondre | lire | oral | sondage | commande), auteur, question }
   let tlCarte = null;
   function parle(m) {
     if (!elements.includes("carte")) return;
@@ -763,6 +763,7 @@
       const cmd = m.mode === "lire" ? `cat ~/messages/${auteur || "viewer"}.txt | dantekos --lire`
         : m.mode === "oral" ? `dantekos --micro${q ? ` "${q}"` : ""}`
         : m.mode === "sondage" ? "dantekos --sondage"
+        : m.mode === "commande" ? `dantekos --commande${q ? ` "${q}"` : ""}`
         : `dantekos ask --from ${auteur || "chat"}${q ? ` "${q}"` : ""}`;
       c.innerHTML = `<div class="term kali">${fenKali("dantek@stream: ~",
         `<div class="cmd">${invite('<span data-cmd></span>')}</div><div class="sortie"><span data-t></span><span class="curseur"></span></div>`)}</div>`;

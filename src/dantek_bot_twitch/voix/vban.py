@@ -51,26 +51,31 @@ def decode(packet: bytes) -> tuple[str, int, int, bytes] | None:
 
 
 class Recepteur(asyncio.DatagramProtocol):
-    """Reçoit un flux VBAN nommé et passe chaque bloc PCM à on_audio(pcm16, rate, channels)."""
+    """Reçoit un flux VBAN nommé et passe chaque bloc PCM à on_audio(pcm16, rate, channels) ; plusieurs flux sur le
+    même port : {nom: on_audio} (BotMic pour les questions à l'IA, BotCmd pour les commandes)."""
 
-    def __init__(self, stream: str, on_audio: Callable[[bytes, int, int], None], source_ip: str | None = None):
-        self.stream = stream.lower()
-        self.on_audio = on_audio
+    def __init__(self, stream: str | dict[str, Callable[[bytes, int, int], None]],
+                 on_audio: Callable[[bytes, int, int], None] | None = None, source_ip: str | None = None):
+        self.flux = {nom.lower(): f for nom, f in (stream if isinstance(stream, dict) else {stream: on_audio}).items()}
         self.source_ip = source_ip
 
     def datagram_received(self, data: bytes, addr) -> None:
         if self.source_ip and addr[0] != self.source_ip:
             return  # n'accepte que la source attendue (VOIX_VBAN_SOURCE)
         d = decode(data)
-        if d and d[0].lower() == self.stream:
-            self.on_audio(d[3], d[1], d[2])
+        f = self.flux.get(d[0].lower()) if d else None
+        if f:
+            f(d[3], d[1], d[2])
 
 
-async def ecouter(stream: str, on_audio, port: int = PORT, source_ip: str | None = None, host: str = "0.0.0.0"):
+async def ecouter(stream: str | dict, on_audio=None, port: int = PORT, source_ip: str | None = None,
+                  host: str = "0.0.0.0"):
+    """Écoute un flux (stream, on_audio) ou plusieurs ({nom: on_audio}) sur un seul port UDP."""
     loop = asyncio.get_running_loop()
     transport, _ = await loop.create_datagram_endpoint(lambda: Recepteur(stream, on_audio, source_ip),
                                                        local_addr=(host, port))
-    LOGGER.info("Écoute VBAN « %s » sur le port %d%s", stream, port, f" (source {source_ip})" if source_ip else "")
+    noms = " et ".join(f"« {n} »" for n in (stream if isinstance(stream, dict) else [stream]))
+    LOGGER.info("Écoute VBAN %s sur le port %d%s", noms, port, f" (source {source_ip})" if source_ip else "")
     return transport
 
 
