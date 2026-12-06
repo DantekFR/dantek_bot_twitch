@@ -35,4 +35,4 @@ out = [{
 } for r in rows]
 Path(a.sortie).write_text(json.dumps({"exporte_le": int(time.time()), "echanges": out}, ensure_ascii=False, indent=1),
                           encoding="utf-8")
-print(f"{len(out)} échanges exportés ({sum(1 for e in out if e['correction'])} corrigés avec !corrige) -> {a.sortie}")
+print(f"{len(out)} échanges exportés ({sum(1 for e in out if e['correction'])} corrigés avec !correction) -> {a.sortie}")

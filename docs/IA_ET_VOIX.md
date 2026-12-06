@@ -49,7 +49,7 @@ TTS → VBAN → Voicemeeter → OBS. Chaque échange est chronométré dans le 
 ## Apprentissage au fil des lives
 
 - Chaque réponse de l'IA (chat, oral, points) est gardée avec son **prompt exact** (table `ia_echanges`).
-- **`!corrige <bonne réponse>` en « Répondre » au message du bot concerné** : corrige exactement cette réponse
+- **`!correction <bonne réponse>` en « Répondre » au message du bot concerné** : corrige exactement cette réponse
   (le bot garde l'identifiant Twitch de chacun de ses messages). Sans « Répondre » : la dernière réponse de l'IA
   (10 min max). Autorisé : streamer, modos, VIP et la personne qui a reçu la réponse. Tout est relu après le live.
 - Après le live (bouton « Fin de live » du PC fixe) : `scripts/exporter_echanges.py` → relecture par Gemma 4 26B
@@ -145,7 +145,7 @@ RECOMPENSE_MAX_CARACTERES=150
   `http://localhost:4343/oauth?scopes=channel:bot%20moderator:read:followers%20channel:manage:redemptions&force_verify=true`
 - **Avec l'overlay (OVERLAY=1), la réponse ne va plus dans le chat** : une fenêtre s'ouvre à l'écran et le texte s'y écrit
   au rythme de la voix (dev : terminal Kali Linux avec la question en commande ; gaming : boîte de dialogue de RPG).
-  `RECOMPENSE_CHAT=1` : aussi dans le chat. `!corrige` sans « Répondre » corrige toujours la dernière réponse.
+  `RECOMPENSE_CHAT=1` : aussi dans le chat. `!correction` sans « Répondre » corrige toujours la dernière réponse.
 - Pas de filtre de contenu (Twitch modère déjà) ; `RECOMPENSE_FILTRE=1` remet le contrôle par le modèle. Texte vide
   ou voix éteinte : points remboursés. Pour la question, les jetons de contrôle sont neutralisés (anti-injection). Réponse dite par OmniVoice et écrite dans le chat. Même circuit prévu pour les bits.
 
@@ -206,3 +206,9 @@ est fini. Remplace les anciens faits « en live du lundi au vendredi », « Prog
 `modules/raid.py`. Streamer et modos : `!raid` liste les chaînes suivies par DanTek qui sont en live (même univers dev
 ou gaming d'abord, `RAID_MAX=5`). Le bot propose, il ne lance pas le raid. Scope `user:read:follows` ajouté au lien
 de réautorisation du jeton streamer.
+
+## !correction (06/12)
+
+La commande de correction s'appelle `!correction` (demande de DanTek). `!corrige`, appris par le chat le 30/11, reste
+accepté (alias, et en « Répondre » au message du bot), mais les textes du bot et de l'écran n'annoncent que
+`!correction`.

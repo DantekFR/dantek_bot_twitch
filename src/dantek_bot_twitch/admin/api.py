@@ -274,7 +274,7 @@ class Admin:
             return 0
 
     async def corrections(self, request: web.Request) -> web.Response:
-        """Corrections de la semaine (!corrige), à relire par DanTek pour le dataset d'entraînement."""
+        """Corrections de la semaine (!correction), à relire par DanTek pour le dataset d'entraînement."""
         from dantek_bot_twitch.overlay.serveur import debut_semaine
 
         storage = getattr(self.bot, "storage", None)

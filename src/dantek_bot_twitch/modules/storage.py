@@ -90,7 +90,7 @@ class Database:
                     viewer_id TEXT PRIMARY KEY,
                     vu_le INTEGER NOT NULL
                 );
-                -- Apprentissage : chaque réponse de l'IA avec son prompt exact, et les corrections (!corrige)
+                -- Apprentissage : chaque réponse de l'IA avec son prompt exact, et les corrections (!correction)
                 CREATE TABLE IF NOT EXISTS ia_echanges (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     created_at INTEGER NOT NULL,
@@ -102,7 +102,7 @@ class Database:
                     messages TEXT NOT NULL,          -- JSON : messages envoyés au modèle (prompt v1)
                     answer TEXT NOT NULL,
                     latency_ms INTEGER,
-                    correction TEXT,                 -- bonne réponse donnée avec !corrige
+                    correction TEXT,                 -- bonne réponse donnée avec !correction
                     correction_by TEXT,
                     corrected_at INTEGER
                 );
@@ -117,7 +117,7 @@ class Database:
                     self.conn.execute(f"ALTER TABLE chat_messages ADD COLUMN {name} {ddl}")
             self.conn.execute("CREATE INDEX IF NOT EXISTS idx_chat_viewer_name ON chat_messages (viewer COLLATE NOCASE, id DESC)")
             cols_ia = {r["name"] for r in self.conn.execute("PRAGMA table_info(ia_echanges)")}
-            if "message_id" not in cols_ia:  # identifiant Twitch du message du bot (pour !corrige en réponse)
+            if "message_id" not in cols_ia:  # identifiant Twitch du message du bot (pour !correction en réponse)
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN message_id TEXT")
             if "correction_by_id" not in cols_ia:  # identifiant Twitch du correcteur
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN correction_by_id TEXT")
@@ -125,7 +125,7 @@ class Database:
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN source_message_id TEXT")
             if "masque" not in cols_ia:  # 1 : message du viewer supprimé par la modération, jamais publié
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN masque INTEGER NOT NULL DEFAULT 0")
-            if "correction_message_id" not in cols_ia:  # identifiant Twitch du message « !corrige »
+            if "correction_message_id" not in cols_ia:  # identifiant Twitch du message « !correction »
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN correction_message_id TEXT")
             if "retire" not in cols_ia:  # 1 : réponse ou correction supprimée par la modération
                 self.conn.execute("ALTER TABLE ia_echanges ADD COLUMN retire INTEGER NOT NULL DEFAULT 0")
@@ -212,7 +212,7 @@ class Database:
     def log_ia_echange(self, channel_id: str, viewer_id: str, viewer: str, source: str, model: str,
                        messages: list[dict], answer: str, latency_ms: int | None = None,
                        message_id: str | None = None, source_message_id: str | None = None) -> int:
-        """message_id : le message du bot (pour !corrige) ; source_message_id : celui du viewer (pour la modération)."""
+        """message_id : le message du bot (pour !correction) ; source_message_id : celui du viewer (pour la modération)."""
         import json
         with self._lock:
             cur = self.conn.execute(
@@ -229,7 +229,7 @@ class Database:
         """Suit la modération du chat pour l'admin et le dataset. Renvoie le nombre d'échanges touchés.
 
         - message_id supprimé par un modo : si c'est le message du viewer, son message est masqué (masque=1) ;
-          si c'est la réponse du bot ou le message « !corrige », la correction entière est retirée (retire=1).
+          si c'est la réponse du bot ou le message « !correction », la correction entière est retirée (retire=1).
         - viewer_id exclu (timeout, ban) : ses messages des `fenetre_s` dernières secondes sont masqués, et ses
           corrections de la même période retirées (Twitch efface ses messages récents du chat).
         - tout (chat vidé avec /clear) : même chose pour tous les messages du chat de la période.
@@ -257,13 +257,13 @@ class Database:
             return n
 
     def ia_echange_par_message(self, message_id: str) -> sqlite3.Row | None:
-        """La réponse de l'IA correspondant à un message du bot (celui auquel on répond avec !corrige)."""
+        """La réponse de l'IA correspondant à un message du bot (celui auquel on répond avec !correction)."""
         with self._lock:
             return self.conn.execute("SELECT * FROM ia_echanges WHERE message_id=? ORDER BY id DESC LIMIT 1",
                                      (str(message_id),)).fetchone()
 
     def dernier_ia_echange(self, channel_id: str, max_age_s: int = 600) -> sqlite3.Row | None:
-        """La dernière réponse de l'IA dans ce chat (10 min max) : celle que !corrige corrige."""
+        """La dernière réponse de l'IA dans ce chat (10 min max) : celle que !correction corrige."""
         with self._lock:
             return self.conn.execute(
                 "SELECT * FROM ia_echanges WHERE channel_id=? AND created_at>=? ORDER BY id DESC LIMIT 1",
@@ -272,7 +272,7 @@ class Database:
 
     def corriger_ia_echange(self, echange_id: int, correction: str, par: str, par_id: str = "",
                             message_id: str = "") -> None:
-        """message_id : le message « !corrige » dans le chat (s'il est supprimé par un modo, la correction est retirée)."""
+        """message_id : le message « !correction » dans le chat (s'il est supprimé par un modo, la correction est retirée)."""
         with self._lock:
             self.conn.execute(
                 "UPDATE ia_echanges SET correction=?, correction_by=?, correction_by_id=?, corrected_at=?, "

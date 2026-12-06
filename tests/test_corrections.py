@@ -201,3 +201,14 @@ def test_dernier_follow_twitch(tmp_path, monkeypatch):
     ov.derniers = {"sub": {"nom": "Lulu_Live"}}
     asyncio.run(ov.dernier_follow_twitch())
     assert ov.derniers == {"sub": {"nom": "Lulu_Live"}, "follow": {"nom": "Zephyr_Gamer"}}
+
+
+def test_nom_de_la_commande():
+    """!correction (06/12) ; !corrige reste accepté."""
+    from dantek_bot_twitch.modules import commandes_perso
+    from dantek_bot_twitch.modules.commands import PREFIXES_CORRECTION, ChatCommands
+
+    cmd = ChatCommands.__dict__["cmd_correction"]
+    assert cmd.name == "correction" and cmd.aliases == ["corrige"]
+    assert PREFIXES_CORRECTION[0] == "!correction" and "!corrige" in PREFIXES_CORRECTION
+    assert {"correction", "corrige"} <= commandes_perso.RESERVEES
