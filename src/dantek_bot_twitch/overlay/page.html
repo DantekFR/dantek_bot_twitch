@@ -835,24 +835,28 @@
   }
   let derniers = {}, iDernier = 0;
   // ?derniers=passage : le cadre n'est plus affiché en permanence (il cachait la mini-carte, les objectifs, l'inventaire des
-  // jeux, 30/11-03/12). Il passe ~16 s toutes les 5 min, et 8 s après chaque nouveau follow / sub / sub offert (après l'alerte).
-  // Réglages : ?toutes=300 (secondes entre deux passages), ?duree=16.
+  // jeux, 30/11-03/12). Un passage toutes les 5 min : 30 s sur chaque dernier (follow, sub, sub offert : 1 min 30 avec les
+  // trois ; demande de DanTek le 06/12, 16 s en tout avant). Aussi 8 s après chaque nouveau follow / sub / sub offert
+  // (après l'alerte), le nouveau en premier. Réglages : ?toutes=300 (secondes d'un début de passage au suivant), ?par=30.
   const PASSAGE = P.get("derniers") === "passage";
-  const TOUTES = Math.max(30, +(P.get("toutes") || 300)) * 1000, DUREE = Math.max(6, +(P.get("duree") || 16)) * 1000;
+  const TOUTES = Math.max(30, +(P.get("toutes") || 300)) * 1000, PAR = Math.max(5, +(P.get("par") || 30)) * 1000;
   let enPassage = false, prioritaire = null, charge = false, minuterie = null;
   function planifier(delai = TOUTES) { clearTimeout(minuterie); minuterie = setTimeout(passage, delai); }
   function passage() {
     if (enPassage) return;
     const d = $("derniers");
-    if (!FICHES.some(f => derniers[f[0]] && derniers[f[0]].nom)) { planifier(); return; }
+    const n = FICHES.filter(f => derniers[f[0]] && derniers[f[0]].nom).length;
+    if (!n) { planifier(); return; }
+    const debut = Date.now();
     enPassage = true; d.style.display = "none"; montrerDernier();
     gsap.fromTo(d, { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: .45, ease: "power3.out" });
-    const tour = setInterval(montrerDernier, 5500);
+    const tour = setInterval(montrerDernier, PAR);   // chaque dernier une fois, PAR secondes chacun
     setTimeout(() => {
       clearInterval(tour);
       gsap.to(d, { opacity: 0, x: -24, duration: .4, ease: "power2.in",
-        onComplete: () => { d.style.display = "none"; enPassage = false; planifier(); } });
-    }, DUREE);
+        onComplete: () => { d.style.display = "none"; enPassage = false;
+          planifier(Math.max(30000, TOUTES - (Date.now() - debut))); } });   // toutes les 5 min, d'un début à l'autre
+    }, n * PAR);
   }
   const FICHES = [["follow", "DERNIER FOLLOW", "dernier --follow"], ["sub", "DERNIER SUB", "dernier --sub"], ["cadeau", "DERNIER SUB OFFERT", "dernier --sub-offert"]];
   function ficheDernier() {
