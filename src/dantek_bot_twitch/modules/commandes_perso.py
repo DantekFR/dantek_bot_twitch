@@ -31,7 +31,7 @@ PARIS = ZoneInfo("Europe/Paris")
 NOM_VALIDE = re.compile(r"^[a-z0-9_àâäéèêëîïôöùûüç]{2,20}$")
 LIEN = re.compile(r"(https?://|www\.|\b[\w-]+\.(com|fr|net|org|gg|tv|io|ly|me|xyz)\b)", re.IGNORECASE)
 # commandes du bot (et usuelles) qu'un viewer ne peut pas prendre
-RESERVEES = {"corrige", "vote", "classement", "test", "discord", "love", "commandes", "commande", "accepte", "refuse", "mod", "ban",
+RESERVEES = {"correction", "corrige", "vote", "classement", "test", "discord", "love", "commandes", "commande", "accepte", "refuse", "mod", "ban",
              "help", "aide", "so", "shoutout", "uptime", "followage", "title", "game"}
 
 

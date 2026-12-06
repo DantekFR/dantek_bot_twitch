@@ -61,7 +61,7 @@ Gemma 4 E4B entraîné (QLoRA) dans entrainement_llm_twitch gagne l'examen de pa
 exactement le même prompt que l'entraînement (copie conforme vérifiée par les tests).
 
 ## 2026-11-27 — Pas d'entraînement en live : un cycle par semaine
-Les viewers corrigent le bot toute la semaine (!corrige, !vote) ; entraînement le week-end ; résultat en live le
+Les viewers corrigent le bot toute la semaine (!correction, !vote) ; entraînement le week-end ; résultat en live le
 lundi. Les exemples tirés du vrai chat restent privés (data/live/ ignoré par git).
 
 ## 2026-11-28 — Overlay et panneau servis par le bot

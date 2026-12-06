@@ -7,7 +7,7 @@
    EventSub (WebSocket) │ ▲ Helix (envoi des messages, follows, récompenses)
                         ▼ │
 ┌──────────────────────── bot (uv run dantek-bot-twitch) ─────────────────────────┐
-│ modules/commands.py   chat, !corrige, !vote, mentions → ia/repondeur.py ──► Ollama :11434
+│ modules/commands.py   chat, !correction, !vote, mentions → ia/repondeur.py ──► Ollama :11434
 │ modules/storage.py    SQLite data/ (messages, échanges IA, profils)                 │
 │ overlay/serveur.py    serveur web :8790  /overlay (page OBS, événements en direct)  │
 │ admin/api.py                             /admin   (panneau)                         │

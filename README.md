@@ -19,7 +19,7 @@ en option, une **voix de synthèse**.
 | Fonction | En bref |
 | --- | --- |
 | **IA dans le chat** | `@Dantekos_Bot ta question` → réponse courte, par un modèle Ollama local. Elle ne connaît que ce qui est écrit dans `config/chaine.toml` et dit « je ne sais pas » plutôt que d'inventer. |
-| **Corrections du chat** | `!corrige <bonne réponse>` (en « Répondre » au message du bot) ; `!vote` et `!classement` : top 3 des correcteurs de la semaine. Les échanges servent à entraîner la version suivante du modèle. |
+| **Corrections du chat** | `!correction <bonne réponse>` (en « Répondre » au message du bot) ; `!vote` et `!classement` : top 3 des correcteurs de la semaine. Les échanges servent à entraîner la version suivante du modèle. |
 | **Overlay OBS** | Une page web servie par le bot, en source navigateur : alertes maison (follow, sub, bits, raid, subs offerts), chat, derniers follow / sub / sub offert, fenêtre « Dantekos parle », top 3. Deux styles : **gaming** (or) et **dev** (bleu), choisis selon la catégorie du live. |
 | **Panneau de gestion** | `http://127.0.0.1:8790/admin` : état, essais d'alertes avec aperçu, faire parler le bot, classement, récompenses, commandes des viewers, journal. |
 | **Récompenses de points** | « Pose une question à Dantekos (vocal) », « Dantekos lit ton message », « Crée ta commande texte (7 jours) ». |
@@ -106,7 +106,7 @@ Après une mise à jour du bot : clic droit sur la source → *Propriétés* →
 | Commande | Qui | Effet |
 | --- | --- | --- |
 | `@<bot> …` | tout le monde | question à l'IA |
-| `!corrige <bonne réponse>` | streamer, modos, VIP, la personne qui a reçu la réponse | corrige la réponse (en « Répondre » à son message ; sinon la dernière, 10 min) |
+| `!correction <bonne réponse>` (ou `!corrige`) | streamer, modos, VIP, la personne qui a reçu la réponse | corrige la réponse (en « Répondre » à son message ; sinon la dernière, 10 min) |
 | `!vote`, `!classement` | tout le monde | lien de la page de vote (ou `!vote <n°>`), top 3 de la semaine |
 | `!commandes` | tout le monde | commandes texte créées par les viewers |
 | `!accepte`, `!refuse` | streamer, modos | valider une commande texte de viewer |

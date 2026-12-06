@@ -973,14 +973,14 @@
     if (PASSAGE) setTimeout(() => majDerniers({ ...derniers, sub: { nom: "Pixel_Nomade", mois: 1 } }), 2000);   // essai d'un nouveau sub
     [["Moustik", "#FF4500", "salut DanTek ! ça parle de quoi ce soir ?"], ["Kiwi_Rouge", "#1E90FF", "le stinger entre les scènes est trop propre"],
      ["LaCanardeuse", "#9ACD32", "on veut le retour de la soirée The Forest"], ["Pixel_Nomade", "#8A2BE2", "première fois ici, bonsoir tout le monde"],
-     ["dantekos_bot", "#10B981", "@Pixel_Nomade bienvenue ! Si je me trompe, réponds-moi avec !corrige."],
+     ["dantekos_bot", "#10B981", "@Pixel_Nomade bienvenue ! Si je me trompe, réponds-moi avec !correction."],
      ["Moustik", "#FF4500", "GG pour le tournoi de LLM"], ["Kiwi_Rouge", "#1E90FF", "le petit modèle en local c'était fou"]]
       .forEach(([nom, couleur, t], i) => ligneChat({ id: "d" + i, nom, couleur, morceaux: [{ t }] }, EPHEMERE));
   } else if (demo === "chat") {
     const B = "https://static-cdn.jtvnw.net/badges/v1/";
     const EX = [["Moustik", "#FF4500", "salut DanTek ! ça parle de quoi ce soir ?", [B + "3267646d-33f0-4b17-b3df-f923a41db1d0/2"]],
       ["Kiwi_Rouge", "#1E90FF", "le stinger entre les scènes est trop propre", [B + "b817aba4-fad8-49e2-b88a-7cc744dfa6ec/2"]],
-      ["dantekos_bot", "#10B981", "@Kiwi_Rouge merci ! Si je me trompe, réponds-moi avec !corrige.", []],
+      ["dantekos_bot", "#10B981", "@Kiwi_Rouge merci ! Si je me trompe, réponds-moi avec !correction.", []],
       ["LaCanardeuse", "#9ACD32", "on veut le retour de la soirée The Forest, avec les cannibales en feu et tout", []],
       ["Pixel_Nomade", "#8A2BE2", "première fois ici, bonsoir tout le monde", [B + "5d9f2208-5dd8-11e7-8513-2ff4adfae661/2"]]];
     let k = 0;

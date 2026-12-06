@@ -12,6 +12,9 @@ from twitchio.ext import commands
 from dantek_bot_twitch.modules.ai_responder import ask_ai
 from dantek_bot_twitch.utils.ratelimit import Delai, en_clair
 
+# Commande de correction : le nouveau nom d'abord (06/12), puis l'ancien encore accepté
+PREFIXES_CORRECTION = ("!correction", "!corrige")
+
 LOGGER = logging.getLogger("Commands")
 
 BOT_LOGIN = "dantekos_bot"
@@ -123,7 +126,7 @@ class ChatCommands(commands.Component):
 
                     if resp.status == 200:
                         LOGGER.info("Message envoye via Helix (broadcaster=%s)", broadcaster_id)
-                        # identifiant Twitch du message (vrai au sens booléen) : sert à « !corrige » en réponse
+                        # identifiant Twitch du message (vrai au sens booléen) : sert à « !correction » en réponse
                         try:
                             data = (json.loads(raw).get("data") or [{}])[0]
                             if data.get("is_sent") is False:
@@ -213,13 +216,15 @@ class ChatCommands(commands.Component):
         display = getattr(chatter, "display_name", None) or getattr(chatter, "name", "") or "viewer"
         roles, months = self._roles(chatter)
 
-        # « Répondre » à un message du bot avec « !corrige … » : corrige CETTE réponse-là
+        # « Répondre » à un message du bot avec « !correction … » : corrige CETTE réponse-là
+        # (!corrige, l'ancien nom appris par le chat le 30/11, reste accepté)
         reply = getattr(payload, "reply", None)
         corps = re.sub(r"^(@\w+\s+)+", "", text).strip()
-        if reply is not None and corps.lower().startswith("!corrige"):
+        prefixe = next((p for p in PREFIXES_CORRECTION if re.match(re.escape(p) + r"(\s|$)", corps, re.I)), None)
+        if reply is not None and prefixe:
             self._storage_call("log_chat_message_v1", None, channel_id, vid, display, text, roles, months, False)
             echange = self._storage_call("ia_echange_par_message", None, getattr(reply, "parent_message_id", ""))
-            reponse = self._corriger(echange, chatter, roles, display, corps[len("!corrige"):].strip(),
+            reponse = self._corriger(echange, chatter, roles, display, corps[len(prefixe):].strip(),
                                      message_id=str(getattr(payload, "id", "") or ""), channel_id=channel_id)
             if reponse:
                 await self._send_bot_message(f"@{display} {reponse}", channel_id)
@@ -274,7 +279,7 @@ class ChatCommands(commands.Component):
             return "je ne retrouve pas cette réponse (réponds directement à un de mes messages récents)."
         texte = " ".join(texte.split())
         if not texte:
-            return "écris la bonne réponse après !corrige."
+            return "écris la bonne réponse après !correction."
         vid = str(getattr(chatter, "id", "") or display)
         ok, avertir = self.delai_corrige.essayer(vid, roles)
         if not ok:
@@ -292,7 +297,7 @@ class ChatCommands(commands.Component):
 
     def _overlay_chat(self, payload, chatter, name: str, text: str) -> None:
         overlay = getattr(self.bot, "overlay", None)
-        if overlay is None or text.startswith("!"):  # les commandes (!corrige…) restent hors de l'écran
+        if overlay is None or text.startswith("!"):  # les commandes (!correction…) restent hors de l'écran
             return
         try:
             from dantek_bot_twitch.overlay.alertes import morceaux
@@ -313,7 +318,7 @@ class ChatCommands(commands.Component):
         message_id = str(getattr(payload, "message_id", "") or "")
         if (overlay := getattr(self.bot, "overlay", None)) is not None:
             overlay.chat_retire(message_id=message_id)
-        # message supprimé par un modo (celui du viewer, la réponse du bot ou un !corrige) : pas publié
+        # message supprimé par un modo (celui du viewer, la réponse du bot ou un !correction) : pas publié
         if message_id:
             self._retenir(self._moderation_messages, message_id)
             self._storage_call("masquer_echanges", 0, self._canal_moderation(payload), message_id, "")
@@ -446,9 +451,10 @@ class ChatCommands(commands.Component):
             return
         await ctx.reply("Commandes des viewers : " + " ".join(f"!{c['nom']}" for c in actives[:25]))
 
-    @commands.command(name="corrige")
-    async def cmd_corrige(self, ctx: commands.Context, *, texte: str = "") -> None:
-        """!corrige <bonne réponse> sans « Répondre » : corrige la dernière réponse de l'IA (10 min max).
+    @commands.command(name="correction", aliases=["corrige"])
+    async def cmd_correction(self, ctx: commands.Context, *, texte: str = "") -> None:
+        """!correction <bonne réponse> sans « Répondre » : corrige la dernière réponse de l'IA (10 min max).
+        !corrige (ancien nom, 30/11) reste accepté.
         Le plus fiable : « Répondre » au message du bot concerné (géré dans event_message)."""
         if getattr(ctx.message, "reply", None) is not None:
             return  # réponse à un message : déjà traité par event_message (la bonne réponse visée)
