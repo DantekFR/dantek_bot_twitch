@@ -49,10 +49,9 @@ Deux touches, deux flux VBAN du même micro (même port, même source), chacun a
 Macro Buttons (raccourcis clavier globaux Alt+B et Alt+C) :
 - **Alt+B** (flux `BotMic`) : une question à l'IA. « Dantekos, lance un sondage : … » y reste reconnu (filet de
   sécurité, avec des mots stricts).
-- **Alt+C** (flux `BotCmd`) : une commande au bot, qui ne part **jamais** à l'IA. Aujourd'hui les sondages
-  (« sondage : quel boss ensuite ? Le dragon ou la forteresse, 3 minutes », « fin du sondage », « annule le
-  sondage ») ; une phrase pas comprise, Dantekos répond « Je n'ai pas compris la commande. » et sa fenêtre montre ce
-  qu'il a entendu.
+- **Alt+C** (flux `BotCmd`) : une commande au bot, qui ne part **jamais** à l'IA : toutes les commandes du chat et
+  les sondages (voir « Toutes les commandes à la voix » plus bas) ; une phrase pas comprise, Dantekos répond « Je n'ai
+  pas compris la commande. » et sa fenêtre montre ce qu'il a entendu.
 
 - Tester sans micro : `uv run python scripts/essai_voix.py --stt whisper --stt gemma prise1.wav prise2.wav`.
 - Serveur de voix : `outils_pc/serveur_tts` (OmniVoice, `POST /tts {"text"}` → WAV), voir `outils_pc/LISEZMOI.md`.
@@ -248,3 +247,34 @@ du chat), puis le résultat pendant 12 s.
 - Scope `channel:manage:polls` ajouté au lien de réautorisation du jeton streamer (`ban_partage.lien_autorisation()`) :
   sans lui, Dantekos dit qu'il n'a pas encore le droit de lancer des sondages et le journal donne le lien.
 - Aperçu : page de l'overlay avec `?demo=sondage` (et `&univers=dev`). `SONDAGES=0` coupe tout.
+
+## Toutes les commandes à la voix (Alt+C, 06/12)
+
+`voix/commandes_orales.py`, appelé par la touche des commandes après les sondages. Sans IA : la phrase transcrite est
+comparée aux noms des commandes. Ce qui est pour les viewers part dans le chat (le même message que la commande) ; ce
+qui est pour le streamer (accusé, erreur, liste d'attente) est dit par Dantekos. Jamais les deux.
+
+| On dit (exemples) | Effet |
+| --- | --- |
+| « Discord », « envoie le lien du Discord » | message de `!discord` dans le chat |
+| « Love » | message de `!love` |
+| « Redonne l'argent », « rembourse » | message de `!redonnelargent` |
+| « Planning », « c'est quand le prochain live ? » | message de `!planning` |
+| « Les commandes », « liste des commandes » | message de `!commandes` |
+| « Raid », « qui est en live ? » | message de `!raid` (chaînes suivies en live ; le bot ne lance pas le raid) |
+| Nom d'une commande de viewer : « capitaine », « la commande capitaine » | son texte dans le chat (pas de délai pour le streamer) |
+| « Correction : c'est Canberra », « la bonne réponse c'est 42 » | corrige la dernière réponse de l'IA (10 min) ; Dantekos : « Noté, merci ! … » |
+| « Accepte capitaine », « refuse la commande de Capitaine_Pixel » | `!accepte` / `!refuse` (le viewer est prévenu dans le chat) |
+| « Accepte » ou « refuse » seul | Dantekos dit les commandes en attente |
+| « Sondage : … », « fin du sondage », « annule le sondage » | voir « Sondages Twitch » plus haut |
+
+- Les mots autour ne comptent pas : « Dantekos », « envoie », « mets », « la commande », « point d'exclamation »,
+  « dans le chat », « s'il te plaît »… Une phrase libre marche si elle ne cite qu'une commande (« c'est quoi le
+  planning de la semaine ? »). Deux commandes dans la même phrase : rien n'est fait.
+- Fautes de transcription : formes connues (« discorde », « raide », « rends l'argent ») et petite tolérance pour les
+  noms d'au moins 5 lettres (« plannin », « capitain »). Le nom d'une commande de viewer passe avant une forme parlée.
+- Journal : « Touche des commandes : « … » -> !discord » (avec ce que Dantekos a dit, s'il a parlé) ; rien de reconnu :
+  « Touche des commandes : « … » pas comprise ». Chat injoignable : Dantekos dit « Je n'arrive pas à écrire dans le
+  chat. »
+- Nouvelle commande du chat : son nom et ses formes parlées dans `FORMES`, son texte dans `_texte_du_chat`.
+- Tests : `tests/test_commandes_orales.py` (phrases réalistes, faux bot : rien ne part sur Twitch).

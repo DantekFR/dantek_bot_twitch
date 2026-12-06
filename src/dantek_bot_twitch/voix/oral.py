@@ -9,8 +9,9 @@ Activé par VOIX=1 dans .env (nécessite IA_PROMPT=v1). Réglages :
   VOIX_CHAT=1                   la réponse est aussi écrite dans le chat
   VOIX_VBAN_COMMANDE=BotCmd     2e flux du micro, la touche des commandes (vide : pas de touche des commandes)
 Chaque échange est chronométré (STT, IA, TTS, total jusqu'au début de la voix) dans le journal.
-Deux touches : Alt+B (flux BotMic) pour une question à l'IA ; Alt+C (flux BotCmd) pour une commande au bot (sondages),
-qui ne part jamais à l'IA : une commande pas comprise, Dantekos le dit.
+Deux touches : Alt+B (flux BotMic) pour une question à l'IA ; Alt+C (flux BotCmd) pour une commande au bot (toutes
+les commandes du chat et les sondages, voix/commandes_orales.py), qui ne part jamais à l'IA : une commande pas
+comprise, Dantekos le dit.
 """
 
 import asyncio
@@ -22,7 +23,7 @@ from dataclasses import dataclass
 
 from dantek_bot_twitch.ia.repondeur import Auteur
 from dantek_bot_twitch.voix.texte_oral import texte_pour_la_voix
-from dantek_bot_twitch.voix import vban
+from dantek_bot_twitch.voix import commandes_orales, vban
 from dantek_bot_twitch.voix.audio import Prise, from_wav, resample, rms, to_mono, to_stereo, to_wav
 from dantek_bot_twitch.voix.stt import creer_stt
 from dantek_bot_twitch.voix.tts import creer_tts
@@ -208,12 +209,20 @@ class Oral:
         return mesures
 
     async def _commande(self, texte: str, t_stt: float) -> dict:
-        """Touche des commandes (Alt+C) : la phrase ne part jamais à l'IA. Sondage lancé, fini ou annulé ; sinon
+        """Touche des commandes (Alt+C) : la phrase ne part jamais à l'IA. Sondage lancé, fini ou annulé
+        (modules/sondage.py), sinon n'importe quelle commande du chat (voix/commandes_orales.py) ; rien de reconnu :
         Dantekos dit qu'il n'a pas compris, et sa fenêtre montre ce qu'il a entendu."""
         mesures = {"texte": texte, "stt_s": round(t_stt, 2), "commande": None}
         sondages = getattr(self.bot, "sondages", None)
         if sondages is not None and await sondages.oral(texte, strict=False):
             mesures["commande"] = "sondage"
+            return mesures
+        effet = await commandes_orales.traiter(self.bot, texte)
+        if effet is not None:
+            mesures["commande"] = effet.commande
+            if effet.voix:  # accusé ou erreur pour DanTek ; ce qui est pour les viewers est déjà dans le chat
+                await self.parler(effet.voix, mode="commande", auteur=commandes_orales.nom_streamer(self.bot),
+                                  question=texte)
             return mesures
         LOGGER.info("Touche des commandes : « %s » pas comprise", texte)
         nom = self.bot.storage.display_name(str(self.bot.config.owner_id)) or "DanTek"
