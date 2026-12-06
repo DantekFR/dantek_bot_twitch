@@ -402,6 +402,9 @@ class ChatCommands(commands.Component):
         perso = getattr(self.bot, "commandes_perso", None)
         if perso is not None and perso.recevoir(payload):
             return
+        fumee = getattr(self.bot, "fumee", None)
+        if fumee is not None and fumee.recevoir(payload):
+            return
         recompense = getattr(self.bot, "recompense", None)
         if recompense is not None:
             recompense.recevoir(payload)
