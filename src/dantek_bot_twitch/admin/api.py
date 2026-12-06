@@ -30,7 +30,8 @@ REGLAGES = ("IA_PROMPT", "OLLAMA_URL", "OLLAMA_MODEL", "IA_TEMPERATURE", "VOIX",
             "VOIX_CHAT", "WHISPER_URL", "TTS_URL", "RECOMPENSE_VOIX", "RECOMPENSE_COUT", "RECOMPENSE_LIRE_COUT",
             "RECOMPENSE_COOLDOWN", "RECOMPENSE_MAX_CARACTERES", "RECOMPENSE_FILTRE", "RECOMPENSE_CHAT", "COMMANDES_PERSO",
             "COMMANDE_PERSO_TITRE", "COMMANDE_PERSO_COUT", "COMMANDE_PERSO_JOURS", "COMMANDE_PERSO_DELAI", "OVERLAY",
-            "OVERLAY_PORT", "OVERLAY_ALERTES", "CORRIGE_DELAI", "ADMIN_IPS")
+            "OVERLAY_PORT", "OVERLAY_ALERTES", "CORRIGE_DELAI", "ADMIN_IPS", "PUBS", "PUB_SCENE",
+            "PUB_AVANCE", "PUB_DUREE")
 AGENT_VOIX = os.getenv("AGENT_VOIX_URL", "http://127.0.0.1:8180")
 SECRET = re.compile(r"(?i)(access_token|refresh_token|client_secret|password|mot de passe|oauth:|bearer)\S*[\s=:\"']*\S+")
 
@@ -54,7 +55,7 @@ def ip_autorisee(remote: str | None) -> bool:
 @web.middleware
 async def filtre_ip(request: web.Request, handler):
     """L'interface et les essais ne répondent qu'aux machines autorisées (OBS, lui, lit /overlay librement)."""
-    if (request.path.startswith("/admin") or request.path.startswith("/overlay/test")) and not ip_autorisee(request.remote):
+    if (request.path.startswith(("/admin", "/overlay/test", "/overlay/scene"))) and not ip_autorisee(request.remote):
         LOGGER.warning("Accès refusé à %s depuis %s", request.path, request.remote)
         return web.json_response({"erreur": "accès réservé au PC de DanTek (ADMIN_IPS)"}, status=403)
     return await handler(request)
