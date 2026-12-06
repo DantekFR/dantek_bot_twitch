@@ -456,6 +456,44 @@ def test_oral_accuse_dit_par_dantekos():
     assert dits == [("Une commande en attente : gg.", {"mode": "commande", "auteur": "DanTekFR", "question": "Accepte"})]
 
 
+class Sondages:
+    """Faux sondages : note les phrases reçues ; « sondage » dans la phrase = sondage fait."""
+
+    def __init__(self):
+        self.vus = []
+
+    async def oral(self, texte, strict=True):
+        self.vus.append(texte)
+        return "sondage" in texte.lower()
+
+
+@pytest.mark.parametrize("entendu", ["Annule pas le sondage", "Non, arrête pas le sondage",
+                                     "Ne lance pas de sondage sur le boss"])
+def test_oral_negation_avant_le_sondage_rien_n_est_fait(entendu):
+    bot = bot_factice()
+    bot.sondages, bot.repondeur = Sondages(), IA()
+    mesures, dits = echange_commande(bot, entendu)
+    assert bot.sondages.vus == [] and mesures["commande"] is None and bot.commandes.envoyes == []
+    assert dits == [(oral.PAS_COMPRIS, {"mode": "commande", "auteur": "DanTekFR", "question": entendu})]
+
+
+@pytest.mark.parametrize("entendu", ["Annule le sondage", "Fin du sondage", "Sondage : on fait pas le boss ? Oui ou non"])
+def test_oral_sondage_toujours_possible(entendu):
+    bot = bot_factice()
+    bot.sondages, bot.repondeur = Sondages(), IA()
+    mesures, _ = echange_commande(bot, entendu)
+    assert mesures["commande"] == "sondage" and bot.sondages.vus == [entendu]
+
+
+def test_oral_correction_qui_parle_du_sondage_reste_une_correction():
+    chat = Chat(dernier={"id": 7, "viewer_id": "99"})
+    bot = bot_factice(chat)
+    bot.sondages, bot.repondeur = Sondages(), IA()
+    mesures, _ = echange_commande(bot, "Correction : la fin du sondage était à 20 h")
+    assert bot.sondages.vus == [] and mesures["commande"] == "correction"
+    assert chat.corrections == [(7, "42", {"broadcaster"}, "DanTekFR", "la fin du sondage était à 20 h")]
+
+
 @pytest.mark.parametrize("entendu", ["Mets une pub", "Pas le Discord"])
 def test_oral_pas_compris(entendu):
     bot = bot_factice()
