@@ -20,11 +20,12 @@ def test_instant_formats():
 
 def test_duree(monkeypatch):
     monkeypatch.delenv("PUB_DUREE", raising=False)
-    assert pubs.duree_pub(None) == 90
-    assert pubs.duree_pub({"duration": 120}) == 120
-    assert pubs.duree_pub({"duration": 600}) == 180
+    assert pubs.duree_pub(None) == 180
+    assert pubs.duree_pub({"duration": 60}) == 180
     monkeypatch.setenv("PUB_DUREE", "60")
     assert pubs.duree_pub({"duration": 120}) == 60
+    monkeypatch.setenv("PUB_DUREE", "600")
+    assert pubs.duree_pub() == 180
     assert pubs.texte_duree(90) == "1 min 30" and pubs.texte_duree(120) == "2 min" and pubs.texte_duree(30) == "30 s"
 
 
@@ -69,9 +70,9 @@ def test_scene_pause_lance_une_fois(monkeypatch):
     p = FauxPubs()
     assert asyncio.run(p.traiter_scene("GAMEPLAY")) == "ignore"
     assert asyncio.run(p.traiter_scene("Pause")) == "lancee"
-    assert p.lancees == [90] and "1 min 30" in p.messages[0]
+    assert p.lancees == [180] and "3 min" in p.messages[0]
     assert asyncio.run(p.traiter_scene("PAUSE")) == "deja"   # deuxième signal du même passage
-    assert p.lancees == [90]
+    assert p.lancees == [180]
 
 
 def test_scene_hors_live_et_echec():
