@@ -138,6 +138,12 @@ class Bot(commands.AutoBot):
             from dantek_bot_twitch.voix.recompense import RecompenseVoix
             self.recompense = RecompenseVoix(self, self.oral)
             await self.recompense.demarrer()
+        # Pubs Twitch : lancées à la scène de pause d'OBS, alerte avant une pub automatique (PUBS=0 pour couper)
+        self.pubs = None
+        from dantek_bot_twitch.modules import pubs
+        if pubs.actif():
+            self.pubs = pubs.Pubs(self)
+            self.pubs.demarrer()
 
     async def event_command_error(self, payload) -> None:
         """Commande inconnue de twitchio (ex. !capitaine, une commande perso des viewers) : pas une erreur."""
@@ -153,6 +159,8 @@ class Bot(commands.AutoBot):
             self.recompense.arreter()
         if getattr(self, "fumee", None) is not None:
             self.fumee.arreter()
+        if getattr(self, "pubs", None) is not None:
+            self.pubs.arreter()
         if getattr(self, "oral", None) is not None:
             self.oral.arreter()
         if getattr(self, "commandes_perso", None) is not None:

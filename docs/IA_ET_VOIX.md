@@ -173,3 +173,15 @@ le fil de /admin. `BAN_PARTAGE=0` coupe tout.
 
 Jeton streamer à refaire une fois (sur la machine du bot, connecté avec le compte de la chaîne) :
 `http://localhost:4343/oauth?scopes=channel:bot%20moderator:read:followers%20channel:manage:redemptions%20moderator:manage:banned_users%20moderator:read:blocked_terms%20moderator:read:chat_settings%20moderator:read:unban_requests%20moderator:read:chat_messages%20moderator:read:warnings%20moderator:read:moderators%20moderator:read:vips&force_verify=true`
+
+## Pubs Twitch au bon moment (06/12)
+
+`modules/pubs.py`. Quand OBS passe sur la scène `PAUSE`, la page d'overlay ouverte dans OBS (source OVERLAY BOT, sans
+`?elements`) envoie `POST /overlay/scene` (réservé à `ADMIN_IPS`) ; en live, le bot lance la pub (durée de la prochaine
+pub prévue par Twitch, sinon 90 s) et l'annonce dans le chat. Une seule fois par tranche de 8 min. Pendant le live, il
+lit aussi le planning des pubs chaque minute et prévient DanTek dans le chat 5 min avant une pub automatique.
+Réglages : `PUBS=0`, `PUB_SCENE=PAUSE`, `PUB_AVANCE=300`, `PUB_DUREE` (30 à 180 s).
+
+Jeton streamer à refaire une fois (sur la machine du bot, connecté avec le compte de la chaîne) ; le lien garde tous les
+scopes précédents :
+`http://localhost:4343/oauth?scopes=channel:bot%20moderator:read:followers%20channel:manage:redemptions%20channel:edit:commercial%20channel:read:ads%20moderator:manage:banned_users%20moderator:read:blocked_terms%20moderator:read:chat_settings%20moderator:read:unban_requests%20moderator:read:chat_messages%20moderator:read:warnings%20moderator:read:moderators%20moderator:read:vips&force_verify=true`

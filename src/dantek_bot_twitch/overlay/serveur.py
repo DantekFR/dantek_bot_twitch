@@ -245,6 +245,7 @@ class Overlay:
         app.router.add_get("/overlay/etat", self._etat)
         app.router.add_get("/overlay/test", self._test)
         app.router.add_get("/overlay/fumee", self._page_fumee)
+        app.router.add_post("/overlay/scene", self._scene)
         app.router.add_static("/overlay/media", MEDIA)
         Admin(self.bot, self).installer(app)  # interface de gestion : /admin
         return app
@@ -313,6 +314,17 @@ class Overlay:
     async def _page(self, request: web.Request) -> web.Response:
         return web.Response(text=PAGE.read_text(encoding="utf-8"), content_type="text/html",
                             headers={"Cache-Control": "no-store"})
+
+    async def _scene(self, request: web.Request) -> web.Response:
+        """Changement de scène signalé par la page d'overlay ouverte dans OBS (pub lancée à la pause)."""
+        try:
+            nom = str((await request.json()).get("nom") or "")[:100]
+        except Exception:
+            return web.json_response({"erreur": "JSON attendu : {\"nom\": \"PAUSE\"}"}, status=400)
+        pubs = getattr(self.bot, "pubs", None)
+        if pubs is not None and nom:
+            pubs.scene(nom)
+        return web.json_response({"ok": True})
 
     async def _page_fumee(self, request: web.Request) -> web.Response:
         return web.Response(text=FUMEE.read_text(encoding="utf-8"), content_type="text/html",
