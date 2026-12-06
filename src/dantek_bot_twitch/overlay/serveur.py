@@ -319,6 +319,8 @@ class Overlay:
             nom = str((await request.json()).get("nom") or "")[:100]
         except Exception:
             return web.json_response({"erreur": "JSON attendu : {\"nom\": \"PAUSE\"}"}, status=400)
+        if nom:
+            self.bot.scene_obs = nom  # pas de relance du chat sur la pause ni la fin (modules/relance.py)
         pubs = getattr(self.bot, "pubs", None)
         if pubs is not None and nom:
             pubs.scene(nom)

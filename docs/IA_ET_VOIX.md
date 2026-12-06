@@ -180,3 +180,10 @@ Réglages : `PUBS=0`, `PUB_SCENE=PAUSE`, `PUB_AVANCE=300`, `PUB_DUREE=180` (30 �
 Jeton streamer à refaire une fois (sur la machine du bot, connecté avec le compte de la chaîne) ; le lien garde tous les
 scopes précédents :
 `http://localhost:4343/oauth?scopes=channel:bot%20moderator:read:followers%20channel:manage:redemptions%20channel:edit:commercial%20channel:read:ads%20moderator:manage:banned_users%20moderator:read:blocked_terms%20moderator:read:chat_settings%20moderator:read:unban_requests%20moderator:read:chat_messages%20moderator:read:warnings%20moderator:read:moderators%20moderator:read:vips&force_verify=true`
+
+## Relance du chat muet (06/12)
+
+`modules/relance.py`. En live, catégorie de jeu, quand personne n'a écrit dans le chat depuis 20 min, Dantekos pose
+une question au chat (message + voix et fenêtre de l'overlay si la voix est branchée). Rien sur les scènes PAUSE et
+FIN STREAM (scène signalée par l'overlay d'OBS). Origine : 01/12 au matin, 105 min sans message.
+Réglages : `RELANCE=0`, `RELANCE_MINUTES=20`, `RELANCE_VOIX=0` (chat seulement), `RELANCE_SCENES=PAUSE,FIN STREAM`.
