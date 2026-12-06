@@ -515,6 +515,14 @@ class ChatCommands(commands.Component):
         if sent:
             self._storage_call("log_exchange", None, vid, chatter_name, question, answer)
 
+    @commands.command(name="planning")
+    async def cmd_planning(self, ctx: commands.Context) -> None:
+        """Prochains lives : section [planning] de config/chaine.toml, relue à chaque fois (modules/planning.py)."""
+        from dantek_bot_twitch.modules import planning
+
+        texte = planning.texte_chat(planning.lire(self.bot.config.chaine_path))
+        await ctx.reply(texte or "Le planning n'est pas encore affiché, DanTek l'annonce en live.")
+
     @commands.command(name="discord")
     async def cmd_discord(self, ctx: commands.Context) -> None:
         await ctx.reply("Voici l'adresse du Discord : discord.gg/KEPpFSEMFY")

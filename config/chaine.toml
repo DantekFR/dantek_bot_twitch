@@ -9,9 +9,7 @@ bot_name = "Dantekos_Bot"
 
 faits = [
     "Le streamer s'appelle DanTek.",
-    "DanTek est en live du lundi au vendredi, d'environ 10h à 14h.",
-    "Programme des lives : le lundi, le mercredi et le vendredi c'est du dev, le mardi et le jeudi du gaming solo.",
-    "Le lundi soir vers 21h, DanTek fait une soirée jeux avec Zelephs, un ami streamer.",
+    "{planning}",
     "Projet dev en cours : chat_terminal, un chat Twitch affiché dans le terminal, que DanTek code en Rust en live pour apprendre le langage.",
     "Dantekos_Bot, le bot de la chaîne, a été codé par DanTek.",
     "{jeu_solo}",
@@ -21,6 +19,21 @@ faits = [
     "L'IA du bot tourne sur un Steam Deck et le bot sur un PC portable.",
     "Le Discord de la chaîne : discord.gg/KEPpFSEMFY (commande !discord).",
     "Les vidéos de DanTek sont sur YouTube (youtube.com/@Dantekfr) et sur TikTok (@dantekfr).",
+]
+
+# Planning des lives (commande !planning et ligne « {planning} » des faits) : à mettre à jour chaque semaine ou dès
+# qu'un projet est fini. Heures avec « vers » : DanTek lance parfois plus tôt ou plus tard. Seulement les lives.
+[planning]
+horaire = "du lundi au vendredi, vers 10 h - 14 h"
+note = ""
+lives = [
+    { jour = "lundi", quoi = "dev, chat_terminal en Rust" },
+    { jour = "lundi", heure = "vers 21 h", quoi = "soirée jeux avec Zelephs, un ami streamer" },
+    { jour = "mardi", quoi = "Crimson Desert" },
+    { jour = "mardi", heure = "soir", quoi = "Sons of the Forest avec les viewers" },
+    { jour = "mercredi", quoi = "dev, chat_terminal en Rust" },
+    { jour = "jeudi", quoi = "Crimson Desert" },
+    { jour = "vendredi", quoi = "dev, chat_terminal en Rust" },
 ]
 
 # Jeu de la série solo. La ligne « {jeu_solo} » des faits devient « fait » hors live ou quand ce jeu est en live,
