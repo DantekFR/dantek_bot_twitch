@@ -146,6 +146,10 @@ class Oral:
         if not texte:
             LOGGER.info("Prise de %.1f s : rien compris.", duree)
             return {"texte": "", "stt_s": t_stt}
+        # « Dantekos, lance un sondage : … », « fin du sondage » : une commande, pas une question pour l'IA
+        sondages = getattr(self.bot, "sondages", None)
+        if sondages is not None and await sondages.oral(texte):
+            return {"texte": texte, "stt_s": round(t_stt, 2), "commande": "sondage"}
         rep = self.bot.repondeur
         owner = str(self.bot.config.owner_id)
         nom = self.bot.storage.display_name(owner) or "DanTek"

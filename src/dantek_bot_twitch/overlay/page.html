@@ -127,6 +127,49 @@
     animation: rebond .7s ease-in-out infinite alternate; }
   @keyframes rebond { from { transform: translateY(0); } to { transform: translateY(6px); } }
 
+  /* --- Sondage Twitch (!sondage ou à l'oral) : votes en direct ; gaming en haut à gauche sous le cadre des derniers,
+     dev en haut à droite au-dessus du chat (le code commence à gauche) --- */
+  #sondage { position: absolute; left: 24px; top: 196px; width: 520px; visibility: hidden; will-change: transform, opacity; }
+  body.dev #sondage { left: auto; right: 24px; top: 24px; }
+  #sondage .q { font-size: 28px; font-weight: 800; line-height: 1.2; margin-bottom: 10px; overflow-wrap: anywhere; }
+  #sondage .ch { position: relative; height: 46px; margin-top: 8px; overflow: hidden; }
+  #sondage .ch .barre { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
+  #sondage .ch .lib { position: absolute; left: 14px; right: 84px; top: 0; bottom: 0; display: flex; align-items: center;
+    font-size: 23px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+  #sondage .ch .pc { position: absolute; right: 14px; top: 0; bottom: 0; display: flex; align-items: center;
+    font-size: 23px; font-weight: 800; }
+  #sondage .ch.perdant { opacity: .45; }
+  #sondage .pied { display: flex; justify-content: space-between; margin-top: 12px; font-size: 18px; }
+  #sondage .temps { height: 5px; margin-top: 6px; border-radius: 3px; overflow: hidden; }
+  #sondage .temps i { display: block; height: 100%; transform-origin: left center; }
+  /* gaming : boîte de RPG, comme le chat et les derniers */
+  body.gaming #sondage .boite-s { position: relative; margin-top: 20px; padding: 30px 22px 16px; text-shadow: 0 2px 6px rgba(0,0,0,.6);
+    background: linear-gradient(180deg, rgba(8, 30, 23, .9), rgba(4, 20, 15, .92)); border: 4px solid #e8a317; border-radius: 10px;
+    box-shadow: inset 0 0 0 3px #3b2a08, inset 0 0 0 6px rgba(232,163,23,.3), 0 14px 40px rgba(0,0,0,.55); }
+  body.gaming #sondage .plaque { position: absolute; top: -20px; left: 24px; padding: 3px 16px; background: #e8a317; color: #1b1306;
+    font-weight: 800; font-style: italic; font-size: 19px; letter-spacing: .16em; border-radius: 4px; text-shadow: none; }
+  body.gaming #sondage .q { font-style: italic; color: #fbf7ec; }
+  body.gaming #sondage .ch { border-radius: 6px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(232, 163, 23, .35); }
+  body.gaming #sondage .ch .barre { background: linear-gradient(90deg, rgba(232, 163, 23, .35), rgba(232, 163, 23, .7)); }
+  body.gaming #sondage .ch .lib { color: #fbf7ec; }
+  body.gaming #sondage .ch .pc { color: #ffd36b; }
+  body.gaming #sondage .ch.gagnant { border-color: #e8a317; box-shadow: 0 0 0 2px #e8a317, 0 0 18px rgba(232, 163, 23, .45); }
+  body.gaming #sondage .pied { color: #d9c58f; font-style: italic; }
+  body.gaming #sondage .temps { background: rgba(255, 255, 255, .1); }
+  body.gaming #sondage .temps i { background: #e8a317; }
+  /* dev : fenêtre Kali, comme le chat */
+  body.dev #sondage .corps { padding: 10px 16px 14px; }
+  body.dev #sondage .cmd-s { font-size: 17px; margin-bottom: 8px; }
+  body.dev #sondage .q { font-family: var(--code); font-size: 23px; font-weight: 700; color: #f2f4f8; }
+  body.dev #sondage .ch { height: 40px; border-radius: 3px; background: rgba(255, 255, 255, .05); font-family: var(--code); }
+  body.dev #sondage .ch .barre { background: rgba(59, 130, 246, .5); }
+  body.dev #sondage .ch .lib { font-size: 20px; font-weight: 400; color: #e6e8ee; }
+  body.dev #sondage .ch .pc { font-size: 20px; font-weight: 700; color: #93c5fd; }
+  body.dev #sondage .ch.gagnant { box-shadow: inset 0 0 0 2px #60a5fa; }
+  body.dev #sondage .pied { font-family: var(--code); font-size: 16px; color: #9aa0ad; }
+  body.dev #sondage .temps { background: rgba(255, 255, 255, .08); }
+  body.dev #sondage .temps i { background: #3b82f6; }
+
   /* --- Scène DISCUSSION (?elements=chat,derniers) : chat permanent à droite, derniers follow / sub / sub offert --- */
   #chat { position: absolute; left: 1362px; top: 56px; width: 520px; height: 800px; display: none; }
   #derniers { position: absolute; left: 1362px; top: 880px; width: 520px; height: 128px; display: none; }
@@ -211,6 +254,7 @@
 <div id="carte"></div>
 <div id="chat"></div>
 <div id="derniers"></div>
+<div id="sondage"></div>
 
 <script>
   gsap.ticker.lagSmoothing(0);  // pas de ralenti après une saccade : les animations restent à l'heure
@@ -230,7 +274,7 @@
   }
   const DEV = (AUTO ? universBot() : P.get("univers")) === "dev";
   document.body.classList.add(DEV ? "dev" : "gaming");
-  const elements = (P.get("elements") || "alertes,carte").split(",");
+  const elements = (P.get("elements") || "alertes,carte,sondage").split(",");
   const avecSon = P.get("son") !== "0";
   const $ = id => document.getElementById(id);
   const Z = $("alerte");
@@ -708,7 +752,7 @@
   }
 
   // ---------- « Dantekos parle » : une fenêtre s'ouvre, le texte s'écrit au rythme de la voix ----------
-  // m : { texte, duree, mode (repondre | lire | oral), auteur, question }
+  // m : { texte, duree, mode (repondre | lire | oral | sondage), auteur, question }
   let tlCarte = null;
   function parle(m) {
     if (!elements.includes("carte")) return;
@@ -718,6 +762,7 @@
       // la commande en haut du terminal dit d'où vient la demande
       const cmd = m.mode === "lire" ? `cat ~/messages/${auteur || "viewer"}.txt | dantekos --lire`
         : m.mode === "oral" ? `dantekos --micro${q ? ` "${q}"` : ""}`
+        : m.mode === "sondage" ? "dantekos --sondage"
         : `dantekos ask --from ${auteur || "chat"}${q ? ` "${q}"` : ""}`;
       c.innerHTML = `<div class="term kali">${fenKali("dantek@stream: ~",
         `<div class="cmd">${invite('<span data-cmd></span>')}</div><div class="sortie"><span data-t></span><span class="curseur"></span></div>`)}</div>`;
@@ -933,6 +978,64 @@
   if (DERNIERS && !PASSAGE) setInterval(montrerDernier, 8000);
   if (DERNIERS && PASSAGE) planifier(Math.min(60000, TOUTES));   // 1er passage 1 min après l'ouverture
 
+  // ---------- Sondage Twitch (!sondage ou à l'oral, modules/sondage.py) : votes en direct, résultat 12 s ----------
+  // m : { id, question, choix: [{ id, titre, votes }], etat (en_cours | fini | annule), reste (s), duree (s), total }
+  const SONDAGE = elements.includes("sondage");
+  let sondageId = null, finSondage = 0, dureeSondage = 120, ticSondage = null, tlSondage = null;
+  function sondage(m) {
+    if (!SONDAGE || !m || !m.id || !Array.isArray(m.choix)) return;
+    const c = $("sondage");
+    if (m.etat === "annule") { if (m.id === sondageId) cacherSondage(.3); return; }
+    const nouveau = m.id !== sondageId;
+    if (nouveau) {   // nouveau sondage : le cadre se construit et entre d'un seul mouvement
+      if (m.etat !== "en_cours") return;
+      sondageId = m.id;
+      const lignes = m.choix.map(() => `<div class="ch"><div class="barre"></div><div class="lib"></div><div class="pc">0 %</div></div>`).join("");
+      const corps = `<div class="q"></div>${lignes}<div class="pied"><span class="votes"></span><span class="reste"></span></div><div class="temps"><i></i></div>`;
+      c.innerHTML = DEV ? `<div class="kali">${fenKali("dantek@twitch: ~/sondage", `<div class="cmd-s">${invite("sondage --live")}</div>${corps}`)}</div>`
+        : `<div class="boite-s"><div class="plaque">SONDAGE</div>${corps}</div>`;
+      c.querySelector(".q").textContent = m.question;
+      c.querySelectorAll(".ch").forEach((l, i) => { l.dataset.id = m.choix[i].id; l.querySelector(".lib").textContent = m.choix[i].titre; });
+      if (tlSondage) tlSondage.kill();
+      gsap.set(c, { visibility: "visible" });
+      tlSondage = gsap.fromTo(c, { opacity: 0, x: DEV ? 24 : -24 }, { opacity: 1, x: 0, duration: .45, ease: "power3.out" });
+    }
+    const votes = x => +(x && x.votes) || 0;
+    const total = m.choix.reduce((t, x) => t + votes(x), 0), haut = Math.max(...m.choix.map(votes)), fini = m.etat === "fini";
+    c.querySelectorAll(".ch").forEach(l => {
+      const v = votes(m.choix.find(x => x.id === l.dataset.id)), p = total ? Math.round(100 * v / total) : 0;
+      gsap.to(l.querySelector(".barre"), { width: p + "%", duration: .6, ease: "power2.out" });
+      l.querySelector(".pc").textContent = p + " %";
+      l.classList.toggle("gagnant", fini && total > 0 && v === haut);
+      l.classList.toggle("perdant", fini && total > 0 && v !== haut);
+    });
+    c.querySelector(".votes").textContent = `${fr(total)} vote${s(total)}`;
+    clearInterval(ticSondage);
+    const reste = c.querySelector(".reste"), barre = c.querySelector(".temps i");
+    if (fini) {
+      reste.textContent = total ? "Résultat" : "Personne n'a voté";
+      gsap.to(barre, { scaleX: 0, duration: .3 });
+      cacherSondage(.4, 12);
+      return;
+    }
+    dureeSondage = +m.duree || dureeSondage;
+    // temps restant donné par le bot (arrondi à la seconde) : on ne recale que s'il y a un vrai écart
+    const fin = Date.now() + (+m.reste || 0) * 1000;
+    if (nouveau || Math.abs(fin - finSondage) > 2000) finSondage = fin;
+    const tic = () => {
+      const r = Math.max(0, (finSondage - Date.now()) / 1000);
+      reste.textContent = `${Math.floor(r / 60)}:${String(Math.floor(r % 60)).padStart(2, "0")}`;
+      gsap.set(barre, { scaleX: Math.min(1, r / dureeSondage) });
+    };
+    tic(); ticSondage = setInterval(tic, 250);
+  }
+  function cacherSondage(d, apres = 0) {
+    const c = $("sondage"), id = sondageId;
+    if (tlSondage) tlSondage.kill();
+    tlSondage = gsap.to(c, { opacity: 0, x: DEV ? 24 : -24, duration: d, delay: apres, ease: "power2.in",
+      onComplete: () => { gsap.set(c, { visibility: "hidden" }); clearInterval(ticSondage); if (sondageId === id) sondageId = null; } });
+  }
+
   // Le serveur envoie un « ping » toutes les 15 s. Sans rien recevoir pendant 40 s (Wi-Fi du portable coupé…), la connexion
   // est morte même si le navigateur la croit ouverte : on la ferme pour libérer sa place (le navigateur d'OBS n'en ouvre que 6
   // par adresse, toutes sources confondues) et on en rouvre une.
@@ -944,8 +1047,9 @@
     es = new EventSource("/overlay/evenements");
     es.addEventListener("ping", () => { vu = Date.now(); });
     // à chaque (re)connexion : derniers follow / sub / sub offert et messages récents du chat
-    if (CHAT || DERNIERS) es.onopen = () => fetch("/overlay/etat").then(r => r.json()).then(e => {
+    if (CHAT || DERNIERS || SONDAGE) es.onopen = () => fetch("/overlay/etat").then(r => r.json()).then(e => {
       majDerniers(e.derniers);
+      if (SONDAGE && e.sondage) sondage(e.sondage);
       if (CHAT) { $("fil").innerHTML = ""; (e.chat || []).forEach(x => ligneChat(x, false)); }
     }).catch(() => {});
     es.onmessage = e => {
@@ -957,6 +1061,7 @@
       if (m.type === "chat") ligneChat(m);
       if (m.type === "chat_retire") retirerChat(m);
       if (m.type === "derniers") majDerniers(m.derniers);
+      if (m.type === "sondage") sondage(m);
     };
     const ceLui = es;  // bot relancé : on se reconnecte (une seule fois, si c'est toujours la connexion en cours)
     es.onerror = () => { ceLui.close(); if (es === ceLui) { es = null; setTimeout(connecter, 3000); } };
@@ -990,6 +1095,18 @@
     const un = () => { const [nom, couleur, t, badges] = EX[k % EX.length];
       ligneChat({ id: "d" + k, nom, couleur, badges, morceaux: [{ t }] }); k++; };
     un(); setInterval(un, +(P.get("tous") || 2500));
+  } else if (demo === "sondage") {
+    // ?demo=sondage : un sondage de 20 s, des votes qui arrivent, le résultat, puis on recommence
+    let n = 0;
+    const tour = () => {
+      const m = { id: "demo" + (++n), question: "Quel boss on fait ensuite ?", etat: "en_cours", duree: 20, reste: 20,
+        choix: [{ id: "a", titre: "Le dragon", votes: 0 }, { id: "b", titre: "La forteresse", votes: 0 }, { id: "c", titre: "On farme encore", votes: 0 }] };
+      sondage(m);
+      const t = setInterval(() => { const r = Math.random(); m.choix[r < .45 ? 1 : r < .8 ? 0 : 2].votes += 1 + Math.floor(Math.random() * 3);
+        m.reste -= 3; sondage(m); }, 3000);
+      setTimeout(() => { clearInterval(t); m.etat = "fini"; sondage(m); }, 20000);
+    };
+    tour(); setInterval(tour, 36000);
   } else if (demo === "parle" || demo === "lire") {
     const m = demo === "lire" ? { texte: "coucou le stream, bonne soirée à tous !", duree: 3, mode: "lire", auteur: "Moustik" } : EX_PARLE;
     parle(m); setInterval(() => parle(m), 12000);

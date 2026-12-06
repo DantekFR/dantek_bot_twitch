@@ -20,7 +20,7 @@ en option, une **voix de synthèse**.
 | --- | --- |
 | **IA dans le chat** | `@Dantekos_Bot ta question` → réponse courte, par un modèle Ollama local. Elle ne connaît que ce qui est écrit dans `config/chaine.toml` et dit « je ne sais pas » plutôt que d'inventer. |
 | **Corrections du chat** | `!correction <bonne réponse>` (en « Répondre » au message du bot) ; `!vote` et `!classement` : top 3 des correcteurs de la semaine. Les échanges servent à entraîner la version suivante du modèle. |
-| **Overlay OBS** | Une page web servie par le bot, en source navigateur : alertes maison (follow, sub, bits, raid, subs offerts), chat, derniers follow / sub / sub offert, fenêtre « Dantekos parle », top 3. Deux styles : **gaming** (or) et **dev** (bleu), choisis selon la catégorie du live. |
+| **Overlay OBS** | Une page web servie par le bot, en source navigateur : alertes maison (follow, sub, bits, raid, subs offerts), chat, derniers follow / sub / sub offert, fenêtre « Dantekos parle », sondages en direct, top 3. Deux styles : **gaming** (or) et **dev** (bleu), choisis selon la catégorie du live. |
 | **Panneau de gestion** | `http://127.0.0.1:8790/admin` : état, essais d'alertes avec aperçu, faire parler le bot, classement, récompenses, commandes des viewers, journal. |
 | **Récompenses de points** | « Pose une question à Dantekos (vocal) », « Dantekos lit ton message », « Crée ta commande texte (7 jours) ». |
 | **Voix (option)** | Le streamer parle au bot au micro, le bot répond avec une voix de synthèse (OmniVoice, voix inventée : on ne clone personne). |
@@ -110,6 +110,7 @@ Après une mise à jour du bot : clic droit sur la source → *Propriétés* →
 | `!vote`, `!classement` | tout le monde | lien de la page de vote (ou `!vote <n°>`), top 3 de la semaine |
 | `!commandes` | tout le monde | commandes texte créées par les viewers |
 | `!accepte`, `!refuse` | streamer, modos | valider une commande texte de viewer |
+| `!sondage Question ? \| choix 1 \| choix 2 \| 2 min` | streamer, modos | vrai sondage Twitch, annoncé puis lu par Dantekos à la voix (`!sondage fin`, `!sondage annule`) ; aussi à l'oral : « Dantekos, lance un sondage : … » |
 
 ---
 
