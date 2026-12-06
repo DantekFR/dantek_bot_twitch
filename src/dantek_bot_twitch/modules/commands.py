@@ -384,6 +384,9 @@ class ChatCommands(commands.Component):
 
     @commands.Component.listener()
     async def event_chat_notification(self, payload) -> None:
+        series = getattr(self.bot, "series", None)
+        if series is not None and series.recevoir(payload):  # série de visionnage : lue par Dantekos
+            return
         overlay = self._alertes()
         if overlay is None:
             return
