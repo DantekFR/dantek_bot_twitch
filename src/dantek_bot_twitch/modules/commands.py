@@ -182,6 +182,11 @@ class ChatCommands(commands.Component):
             reponse = perso.reponse(text, str(getattr(chatter, "id", "") or ""), name, roles)
             if reponse:
                 await self._send_bot_message(reponse, self._resolve_broadcaster_id(payload) or "")
+        anniv = getattr(self.bot, "anniversaires", None)
+        if anniv is not None:  # anniversaire de naissance ou de follow du jour : fêté au 1er message
+            roles_a, _ = self._roles(chatter)
+            anniv.au_message(str(getattr(chatter, "id", "") or ""), getattr(chatter, "display_name", None) or name,
+                             self._resolve_broadcaster_id(payload) or "", roles_a)
         cheer = getattr(payload, "cheer", None)
         if cheer is not None and (overlay := self._alertes()) is not None:
             overlay.alerte("bits", getattr(chatter, "display_name", None) or name, nombre=int(getattr(cheer, "bits", 0)))
@@ -589,6 +594,17 @@ class ChatCommands(commands.Component):
 
         texte = planning.texte_chat(planning.lire(self.bot.config.chaine_path))
         return texte or "Le planning n'est pas encore affiché, DanTek l'annonce en live."
+
+    @commands.command(name="anniv", aliases=["anniversaire"])
+    async def cmd_anniv(self, ctx: commands.Context, *, texte: str = "") -> None:
+        anniv = getattr(self.bot, "anniversaires", None)
+        if anniv is None:
+            return
+        chatter = ctx.chatter
+        nom = getattr(chatter, "display_name", None) or getattr(chatter, "name", "") or "toi"
+        reponse = anniv.commande(str(getattr(chatter, "id", "") or ""), nom, texte)
+        if reponse:
+            await ctx.reply(reponse)
 
     @commands.command(name="planning")
     async def cmd_planning(self, ctx: commands.Context) -> None:

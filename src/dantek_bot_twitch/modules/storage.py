@@ -148,6 +148,24 @@ class Database:
                               ("redemption_id", "TEXT")):
                 if name not in cols_cp:
                     self.conn.execute(f"ALTER TABLE commandes_perso ADD COLUMN {name} {ddl}")
+            # Anniversaires (modules/anniversaires.py) : jour et mois donnés par le viewer (jamais l'année),
+            # et anniversaires déjà fêtés (une seule fois chacun)
+            self.conn.executescript("""
+                CREATE TABLE IF NOT EXISTS anniversaires (
+                    viewer_id TEXT PRIMARY KEY,
+                    viewer TEXT NOT NULL,
+                    jour INTEGER NOT NULL,
+                    mois INTEGER NOT NULL,
+                    note_le INTEGER NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS anniversaires_fetes (
+                    viewer_id TEXT NOT NULL,
+                    genre TEXT NOT NULL,
+                    cle TEXT NOT NULL,
+                    fete_le INTEGER NOT NULL,
+                    PRIMARY KEY (viewer_id, genre, cle)
+                );
+            """)
             self.conn.commit()
 
     # --- Prompt v1 ---
@@ -456,6 +474,40 @@ class Database:
                 (str(viewer_id), followed_at, int(time.time())),
             )
             self.conn.commit()
+
+    # --- anniversaires ---
+
+    def noter_anniversaire(self, viewer_id: str, viewer: str, jour: int, mois: int) -> None:
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO anniversaires (viewer_id, viewer, jour, mois, note_le) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(viewer_id) DO UPDATE SET viewer=excluded.viewer, jour=excluded.jour, mois=excluded.mois, "
+                "note_le=excluded.note_le",
+                (str(viewer_id), str(viewer), int(jour), int(mois), int(time.time())),
+            )
+            self.conn.commit()
+
+    def anniversaire(self, viewer_id: str) -> tuple[int, int] | None:
+        """(jour, mois) noté par le viewer, ou None."""
+        with self._lock:
+            row = self.conn.execute("SELECT jour, mois FROM anniversaires WHERE viewer_id=?", (str(viewer_id),)).fetchone()
+        return (row["jour"], row["mois"]) if row else None
+
+    def effacer_anniversaire(self, viewer_id: str) -> bool:
+        with self._lock:
+            n = self.conn.execute("DELETE FROM anniversaires WHERE viewer_id=?", (str(viewer_id),)).rowcount
+            self.conn.commit()
+        return n > 0
+
+    def marquer_fete(self, viewer_id: str, genre: str, cle: str) -> bool:
+        """Note un anniversaire fêté ; False s'il l'avait déjà été (on ne le fête qu'une fois)."""
+        with self._lock:
+            n = self.conn.execute(
+                "INSERT OR IGNORE INTO anniversaires_fetes (viewer_id, genre, cle, fete_le) VALUES (?, ?, ?, ?)",
+                (str(viewer_id), str(genre), str(cle), int(time.time())),
+            ).rowcount
+            self.conn.commit()
+        return n > 0
 
     # --- anti-refollow : un viewer qui se désabonne puis se réabonne ne repasse pas dans l'alerte ni « dernier follow » ---
 
