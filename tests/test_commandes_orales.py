@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import pytest
 from twitchio.ext import commands
 
-from dantek_bot_twitch.modules import raid
-from dantek_bot_twitch.modules.commandes_perso import RESERVEES, analyser
+from dantek_bot_twitch.modules import raid, sondage
+from dantek_bot_twitch.modules.commandes_perso import RESERVEES, CommandesPerso, analyser
 from dantek_bot_twitch.modules.commands import CORRECTION_NOTEE, RAID_INDISPONIBLE, TEXTES_FIXES, ChatCommands
 from dantek_bot_twitch.voix import commandes_orales as co
 from dantek_bot_twitch.voix import oral
@@ -492,6 +492,68 @@ def test_oral_correction_qui_parle_du_sondage_reste_une_correction():
     mesures, _ = echange_commande(bot, "Correction : la fin du sondage était à 20 h")
     assert bot.sondages.vus == [] and mesures["commande"] == "correction"
     assert chat.corrections == [(7, "42", {"broadcaster"}, "DanTekFR", "la fin du sondage était à 20 h")]
+
+
+@pytest.mark.parametrize("entendu", [
+    "Envoie le Discord, et lance un sondage : quel boss ? Le dragon ou la forteresse",
+    "Mets le Discord dans le chat pendant le sondage", "Le sondage finit quand ?", "Ne termine pas le sondage"])
+def test_oral_vrais_sondages_dans_le_doute_rien_n_est_fait(entendu):
+    """Avec le vrai modules/sondage.py : rien sur Twitch, rien dans le chat, Dantekos dit qu'il n'a pas compris."""
+    bot = bot_factice(commandes=(ACTIVE, dict(ACTIVE, statut="attente")))
+    bot.sondages, bot.repondeur = sondage.Sondages(bot), IA()
+
+    async def requete(*a, **k):
+        raise AssertionError("requête envoyée à Twitch")
+    bot.sondages._requete = requete
+    mesures, dits = echange_commande(bot, entendu)
+    assert mesures["commande"] is None and bot.commandes.envoyes == [] and bot.commandes_perso.faits == []
+    assert dits == [(oral.PAS_COMPRIS, {"mode": "commande", "auteur": "DanTekFR", "question": entendu})]
+
+
+def test_oral_accepte_et_ferme_le_sondage_rien_n_est_fait():
+    bot = bot_factice(commandes=(ACTIVE, dict(ACTIVE, statut="attente")))
+    bot.sondages, bot.repondeur = sondage.Sondages(bot), IA()
+
+    async def requete(*a, **k):
+        raise AssertionError("requête envoyée à Twitch")
+    bot.sondages._requete = requete
+    _, dits = echange_commande(bot, "Accepte capitaine et ferme le sondage")
+    assert bot.commandes.envoyes == [] and bot.commandes_perso.faits == []
+    assert dits[0][0].startswith("Je ne sais pas de quelle commande tu parles.")
+
+
+def test_accepte_fait_mais_viewer_pas_prevenu_dantekos_le_dit():
+    perso = Perso()
+    perso.dernier_probleme = "je n'ai pas pu prévenir Pseudo_Test dans le chat"
+    bot = bot_factice(perso=perso, commandes=(ACTIVE, {"nom": "gg", "createur": "Pseudo_Test", "statut": "attente"}))
+    assert traiter(bot, "Accepte gg") == co.Effet(
+        "accepte gg", "C'est fait, mais je n'ai pas pu prévenir Pseudo_Test dans le chat.")
+
+
+def test_vraies_commandes_perso_notent_le_probleme():
+    """modules/commandes_perso.py : chat injoignable, échange de points pas annulé -> dernier_probleme."""
+    c = {"nom": "gg", "createur": "Pseudo_Test", "reward_id": "r", "redemption_id": "x"}
+    chat = Chat(envoi_ok=False)
+    bot = SimpleNamespace(commandes=chat, config=SimpleNamespace(owner_id=42),
+                          storage=SimpleNamespace(accepter_commande=lambda nom, duree: dict(c),
+                                                  refuser_commande=lambda nom: dict(c)))
+    perso = CommandesPerso(bot)
+
+    async def statut(*a):
+        return False
+    perso._statut_twitch = statut
+    asyncio.run(perso.accepter("gg"))
+    assert perso.dernier_probleme == "je n'ai pas pu prévenir Pseudo_Test dans le chat"
+    asyncio.run(perso.refuser("gg"))
+    assert perso.dernier_probleme.startswith("les points de Pseudo_Test n'ont pas été rendus")
+    chat.envoi_ok = True
+    asyncio.run(perso.accepter("gg"))
+    assert perso.dernier_probleme == ""
+
+
+def test_noms_avec_sondage_reserves():
+    for nom in ("sondages", "sondage_du_jour"):
+        assert isinstance(analyser(f"!{nom} mon texte"), str)
 
 
 @pytest.mark.parametrize("entendu", ["Mets une pub", "Pas le Discord"])

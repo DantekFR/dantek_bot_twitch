@@ -33,17 +33,34 @@ TITRE_MAX, CHOIX_MAX, NB_MAX = 60, 25, 5          # limites de Twitch
 ACTIFS = ("ACTIVE",)
 
 NOMBRES = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9,
-           "dix": 10, "quinze": 15, "vingt": 20, "trente": 30, "quarante-cinq": 45}
-RE_DUREE = re.compile(r"[,;.]?\s*\b(?:pendant|durant|sur|en|pour|durée(?:\s+de)?)\s+(\d+|" + "|".join(NOMBRES) +
+           "dix": 10, "onze": 11, "douze": 12, "treize": 13, "quatorze": 14, "quinze": 15, "seize": 16,
+           "dix-sept": 17, "dix-huit": 18, "dix-neuf": 19, "vingt": 20, "vingt-cinq": 25, "trente": 30,
+           "quarante": 40, "quarante-cinq": 45, "cinquante": 50}
+_NB = "|".join(sorted(NOMBRES, key=len, reverse=True))   # « dix-sept » avant « dix »
+RE_DUREE = re.compile(r"[,;.]?\s*\b(?:pendant|durant|sur|en|pour|durée(?:\s+de)?)\s+(\d+|" + _NB +
                       r")\s*(minutes?|mn|min|secondes?|sec|s)\b\.?", re.IGNORECASE)
-RE_DUREE_SEULE = re.compile(r"(\d+|" + "|".join(NOMBRES) + r")\s*(minutes?|mn|min|secondes?|sec|s)", re.IGNORECASE)
+RE_DUREE_SEULE = re.compile(r"(\d+|" + _NB + r")\s*(minutes?|mn|min|secondes?|sec|s)", re.IGNORECASE)
 # durée dite à la fin, sans « pendant » : « … le dragon ou la forteresse, 3 minutes. » (pas « 5 minutes ou 10 minutes »,
 # ni « maintenant ou dans 5 minutes », qui sont des choix)
-RE_DUREE_FIN = re.compile(r"(?:[,;.]\s*|(?<!\bou)(?<!\bet)(?<!\bdans)\s+)\b(\d+|" + "|".join(NOMBRES) +
+RE_DUREE_FIN = re.compile(r"(?:[,;.]\s*|(?<!\bou)(?<!\bet)(?<!\bdans)(?<!\bde)\s+)\b(\d+|" + _NB +
                           r")\s*(minutes?|mn|min|secondes?|sec)\s*[.!]?\s*$", re.IGNORECASE)
-RE_SEPARATEURS = re.compile(r"\s*(?:[,;/]|\bou bien\b|\bou alors\b|\bou\b|\bsoit\b)\s*", re.IGNORECASE)
-RE_NUMERO_CHOIX = re.compile(r"\b(?:choix|réponse)\s*(?:n°|numéro)?\s*(?:\d|un|une|deux|trois|quatre|cinq|[a-e])\b\s*:?",
-                             re.IGNORECASE)
+# durées dites naturellement en fin de phrase : « pendant deux minutes et demie », « une minute trente », « 1 min 30 »,
+# « pendant une demi-heure », « une heure », « vous avez 3 minutes (pour voter) »
+RE_DUREE_PARLEE = re.compile(
+    r"(?P<sep>[,;.]\s*|\s+)(?P<prep>(?:vous\s+avez|pendant|durant|sur|en|pour|durée(?:\s+de)?)\s+)?"
+    r"(?:(?P<demi>une\s+demi-heure|une\s+demi\s+heure)|(?P<heure>(?:une|1)\s+heures?)|"
+    r"(?P<n>\d+|" + _NB + r")\s*(?:minutes?|mn|min)\s*(?:(?P<demie>et\s+demie?)|(?P<s>\d+|" + _NB +
+    r")(?:\s*(?:secondes?|sec|s))?)?)"
+    r"(?:\s+pour\s+voter)?\s*[.!]?\s*$", re.IGNORECASE)
+# durée dite juste après « sondage » : « lance un sondage de 3 minutes : … »
+RE_DUREE_TETE = re.compile(r"^[\s,]*(?:de|d'une\s+durée\s+de)\s+(\d+|" + _NB + r")\s*(minutes?|mn|min|secondes?|sec)\b",
+                           re.IGNORECASE)
+# un dernier choix qui parle de durée sans qu'on l'ait comprise : erreur dite à DanTek, jamais un choix abîmé
+RE_MOT_DUREE = re.compile(r"\b(?:minutes?|secondes?|heures?|min|mn|demi-heure)\b", re.IGNORECASE)
+# pas de coupe sur la virgule d'un nombre (« 7,5 ou 8,5 ») ; « choix d'Alice » n'est pas le choix « d »
+RE_SEPARATEURS = re.compile(r"\s*(?:(?<!\d),(?!\d)|[;/]|\bou bien\b|\bou alors\b|\bou\b|\bsoit\b)\s*", re.IGNORECASE)
+RE_NUMERO_CHOIX = re.compile(r"\b(?:choix|réponse)\s*(?:n°|numéro)?\s*(?:\d|un|une|deux|trois|quatre|cinq|[a-e])\b(?!['’])"
+                             r"\s*:?", re.IGNORECASE)
 MOT = re.compile(r"[\w'’-]+")
 # Mots qui peuvent précéder « sondage » dans une demande orale (Whisper écrit « Dantekos » de plusieurs façons)
 AVANT_LANCER = {"dantekos", "dantecos", "dantekoss", "dante", "cos", "kos", "cosse", "lance", "lances", "lancer", "fais",
@@ -54,6 +71,13 @@ AVANT_LANCER = {"dantekos", "dantecos", "dantekoss", "dante", "cos", "kos", "cos
 MOTS_FIN = {"fin", "termine", "terminer", "arrête", "arrete", "arrêter", "arreter", "stop", "stoppe", "ferme", "fermer",
             "clôture", "cloture", "clôturer", "clos", "finis", "finir", "du", "au", "la"}
 MOTS_ANNULE = {"annule", "annuler", "supprime", "supprimer", "retire", "retirer", "efface", "effacer"}
+# Alt+C n'agit que sur une phrase sûre, sinon « doute » : rien n'est fait (contre-vérification du 06/12)
+APPEL_CMD = AVANT_LANCER | {"je", "j", "voudrais", "veux", "aimerais", "ce", "cette", "notre"}
+POLITESSE = {"s'il", "te", "plaît", "plait", "stp", "svp", "maintenant", "tout", "de", "suite", "dantekos", "dantecos",
+             "merci", "là"}
+CONTRE_ORDRE = re.compile(r"\b(?:annule[rz]?|laisse\s+tomber|attends|attendez|oublie|euh\s*,?\s*non|non\s*,?\s*pas)\b",
+                          re.IGNORECASE)
+RE_DUREE_CHOIX = re.compile(r"\b(\d+|" + _NB + r")\s*(minutes?|mn|min|secondes?|sec)\b", re.IGNORECASE)
 
 
 @dataclass
@@ -68,6 +92,20 @@ class Demande:
 def duree_defaut() -> int:
     v = os.getenv("SONDAGE_DUREE", "120").strip()
     return max(15, min(1800, int(v) if v.isdigit() else 120))
+
+
+def _nombre(mot: str) -> int:
+    return int(mot) if mot.isdigit() else NOMBRES[mot.lower()]
+
+
+def _secondes(p: re.Match) -> int:
+    """Durée lue par RE_DUREE_PARLEE, en secondes (15 à 1800, limites de Twitch)."""
+    if p.group("demi") or p.group("heure"):
+        return 1800
+    s = _nombre(p.group("n")) * 60 + (30 if p.group("demie") else 0)
+    if p.group("s"):
+        s += _nombre(p.group("s"))
+    return max(15, min(1800, s))
 
 
 def actif() -> bool:
@@ -107,13 +145,34 @@ def analyser(texte: str, duree: int | None = None) -> Demande:
     """Question, choix et durée d'un sondage écrit (« … ? A | B | 3 min ») ou dit (« … ? A ou B, pendant 3 minutes »)."""
     d = Demande(duree=duree or duree_defaut())
     t = " ".join((texte or "").replace("’", "'").split())
-    m = RE_DUREE.search(t) or ("|" not in t and RE_DUREE_FIN.search(t))
+    if (h := RE_DUREE_TETE.match(t)):
+        d.duree = max(15, min(1800, _nombre(h.group(1)) * (60 if h.group(2).lower().startswith("m") else 1)))
+        t = t[h.end():].strip()
+    q = t.find("?")
+    p = RE_DUREE_PARLEE.search(t) if "|" not in t else None
+    pris = bool(p and p.start() > q and (p.group("prep") or (re.search(r"[,;.]", p.group("sep")) and (
+        p.group("demi") or p.group("heure") or p.group("demie") or p.group("s")))))
+    m = None
+    if pris:
+        d.duree = _secondes(p)
+        t = t[:p.start()].strip()
+    else:
+        # une durée dite dans la question (« je finis le jeu en 30 minutes ? ») reste dans la question
+        m = next((x for x in RE_DUREE.finditer(t) if q < 0 or x.start() > q or not t[:x.start()].strip(" :,.")), None)
+    if not pris and not m and "|" not in t:
+        f = RE_DUREE_FIN.search(t)
+        # « 5 minutes, 10 minutes, 15 minutes » : la dernière est un choix comme les autres, pas la durée
+        if f and not RE_DUREE_CHOIX.search(t[q + 1 if q >= 0 else 0:f.start()]):
+            m = f
     if m:
         n = int(m.group(1)) if m.group(1).isdigit() else NOMBRES[m.group(1).lower()]
         d.duree = max(15, min(1800, n * 60 if m.group(2).lower().startswith("m") else n))
         t = (t[:m.start()] + " " + t[m.end():]).strip()
+    brut = t
     t = re.sub(r"^[\s:,.\-–]+", "", t)
-    t = re.sub(r"^(?:sur|pour savoir|pour|à propos de|concernant|la question|question)\s*:?\s+", "", t, flags=re.IGNORECASE)
+    t = re.sub(r"^(?:la question|question)\s*:?\s+", "", t, flags=re.IGNORECASE)
+    if t == brut:   # « sondage sur le boss » oui ; « sondage : pour qui on vote ? » garde son « pour »
+        t = re.sub(r"^(?:sur|pour savoir|pour|à propos de|concernant)\s*:?\s+", "", t, flags=re.IGNORECASE)
     et_aussi = False
     if "|" in t:
         parts = t.split("|")
@@ -125,7 +184,10 @@ def analyser(texte: str, duree: int | None = None) -> Demande:
     else:
         if "?" in t:
             question, reste = t.split("?", 1)
-        elif (m := re.search(r"\s(?:entre|choix|les choix sont|réponses?)\s*:?\s", t, re.IGNORECASE)):
+        # « choix » / « réponse » ne coupent que suivis de « : » ou « sont » (« le choix du boss : … »)
+        elif (m := re.search(r"\s(?:entre\s|(?:les\s+)?choix\s+sont\s*:?\s*|(?:les\s+)?choix\s*:\s*|"
+                             r"(?:les\s+)?réponses?\s+(?:sont|possibles)\s*:?\s*|(?:les\s+)?réponses?\s*:\s*)",
+                             t, re.IGNORECASE)):
             question, reste = t[:m.start()], t[m.end():]
             et_aussi = m.group(0).strip().lower().startswith("entre")
         elif ":" in t:
@@ -135,6 +197,13 @@ def analyser(texte: str, duree: int | None = None) -> Demande:
         else:
             question, reste = t, ""
         choix = decouper_choix(reste, et_aussi)
+        # « …, pendant trois quarts d'heure » : durée pas comprise, on le dit plutôt que d'en faire un choix
+        if len(choix) >= 2 and RE_MOT_DUREE.search(choix[-1]) \
+                and not any(RE_MOT_DUREE.search(c) for c in choix[:-1]) \
+                and re.match(r"(?:(?:vous\s+avez|pendant|durant|sur|en|pour|dur[ée]e)\b|(?:\d+|(?:" + _NB + r"))\s*"
+                             r"(?:minutes?|secondes?|heures?|min|mn|sec|quarts?|demi))", choix[-1], re.IGNORECASE):
+            d.erreur = f"je n'ai pas compris la durée « {choix[-1]} »"
+            return d
     question = _propre(question)
     if not question:
         d.erreur = "il manque la question"
@@ -155,28 +224,66 @@ def analyser(texte: str, duree: int | None = None) -> Demande:
 def analyser_oral(texte: str, strict: bool = True) -> tuple[str, Demande | None] | None:
     """Phrase dite à Dantekos : ("lancer", demande), ("fin", None), ("annule", None) ; None si ce n'est pas un sondage.
 
-    strict (Alt+B, la touche des questions à l'IA) : seuls des mots comme « Dantekos », « lance », « un » peuvent précéder
-    « sondage », pour que « c'est quoi un sondage ? » reste une question. Non strict (Alt+C, la touche des commandes) :
-    tout ce qui parle de sondage est une commande (« je voudrais un sondage : … »)."""
+    Seule une phrase sûre agit (_action_sure) : avant « sondage », des mots d'appel et le verbe ; pour fin / annule, rien
+    d'autre que de la politesse après, et pas de « ? » ; pour lancer, pas de contre-ordre ni de « sondage d'hier ».
+    strict (Alt+B, la touche des questions à l'IA) : sinon None, la phrase va à l'IA (« c'est quoi un sondage ? »).
+    Non strict (Alt+C, la touche des commandes) : « je voudrais un sondage : … » est aussi accepté ; sinon ("doute", None) :
+    rien n'est fait et Dantekos dit qu'il n'a pas compris (« ne termine pas le sondage », « le sondage finit quand ? »,
+    « envoie le Discord et lance un sondage … ») ; une correction pour l'IA renvoie None."""
     t = " ".join((texte or "").replace("’", "'").split())
     m = re.search(r"\bsondages?\b", t, re.IGNORECASE)
     if not m:
         return None
     avant = [w.lower() for w in MOT.findall(t[:m.start()])]
     apres = t[m.end():].strip()
+    morceaux = [p for w in avant for p in w.split("-") if p]   # « annule-moi », « arrête-le »
+    if not strict:
+        return _analyser_commande(t, avant, morceaux, apres)
     if len(avant) > 9:
         return None
-    morceaux = [p for w in avant for p in w.split("-") if p]   # « annule-moi », « arrête-le »
-    if any(p in MOTS_ANNULE for p in morceaux) and (not strict or all(w in AVANT_LANCER | MOTS_ANNULE for w in avant)):
-        return ("annule", None)
-    fin_apres = re.match(r"^[\s,.]*(?:est\s+)?(?:termin|fini|fin\b|clos)", apres, re.IGNORECASE)
-    fin_avant = any(p in MOTS_FIN - {"du", "au", "la"} for p in morceaux)
-    if (fin_avant and (not strict or all(w in AVANT_LANCER | MOTS_FIN for w in avant))) \
-            or (fin_apres and (not strict or all(w in AVANT_LANCER for w in avant))):
-        return ("fin", None)
-    if strict and not all(w in AVANT_LANCER for w in avant):
-        return None   # « c'est quoi un sondage ? » : une vraie question pour l'IA
+    # Alt+B : tout ce qui n'est pas une phrase sûre reste une question pour l'IA (None)
+    a = _action_sure(t, avant, morceaux, apres, AVANT_LANCER)
+    return None if a == "doute" else a
+
+
+def _seulement(mots, permis) -> bool:
+    return all(w in permis or all(p in permis for p in w.split("-") if p) for w in mots)
+
+
+def _action_sure(t: str, avant: list[str], morceaux: list[str], apres: str, permis: set[str]):
+    """Phrase sûre -> ("lancer", demande), ("fin", None), ("annule", None) ; sinon "doute" (rien n'est fait).
+
+    Sûre : avant « sondage », seulement des mots d'appel et le verbe ; pour fin / annule, après « sondage » seulement de
+    la politesse, et pas de « ? » ; pour lancer, pas de contre-ordre (« … non, attends, annule »), pas de « sondage
+    d'hier »."""
+    if not _seulement(avant, permis | MOTS_FIN | MOTS_ANNULE):
+        return "doute"                    # « ne termine pas le sondage », « t'as vu le sondage d'hier ? »
+    reste = [w.lower() for w in MOT.findall(apres)]
+    question = t.rstrip().endswith("?")
+    if any(p in MOTS_ANNULE for p in morceaux):
+        return ("annule", None) if _seulement(reste, POLITESSE) and not question else "doute"
+    if any(p in MOTS_FIN - {"du", "au", "la"} for p in morceaux):
+        return ("fin", None) if _seulement(reste, POLITESSE) and not question else "doute"
+    if re.fullmatch(r"[\s,.]*(?:est\s+)?(?:termin[ée]e?|finie?|clos)[\s.!]*", apres, re.IGNORECASE):
+        return ("fin", None)              # « sondage terminé »
+    if not _seulement(avant, permis):
+        return "doute"                    # « la fin du sondage », « du sondage » sans verbe de fin
+    if re.match(r"^[\s,.]*(?:est\s+)?(?:termin|fini|fin\b|clos)", apres, re.IGNORECASE) or CONTRE_ORDRE.search(apres):
+        return "doute"                    # « le sondage finit quand ? », « … non, attends, annule »
+    if re.match(r"(?:d'|de\s|du\s|des\s)(?!\s*(?:\d|(?:" + _NB + r")\b))", apres, re.IGNORECASE):
+        return "doute"                    # « le sondage d'hier », « sondage du jour » (pas « sondage de 3 minutes »)
     return ("lancer", analyser(apres))
+
+
+def _analyser_commande(t: str, avant: list[str], morceaux: list[str], apres: str):
+    """Alt+C : phrase sûre, sinon ("doute", None) ; une correction de l'IA n'est pas un sondage (None)."""
+    from dantek_bot_twitch.voix import commandes_orales as co
+    if co.est_correction(t):
+        return None                       # « correction : … le sondage … » : voix/commandes_orales.py l'enregistre
+    if len(avant) > 9:
+        return ("doute", None)
+    a = _action_sure(t, avant, morceaux, apres, APPEL_CMD)
+    return ("doute", None) if a == "doute" else a
 
 
 def texte_liste(choix: list[str]) -> str:
@@ -374,20 +481,24 @@ class Sondages:
         self._taches.add(t)
         t.add_done_callback(self._taches.discard)
 
-    async def oral(self, texte: str, strict: bool = True) -> bool:
-        """Demande orale de DanTek (voix/oral.py) : True si c'était un sondage (l'IA ne répond pas).
-        strict=False pour la touche des commandes (Alt+C)."""
+    async def oral(self, texte: str, strict: bool = True) -> str:
+        """Demande orale de DanTek (voix/oral.py) : "lancer", "fin" ou "annule" si c'était un sondage (l'IA ne répond
+        pas) ; "" sinon. strict=False pour la touche des commandes (Alt+C), qui peut aussi renvoyer "doute" : la phrase
+        parle de sondage sans être sûre, rien n'est fait (ni sondage ni autre commande) et voix/oral.py dit « pas
+        compris »."""
         a = analyser_oral(texte, strict)
         if a is None:
-            return False
+            return ""
         action, demande = a
         LOGGER.info("Oral : sondage (%s) « %s »", action, texte)
+        if action == "doute":
+            return action
         if action == "lancer":
             phrase = await self.lancer(demande)
         else:
             phrase = await self.terminer(annuler=action == "annule")
         await self.dire(phrase)
-        return True
+        return action
 
     def arreter(self) -> None:
         if self._suivi:

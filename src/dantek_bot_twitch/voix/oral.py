@@ -215,10 +215,15 @@ class Oral:
         mesures = {"texte": texte, "stt_s": round(t_stt, 2), "commande": None}
         sondages = getattr(self.bot, "sondages", None)
         # négation avant « sondage », correction ou accepte / refuse en tête : pas un sondage (commandes_orales)
-        if sondages is not None and not commandes_orales.hors_sondage(texte) and await sondages.oral(texte, strict=False):
+        action = ""
+        if sondages is not None and not commandes_orales.hors_sondage(texte):
+            action = await sondages.oral(texte, strict=False)
+        if action and action != "doute":
             mesures["commande"] = "sondage"
             return mesures
-        effet = await commandes_orales.traiter(self.bot, texte)
+        # « doute » : la phrase parle de sondage sans être sûre (« le sondage finit quand ? », « envoie le Discord et
+        # lance un sondage … ») : rien n'est fait, pas même une autre commande citée dans la phrase
+        effet = None if action == "doute" else await commandes_orales.traiter(self.bot, texte)
         if effet is not None:
             mesures["commande"] = effet.commande
             if effet.voix:  # accusé ou erreur pour DanTek ; ce qui est pour les viewers est déjà dans le chat

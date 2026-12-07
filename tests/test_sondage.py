@@ -117,4 +117,80 @@ def test_touche_des_commandes():
 
 def test_oral_ne_touche_pas_aux_questions():
     s = sondage.Sondages(SimpleNamespace())
-    assert asyncio.run(s.oral("Tu connais le boss de Crimson ?")) is False
+    assert asyncio.run(s.oral("Tu connais le boss de Crimson ?")) == ""
+    # Alt+C, phrase pas sûre : "doute", rien n'est envoyé à Twitch (pas de _requete ici) et rien n'est dit par le module
+    assert asyncio.run(s.oral("Ne termine pas le sondage", strict=False)) == "doute"
+
+
+DOUTES = [  # contre-vérification du 06/12 : sur Alt+C, rien n'est fait (ni sondage ni autre commande)
+    # négations, contre-ordres
+    "Ne termine pas le sondage", "Arrête pas le sondage", "Laisse finir le sondage", "Attends la fin du sondage",
+    "Pas encore la fin du sondage", "Annule pas le sondage", "Faut pas annuler le sondage",
+    "Ne lance pas de sondage sur le boss, le dragon ou la forteresse",
+    "Lance un sondage : quel boss ? Le dragon ou la forteresse. Non, attends, annule",
+    "Sondage : quel boss ? Le dragon ou la forteresse, euh non, laisse tomber",
+    "Sondage : quel boss ? Le dragon ou la forteresse, non pas la forteresse, le volcan",
+    # questions et délais
+    "Quand est-ce que le sondage finit ?", "Combien de temps avant la fin du sondage ?", "Le sondage est fini ?",
+    "Le sondage finit quand ?", "Fin du sondage dans deux minutes", "Dis-moi quand le sondage est fini",
+    "Sondage, finir Crimson ce soir ou demain ?", "C'est quoi le sondage ?",
+    # hésitation, futur, souvenir
+    "On devrait faire un sondage sur le boss, le dragon ou la forteresse",
+    "Je vais faire un sondage tout à l'heure sur le boss, le dragon ou la forteresse",
+    "Dans 5 minutes, lance un sondage : quel boss ? Le dragon ou la forteresse",
+    "Le sondage d'hier, le dragon ou la forteresse, c'était serré", "Sondage du jour",
+    # deux commandes, « sondage » pour autre chose
+    "Envoie le Discord, et lance un sondage : quel boss ? Le dragon ou la forteresse",
+    "Annule le raid et lance un sondage : quel boss ? Le dragon ou la forteresse", "Fin du sondage et lance le raid",
+    "Ferme la fenêtre du sondage", "Retire le dragon du sondage", "Mets le Discord dans le chat pendant le sondage",
+]
+
+
+def test_touche_des_commandes_dans_le_doute_rien():
+    for phrase in DOUTES:
+        assert sondage.analyser_oral(phrase, strict=False) == ("doute", None), phrase
+        assert sondage.analyser_oral(phrase) is None or sondage.analyser_oral(phrase)[0] not in ("fin", "annule"), phrase
+    # une correction pour l'IA n'est pas un sondage (voix/commandes_orales.py l'enregistre)
+    assert sondage.analyser_oral("Correction : le sondage, c'est sur Twitch, pas sur YouTube ou Discord",
+                                 strict=False) is None
+    # Alt+B : une question sur le sondage reste pour l'IA
+    assert sondage.analyser_oral("Le sondage est fini ?") is None
+    # les phrases sûres agissent toujours
+    for phrase, action in [("Fin du sondage", "fin"), ("Termine le sondage", "fin"), ("Dantekos, sondage terminé", "fin"),
+                           ("Arrête le sondage s'il te plaît", "fin"), ("Annule le sondage", "annule"),
+                           ("Sondage : quel boss ? Le dragon ou la forteresse", "lancer")]:
+        assert sondage.analyser_oral(phrase, strict=False)[0] == action, phrase
+
+
+def test_durees_dites():
+    def lu(texte):
+        d = sondage.analyser(texte)
+        return d.choix, d.duree, d.erreur
+    boss = "Quel boss ? Le dragon ou la forteresse"
+    deux = ["Le dragon", "La forteresse"]
+    assert lu(boss + ", pendant deux minutes et demie") == (deux, 150, "")
+    assert lu(boss + ", pendant une minute trente") == (deux, 90, "")
+    assert lu(boss + ", 1 min 30") == (deux, 90, "")
+    assert lu(boss + ", pendant une demi-heure") == (deux, 1800, "")
+    assert lu(boss + ", douze minutes") == (deux, 720, "")
+    assert lu(boss + ". Vous avez 3 minutes pour voter") == (deux, 180, "")
+    assert "durée" in lu(boss + ", pendant trois quarts d'heure")[2]
+    _, d = sondage.analyser_oral("Lance un sondage de 3 minutes : quel boss ? Le dragon ou la forteresse", strict=False)
+    assert d.question == "Quel boss ?" and d.duree == 180
+    # des durées comme choix, ou dans la question : la durée reste celle par défaut
+    defaut = sondage.duree_defaut()
+    assert lu("Combien de temps de pause ? 5 minutes, 10 minutes, 15 minutes") == \
+        (["5 minutes", "10 minutes", "15 minutes"], defaut, "")
+    assert lu("On fait quoi ? Continuer ou une pause de 5 minutes") == (["Continuer", "Une pause de 5 minutes"], defaut, "")
+    d = sondage.analyser("Je finis le jeu en 30 minutes ? Oui ou non")
+    assert d.question == "Je finis le jeu en 30 minutes ?" and d.duree == defaut
+
+
+def test_decoupage():
+    assert sondage.analyser("La note du jeu ? 7,5 ou 8,5").choix == ["7,5", "8,5"]
+    assert sondage.analyser("On suit quel avis ? Le choix de Pseudo_Test ou le choix d'Autre_Viewer").choix == \
+        ["Le choix de Pseudo_Test", "Le choix d'Autre_Viewer"]
+    _, d = sondage.analyser_oral("Sondage : pour qui on vote ? Pour le dragon ou pour la forteresse", strict=False)
+    assert d.question == "Pour qui on vote ?"
+    _, d = sondage.analyser_oral("Sondage sur le choix du boss : le dragon ou la forteresse", strict=False)
+    assert d.question == "Le choix du boss ?" and d.choix == ["Le dragon", "La forteresse"]
