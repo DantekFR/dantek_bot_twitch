@@ -132,6 +132,15 @@
      x = 1352 en DEV) : il couvre le haut droit de l'éditeur, en général vide (le code commence à gauche) --- */
   #sondage { position: absolute; left: 24px; top: 196px; width: 520px; visibility: hidden; will-change: transform, opacity; }
   body.dev #sondage { left: auto; right: 590px; top: 24px; }
+  /* --- Minuteur de l'écran de pause (?elements=minuteur&duree=180) : idée de DanTek, 07/12 (« mettre un timer sur
+     l'écran de pause »). Sous « DANTEK REVIENT » de la vidéo de pause, même police penchée ; repart à chaque passage sur
+     la scène PAUSE (source OBS « Actualiser quand la scène devient active »). Durée = pub de la pause (PUB_DUREE). --- */
+  #minuteur { position: absolute; left: 0; width: 1920px; top: 872px; text-align: center; visibility: hidden;
+    font-style: italic; font-weight: 700; color: #f4f6f8; text-shadow: 0 3px 14px rgba(0,0,0,.7);
+    font-variant-numeric: tabular-nums; will-change: transform, opacity; }
+  #minuteur .dans { font-size: 40px; letter-spacing: .14em; color: #d9dde3; margin-right: 18px; vertical-align: 12px; }
+  #minuteur .t { font-size: 96px; letter-spacing: .04em; }
+  #minuteur.fini { font-size: 46px; letter-spacing: .14em; color: #d9dde3; top: 905px; }
   #sondage .q { font-size: 28px; font-weight: 800; line-height: 1.2; margin-bottom: 10px; overflow-wrap: anywhere; }
   #sondage .ch { position: relative; height: 46px; margin-top: 8px; overflow: hidden; }
   #sondage .ch .barre { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
@@ -256,6 +265,7 @@
 <div id="chat"></div>
 <div id="derniers"></div>
 <div id="sondage"></div>
+<div id="minuteur"></div>
 
 <script>
   gsap.ticker.lagSmoothing(0);  // pas de ralenti après une saccade : les animations restent à l'heure
@@ -1036,6 +1046,30 @@
     if (tlSondage) tlSondage.kill();
     tlSondage = gsap.to(c, { opacity: 0, x: DEV ? 24 : -24, duration: d, delay: apres, ease: "power2.in",
       onComplete: () => { gsap.set(c, { visibility: "hidden" }); clearInterval(ticSondage); if (sondageId === id) sondageId = null; } });
+  }
+
+  // ---------- Minuteur de l'écran de pause (?elements=minuteur&duree=180) ----------
+  // Compte à rebours depuis le chargement de la page : OBS recharge la source à chaque passage sur la scène PAUSE.
+  // À zéro (pause plus longue que la pub) : « D'UN INSTANT À L'AUTRE ». Un seul mouvement à l'apparition.
+  if (elements.includes("minuteur")) {
+    const m = $("minuteur"), fin = Date.now() + Math.max(1, +P.get("duree") || 180) * 1000;
+    m.innerHTML = `<span class="dans">DANS</span><span class="t"></span>`;
+    const t = m.querySelector(".t");
+    let h = null;
+    const tic = () => {
+      const r = Math.ceil((fin - Date.now()) / 1000);
+      if (r <= 0) {
+        clearInterval(h);
+        gsap.to(m, { opacity: 0, duration: .3, onComplete: () => {
+          m.classList.add("fini"); m.textContent = "D'UN INSTANT À L'AUTRE";
+          gsap.to(m, { opacity: 1, duration: .5 }); } });
+        return;
+      }
+      t.textContent = `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`;
+    };
+    tic(); h = setInterval(tic, 250);
+    gsap.set(m, { visibility: "visible" });
+    gsap.fromTo(m, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: .7, ease: "power3.out" });
   }
 
   // Le serveur envoie un « ping » toutes les 15 s. Sans rien recevoir pendant 40 s (Wi-Fi du portable coupé…), la connexion
