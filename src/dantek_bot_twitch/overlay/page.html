@@ -127,10 +127,11 @@
     animation: rebond .7s ease-in-out infinite alternate; }
   @keyframes rebond { from { transform: translateY(0); } to { transform: translateY(6px); } }
 
-  /* --- Sondage Twitch (!sondage ou à l'oral) : votes en direct ; gaming en haut à gauche sous le cadre des derniers,
-     dev en haut à droite au-dessus du chat (le code commence à gauche) --- */
+  /* --- Sondage Twitch (!sondage ou à l'oral) : votes en direct ; gaming en haut à gauche sous le cadre des derniers ;
+     dev en haut, juste à gauche de la colonne du chat (07/12 : en haut à droite, il était sur le chat, qui commence à
+     x = 1352 en DEV) : il couvre le haut droit de l'éditeur, en général vide (le code commence à gauche) --- */
   #sondage { position: absolute; left: 24px; top: 196px; width: 520px; visibility: hidden; will-change: transform, opacity; }
-  body.dev #sondage { left: auto; right: 24px; top: 24px; }
+  body.dev #sondage { left: auto; right: 590px; top: 24px; }
   #sondage .q { font-size: 28px; font-weight: 800; line-height: 1.2; margin-bottom: 10px; overflow-wrap: anywhere; }
   #sondage .ch { position: relative; height: 46px; margin-top: 8px; overflow: hidden; }
   #sondage .ch .barre { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
