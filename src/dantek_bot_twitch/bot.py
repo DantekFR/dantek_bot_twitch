@@ -155,6 +155,11 @@ class Bot(commands.AutoBot):
         from dantek_bot_twitch.modules import series
         if series.actif():
             self.series = series.Series(self)
+        # Anniversaires de naissance (!anniv) et de follow, fêtés par Dantekos (ANNIVERSAIRES=0 pour couper)
+        self.anniversaires = None
+        from dantek_bot_twitch.modules import anniversaires
+        if anniversaires.actif() and self.storage is not None:
+            self.anniversaires = anniversaires.Anniversaires(self)
         # Sondages Twitch : !sondage et à l'oral (Alt+B), annoncés et lus par Dantekos (SONDAGES=0 pour couper)
         self.sondages = None
         from dantek_bot_twitch.modules import sondage
@@ -181,6 +186,8 @@ class Bot(commands.AutoBot):
             self.relance.arreter()
         if getattr(self, "series", None) is not None:
             self.series.arreter()
+        if getattr(self, "anniversaires", None) is not None:
+            self.anniversaires.arreter()
         if getattr(self, "sondages", None) is not None:
             self.sondages.arreter()
         if getattr(self, "oral", None) is not None:
