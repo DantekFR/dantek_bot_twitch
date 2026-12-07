@@ -1149,7 +1149,8 @@
   } else if (demo) {
     const a = { genre: demo, nom: P.get("nom") || "Kiwi_Rouge", nombre: +(P.get("nombre") || 0), mois: +(P.get("mois") || 0) };
     alerte(a); setInterval(() => alerte(a), 12000);
-  } else {
+  } else if (elements.some(e => e !== "minuteur")) {
+    // Le minuteur seul n est relié à rien : pas de connexion (le navigateur d OBS en limite le nombre, cf. chat disparu)
     connecter();
   }
 </script>
