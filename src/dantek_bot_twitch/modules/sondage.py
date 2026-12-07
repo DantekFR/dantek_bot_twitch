@@ -57,7 +57,7 @@ RE_DUREE_TETE = re.compile(r"^[\s,]*(?:de|d'une\s+durée\s+de)\s+(\d+|" + _NB + 
                            re.IGNORECASE)
 # un dernier choix qui parle de durée sans qu'on l'ait comprise : erreur dite à DanTek, jamais un choix abîmé
 RE_MOT_DUREE = re.compile(r"\b(?:minutes?|secondes?|heures?|min|mn|demi-heure)\b", re.IGNORECASE)
-# pas de coupe sur la virgule d'un nombre (« 7,5 ou 8,5 ») ; « choix d'Alice » n'est pas le choix « d »
+# pas de coupe sur la virgule d'un nombre (« 7,5 ou 8,5 ») ; « choix d'Autre_Viewer » n'est pas le choix « d »
 RE_SEPARATEURS = re.compile(r"\s*(?:(?<!\d),(?!\d)|[;/]|\bou bien\b|\bou alors\b|\bou\b|\bsoit\b)\s*", re.IGNORECASE)
 RE_NUMERO_CHOIX = re.compile(r"\b(?:choix|réponse)\s*(?:n°|numéro)?\s*(?:\d|un|une|deux|trois|quatre|cinq|[a-e])\b(?!['’])"
                              r"\s*:?", re.IGNORECASE)
