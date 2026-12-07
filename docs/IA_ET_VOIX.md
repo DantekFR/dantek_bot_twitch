@@ -240,6 +240,18 @@ du chat), puis le résultat pendant 12 s.
 - Oral, touche des commandes (Alt+C, jamais envoyée à l'IA) : « sondage : quel boss ensuite ? Le dragon ou la
   forteresse, 3 minutes », « je voudrais un sondage sur le prochain boss, entre le dragon et la forteresse »,
   « fin du sondage », « annule le sondage ». La durée se dit à la fin (« 3 minutes », « pendant 30 secondes »).
+  Durées comprises : « 3 minutes », « pendant 30 secondes », « deux minutes et demie », « une minute trente »,
+  « 1 min 30 », « une demi-heure », « vous avez 3 minutes », ou juste après « sondage » (« un sondage de
+  3 minutes : … ») ; une durée pas comprise est dite à DanTek, jamais transformée en choix. Une durée dans la
+  question (« je finis le jeu en 30 minutes ? ») ou des durées comme choix (« 5 minutes, 10 minutes ») restent
+  telles quelles. Seule une phrase sûre agit (07/12, après contre-vérification) : négation, question, délai
+  (« le sondage finit quand ? », « fin du sondage dans deux minutes »), contre-ordre (« … non, attends,
+  annule »), souvenir (« le sondage d'hier »), « sondage » pour autre chose (« ferme la fenêtre du sondage »)
+  ou deux commandes (« envoie le Discord et lance un sondage … ») : rien n'est fait, ni sondage ni autre
+  commande, et Dantekos dit « Je n'ai pas compris la commande. ». Une correction (« correction : … sondage
+  … ») reste une correction. Un viewer ne peut pas créer de commande dont le nom contient « sondage ».
+  Accepte / refuse à la voix : si le viewer n'a pas pu être prévenu dans le chat ou ses points pas rendus,
+  Dantekos le dit (« C'est fait, mais … »).
 - Oral, touche des questions (Alt+B) : la phrase reste reconnue avant l'IA (`voix/oral.py`), mais seuls des mots
   comme « Dantekos », « lance », « fais », « un » peuvent alors précéder « sondage », pour que « c'est quoi un
   sondage ? » reste une question pour l'IA.

@@ -47,7 +47,8 @@ def analyser(saisie: str) -> tuple[str, str] | str:
     nom = tete.lstrip("!").lower().rstrip(":")
     if not NOM_VALIDE.match(nom):
         return "nom de commande invalide (2 à 20 lettres, chiffres ou _), par exemple : !capitaine Mon texte"
-    if nom in RESERVEES:
+    # « sondage » : à la voix, une phrase qui le contient va aux sondages (« sondages », « sondage_du_jour » perdus)
+    if nom in RESERVEES or "sondage" in nom:
         return f"!{nom} est réservée au bot, choisis un autre nom"
     texte = texte.strip()
     if not texte:
@@ -71,6 +72,9 @@ class CommandesPerso:
         self.validation = e("COMMANDE_PERSO_VALIDATION", "1") == "1"
         self.reward_id: str | None = None
         self._taches: list[asyncio.Task] = []
+        # après accepter / refuser : ce qui n'a pas marché (viewer pas prévenu, points pas rendus), dit à DanTek par
+        # voix/commandes_orales.py ; "" si tout est bon
+        self.dernier_probleme = ""
 
     @property
     def duree_s(self) -> int:
@@ -217,27 +221,45 @@ class CommandesPerso:
 
     async def accepter(self, nom: str) -> str | None:
         """DanTek accepte : active 7 jours à partir de maintenant, échange validé. Renvoie une erreur ou None."""
+        self.dernier_probleme = ""
         c = self.bot.storage.accepter_commande(self._nom_en_attente(nom), self.duree_s)
         if c is None:
             return f"pas de commande en attente pour {nom}" if nom.startswith("@") else f"pas de commande !{nom.lstrip('!')} en attente"
         await self._statut_twitch(c.get("reward_id") or "", c.get("redemption_id") or "", "FULFILLED")
-        await self.bot.commandes._send_bot_message(
-            f"@{c['createur']} ta commande !{c['nom']} est validée et active jusqu'au {self._fin(self.duree_s)} "
-            f"(utilisable une fois par heure par personne).", self.bot.config.owner_id)
+        if not await self._prevenir(
+                f"@{c['createur']} ta commande !{c['nom']} est validée et active jusqu'au {self._fin(self.duree_s)} "
+                f"(utilisable une fois par heure par personne)."):
+            self.dernier_probleme = f"je n'ai pas pu prévenir {c['createur']} dans le chat"
         LOGGER.info("Commande perso !%s acceptée.", c["nom"])
         return None
 
     async def refuser(self, nom: str) -> str | None:
         """DanTek refuse : l'échange est annulé, Twitch rend les points au viewer."""
+        self.dernier_probleme = ""
         c = self.bot.storage.refuser_commande(self._nom_en_attente(nom))
         if c is None:
             return f"pas de commande en attente pour {nom}" if nom.startswith("@") else f"pas de commande !{nom.lstrip('!')} en attente"
+        points = bool(c.get("reward_id") and c.get("redemption_id"))
         rembourse = await self._statut_twitch(c.get("reward_id") or "", c.get("redemption_id") or "", "CANCELED")
-        await self.bot.commandes._send_bot_message(
+        prevenu = await self._prevenir(
             f"@{c['createur']} ta commande !{c['nom']} n'a pas été retenue"
-            + (", tes points sont remboursés." if rembourse else "."), self.bot.config.owner_id)
+            + (", tes points sont remboursés." if rembourse else "."))
+        problemes = []
+        if points and not rembourse:
+            problemes.append(f"les points de {c['createur']} n'ont pas été rendus, à faire dans le tableau de bord")
+        if not prevenu:
+            problemes.append(f"je n'ai pas pu prévenir {c['createur']} dans le chat")
+        self.dernier_probleme = ", et ".join(problemes)
         LOGGER.info("Commande perso !%s refusée (remboursée : %s).", c["nom"], rembourse)
         return None
+
+    async def _prevenir(self, texte: str) -> bool:
+        """Message au viewer dans le chat ; False s'il n'est pas parti (Twitch injoignable, jeton…)."""
+        try:
+            return bool(await self.bot.commandes._send_bot_message(texte, self.bot.config.owner_id))
+        except Exception as exc:
+            LOGGER.warning("Message au viewer : %s", exc)
+            return False
 
     # --- utilisation dans le chat ---
 

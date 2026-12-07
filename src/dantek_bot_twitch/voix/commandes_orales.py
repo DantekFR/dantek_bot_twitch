@@ -240,10 +240,15 @@ def _apres_mot_cle(texte: str, regex: re.Pattern, avant: set[str]) -> re.Match |
     return m
 
 
+def est_correction(texte: str) -> bool:
+    """« Correction : … », « la bonne réponse c'est … » en tête (modules/sondage.py : ce n'est pas un sondage)."""
+    return _apres_mot_cle(texte, RE_CORRECTION, MOTS_AVANT_CORRECTION) is not None
+
+
 def hors_sondage(texte: str) -> bool:
     """Phrase qui ne doit pas aller aux sondages (voix/oral.py les essaie avant les autres commandes) : correction ou
     accepte / refuse en tête, ou négation avant « sondage » (« annule pas le sondage », « ne lance pas de sondage »)."""
-    if (_apres_mot_cle(texte, RE_CORRECTION, MOTS_AVANT_CORRECTION) is not None
+    if (est_correction(texte)
             or _apres_mot_cle(texte, RE_VALIDATION, MOTS_AVANT_VALIDATION) is not None):
         return True
     mots = a_plat(texte).split()
@@ -422,6 +427,9 @@ async def _valider(bot, accepter: bool, argument: str) -> Effet:
     erreur = await (perso.accepter(nom) if accepter else perso.refuser(nom))
     if erreur:
         return Effet(f"{commande} {nom}", (erreur[0].upper() + erreur[1:]).replace("!", "") + ".")
+    probleme = getattr(perso, "dernier_probleme", "")
+    if isinstance(probleme, str) and probleme:  # fait, mais le viewer n'a pas été prévenu ou ses points pas rendus : c'est pour DanTek
+        return Effet(f"{commande} {nom}", f"C'est fait, mais {probleme}.")
     return Effet(f"{commande} {nom}")  # le viewer est prévenu dans le chat par modules/commandes_perso.py
 
 
