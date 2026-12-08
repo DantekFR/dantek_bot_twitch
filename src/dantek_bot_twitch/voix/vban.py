@@ -93,19 +93,25 @@ class Emetteur:
         self.transport, _ = await loop.create_datagram_endpoint(asyncio.DatagramProtocol, remote_addr=self.addr)
 
     async def envoyer(self, pcm16: bytes, rate: int, channels: int = 1) -> None:
-        if self.transport is None:
-            await self.ouvrir()
-        packets = encode(pcm16, rate, channels, self.stream, self.counter)
-        self.counter += len(packets)
+        # Socket neuve à chaque phrase, fermée à la fin (08/12/2026) : après une coupure réseau (box éteinte, Wi-Fi
+        # perdu), la socket UDP gardée depuis le lancement restait « ouverte » sans plus rien envoyer, sans erreur
+        # -> bot muet jusqu'à sa relance. Socket locale : deux phrases simultanées ne se coupent pas l'une l'autre.
         loop = asyncio.get_running_loop()
-        t0 = loop.time()
-        sent = 0
-        for p in packets:
-            self.transport.sendto(p)
-            sent += (len(p) - HEADER.size) // (2 * channels)
-            ahead = sent / rate - (loop.time() - t0)
-            if ahead > 0.02:
-                await asyncio.sleep(ahead - 0.01)
+        transport, _ = await loop.create_datagram_endpoint(asyncio.DatagramProtocol, remote_addr=self.addr)
+        try:
+            packets = encode(pcm16, rate, channels, self.stream, self.counter)
+            self.counter += len(packets)
+            t0 = loop.time()
+            sent = 0
+            for p in packets:
+                transport.sendto(p)
+                sent += (len(p) - HEADER.size) // (2 * channels)
+                ahead = sent / rate - (loop.time() - t0)
+                if ahead > 0.02:
+                    await asyncio.sleep(ahead - 0.01)
+            await asyncio.sleep(0.05)  # laisser partir les derniers paquets
+        finally:
+            transport.close()
 
     def fermer(self):
         if self.transport is not None:
