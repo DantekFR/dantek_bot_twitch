@@ -848,7 +848,7 @@
     if (EPHEMERE && !anime) return;   // l'historique ne revient pas : seuls les nouveaux messages passent
     const fil = $("fil"), d = document.createElement("div"), t = document.createElement("span");
     d.className = "msg"; d.dataset.id = m.id || ""; d.dataset.auteur = m.auteur_id || "";
-    if (["tek_ia", "dantekos_bot"].includes((m.nom || "").toLowerCase())) d.classList.add("bot");
+    if ((m.nom || "").toLowerCase() === "tek_ia") d.classList.add("bot");
     t.className = "t";
     const n = document.createElement("span"); n.className = "n"; n.style.color = lisible(m.couleur);
     n.textContent = m.nom + (DEV ? ">" : " :");

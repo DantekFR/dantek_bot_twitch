@@ -29,9 +29,7 @@ LIMITE_CHAT = 450  # longueur maximale d'un message du bot (Twitch refuse au-del
 LOGGER = logging.getLogger("Commands")
 
 BOT_LOGIN = "tek_ia"
-ANCIENS_LOGINS = ("dantekos_bot",)  # ancien compte du bot : on répond encore aux @dantekos_bot
-_MENTION_RE = re.compile(r"@(?:" + "|".join(re.escape(n) for n in (BOT_LOGIN, *ANCIENS_LOGINS)) + r")\b",
-                         re.IGNORECASE)
+_MENTION_RE = re.compile(rf"@{re.escape(BOT_LOGIN)}\b", re.IGNORECASE)
 
 def extract_mention_question(text: str) -> str | None:
     if not _MENTION_RE.search(text):
@@ -169,7 +167,7 @@ class ChatCommands(commands.Component):
         name = getattr(chatter, "name", "") or ""
         text = payload.text or ""
         self._overlay_chat(payload, chatter, name, text)
-        if name.lower() in (BOT_LOGIN, *ANCIENS_LOGINS):
+        if name.lower() == BOT_LOGIN:
             return
         self.bot.dernier_chat = time.time()  # relance du chat muet (modules/relance.py)
         if hors_chaine(payload):
