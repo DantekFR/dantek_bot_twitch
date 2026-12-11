@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<title>Overlay Dantekos</title>
+<title>Overlay Tekia</title>
 <script src="/overlay/media/gsap.min.js"></script>
 <style>
   /* Sobre : juste l'info utile au bon moment. Deux univers : ?univers=gaming (or, références jeu vidéo connues de tous)
@@ -86,7 +86,7 @@
   .rang-c span { display: block; font-size: 34px; font-weight: 800; font-style: italic; letter-spacing: .2em; }
   .rang-c b { display: block; font-size: 150px; font-weight: 800; font-style: italic; line-height: .9; text-shadow: var(--contour); }
 
-  /* --- « Dantekos parle » : une fenêtre s'ouvre (terminal en dev, boîte de dialogue RPG en gaming) --- */
+  /* --- « Tekia parle » : une fenêtre s'ouvre (terminal en dev, boîte de dialogue RPG en gaming) --- */
   #carte { position: absolute; left: 50%; bottom: 60px; width: 1100px; margin-left: -550px; visibility: hidden;
     will-change: transform, opacity; }
   /* --- Look « terminal Kali Linux » (zsh à deux lignes, fenêtre Xfce sombre) pour tout le dev --- */
@@ -196,7 +196,7 @@
     color: #fbf7ec; background: rgba(255, 255, 255, .12); border: 1px solid rgba(232, 163, 23, .75); }
   body.dev #chat .msg .src { border-radius: 3px; border-color: rgba(96, 165, 250, .7); color: #bcd3f5;
     background: rgba(37, 99, 235, .18); font-family: var(--code); text-transform: none; letter-spacing: 0; }
-  /* gaming : boîte de RPG (comme « Dantekos parle ») */
+  /* gaming : boîte de RPG (comme « Tekia parle ») */
   body.gaming #chat .boite, body.gaming #derniers .boite { position: absolute; inset: 0;
     background: linear-gradient(180deg, rgba(8, 30, 23, .9), rgba(4, 20, 15, .92)); border: 4px solid #e8a317; border-radius: 10px;
     box-shadow: inset 0 0 0 3px #3b2a08, inset 0 0 0 6px rgba(232,163,23,.3), 0 14px 40px rgba(0,0,0,.55); }
@@ -214,7 +214,7 @@
     overflow: hidden; text-overflow: ellipsis; text-shadow: var(--contour); }
   body.gaming #derniers .nom-d small { font-size: 24px; color: #d9c58f; margin-left: 10px; text-shadow: none; }
   /* dev : terminaux Kali (tail -f du chat, last) */
-  /* même fenêtre que « Dantekos parle » en dev : fond vert profond, cadre et barre de titre bleus */
+  /* même fenêtre que « Tekia parle » en dev : fond vert profond, cadre et barre de titre bleus */
   body.dev #chat .kali, body.dev #derniers .kali { position: absolute; inset: 0;
     background: linear-gradient(180deg, rgba(9, 62, 44, .93), rgba(5, 40, 29, .93)); border: 1px solid rgba(96, 165, 250, .6); }
   body.dev #chat .titre-k, body.dev #derniers .titre-k { background: rgba(37, 99, 235, .32); color: #dbe7ff; }
@@ -762,7 +762,7 @@
     if (tl) tl.eventCallback("onComplete", fini); else fini();
   }
 
-  // ---------- « Dantekos parle » : une fenêtre s'ouvre, le texte s'écrit au rythme de la voix ----------
+  // ---------- « Tekia parle » : une fenêtre s'ouvre, le texte s'écrit au rythme de la voix ----------
   // m : { texte, duree, mode (repondre | lire | oral | sondage | commande), auteur, question }
   let tlCarte = null;
   function parle(m) {
@@ -848,7 +848,7 @@
     if (EPHEMERE && !anime) return;   // l'historique ne revient pas : seuls les nouveaux messages passent
     const fil = $("fil"), d = document.createElement("div"), t = document.createElement("span");
     d.className = "msg"; d.dataset.id = m.id || ""; d.dataset.auteur = m.auteur_id || "";
-    if ((m.nom || "").toLowerCase() === "dantekos_bot") d.classList.add("bot");
+    if (["tek_ia", "dantekos_bot"].includes((m.nom || "").toLowerCase())) d.classList.add("bot");
     t.className = "t";
     const n = document.createElement("span"); n.className = "n"; n.style.color = lisible(m.couleur);
     n.textContent = m.nom + (DEV ? ">" : " :");
@@ -1117,14 +1117,14 @@
     if (PASSAGE) setTimeout(() => majDerniers({ ...derniers, sub: { nom: "Pixel_Nomade", mois: 1 } }), 2000);   // essai d'un nouveau sub
     [["Moustik", "#FF4500", "salut DanTek ! ça parle de quoi ce soir ?"], ["Kiwi_Rouge", "#1E90FF", "le stinger entre les scènes est trop propre"],
      ["LaCanardeuse", "#9ACD32", "on veut le retour de la soirée The Forest"], ["Pixel_Nomade", "#8A2BE2", "première fois ici, bonsoir tout le monde"],
-     ["dantekos_bot", "#10B981", "@Pixel_Nomade bienvenue ! Si je me trompe, réponds-moi avec !correction."],
+     ["Tek_IA", "#10B981", "@Pixel_Nomade bienvenue ! Si je me trompe, réponds-moi avec !correction."],
      ["Moustik", "#FF4500", "GG pour le tournoi de LLM"], ["Kiwi_Rouge", "#1E90FF", "le 3B sur le Steam Deck c'était fou"]]
       .forEach(([nom, couleur, t], i) => ligneChat({ id: "d" + i, nom, couleur, morceaux: [{ t }] }, EPHEMERE));
   } else if (demo === "chat") {
     const B = "https://static-cdn.jtvnw.net/badges/v1/";
     const EX = [["Moustik", "#FF4500", "salut DanTek ! ça parle de quoi ce soir ?", [B + "3267646d-33f0-4b17-b3df-f923a41db1d0/2"]],
       ["Kiwi_Rouge", "#1E90FF", "le stinger entre les scènes est trop propre", [B + "b817aba4-fad8-49e2-b88a-7cc744dfa6ec/2"]],
-      ["dantekos_bot", "#10B981", "@Kiwi_Rouge merci ! Si je me trompe, réponds-moi avec !correction.", []],
+      ["Tek_IA", "#10B981", "@Kiwi_Rouge merci ! Si je me trompe, réponds-moi avec !correction.", []],
       ["LaCanardeuse", "#9ACD32", "on veut le retour de la soirée The Forest, avec les cannibales en feu et tout", []],
       ["Pixel_Nomade", "#8A2BE2", "première fois ici, bonsoir tout le monde", [B + "5d9f2208-5dd8-11e7-8513-2ff4adfae661/2"]]];
     let k = 0;

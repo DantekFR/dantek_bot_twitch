@@ -42,14 +42,16 @@ class RecompenseVoix:
         self.filtre = e("RECOMPENSE_FILTRE", "0") == "1"
         self.chat_force = e("RECOMPENSE_CHAT", "0") == "1"
         self.definitions = [{
-            "mode": "repondre", "titre": e("RECOMPENSE_TITRE", "Pose une question à Dantekos (vocal)"),
+            "mode": "repondre", "titre": e("RECOMPENSE_TITRE", "Pose une question à Tekia (vocal)"),
+            "anciens": ["Pose une question à Dantekos (vocal)"],
             "cout": int(e("RECOMPENSE_COUT", "300")),
-            "prompt": f"Ta question pour Dantekos ({self.max_car} caractères max). Il te répond avec sa voix !"}]
+            "prompt": f"Ta question pour Tekia ({self.max_car} caractères max). Elle te répond avec sa voix !"}]
         if e("RECOMPENSE_LIRE", "1") == "1":
             self.definitions.append({
-                "mode": "lire", "titre": e("RECOMPENSE_LIRE_TITRE", "Dantekos lit ton message"),
+                "mode": "lire", "titre": e("RECOMPENSE_LIRE_TITRE", "Tekia lit ton message"),
+                "anciens": ["Dantekos lit ton message"],
                 "cout": int(e("RECOMPENSE_LIRE_COUT", "200")),
-                "prompt": f"Ton message ({self.max_car} caractères max), lu à voix haute par Dantekos."})
+                "prompt": f"Ton message ({self.max_car} caractères max), lu à voix haute par Tekia."})
         self.modes: dict[str, str] = {}   # reward_id -> mode
         self.titre = self.definitions[0]["titre"]
         self.file: asyncio.Queue = asyncio.Queue()
@@ -91,6 +93,18 @@ class RecompenseVoix:
             for d in self.definitions:
                 if d["titre"] in existantes:
                     modes[existantes[d["titre"]]] = d["mode"]
+                    continue
+                ancien = next((t for t in d.get("anciens", []) if t in existantes), None)
+                if ancien:  # même récompense sous son ancien nom : on la renomme (garde son id, son coût, son état)
+                    rid = existantes[ancien]
+                    async with s.patch(HELIX, params={"broadcaster_id": owner, "id": rid}, headers=h,
+                                       json={"title": d["titre"], "prompt": d["prompt"]}) as r:
+                        if r.status == 200:
+                            LOGGER.info("Récompense « %s » renommée en « %s ».", ancien, d["titre"])
+                        else:
+                            LOGGER.warning("Renommage de « %s » impossible (HTTP %s) : gardée sous l'ancien nom.",
+                                           ancien, r.status)
+                    modes[rid] = d["mode"]
                     continue
                 # créée DÉSACTIVÉE : DanTek l'active dans le tableau de bord Twitch quand il veut la proposer
                 body = {"title": d["titre"], "cost": d["cout"], "is_user_input_required": True, "is_enabled": False,

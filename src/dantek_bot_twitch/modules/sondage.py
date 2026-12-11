@@ -63,7 +63,7 @@ RE_NUMERO_CHOIX = re.compile(r"\b(?:choix|réponse)\s*(?:n°|numéro)?\s*(?:\d|u
                              r"\s*:?", re.IGNORECASE)
 MOT = re.compile(r"[\w'’-]+")
 # Mots qui peuvent précéder « sondage » dans une demande orale (Whisper écrit « Dantekos » de plusieurs façons)
-AVANT_LANCER = {"dantekos", "dantecos", "dantekoss", "dante", "cos", "kos", "cosse", "lance", "lances", "lancer", "fais",
+AVANT_LANCER = {"tekia", "tékia", "tekiya", "tékiya", "tekya", "tequia", "téquia", "tequila", "tékila", "tekila", "tikia", "tek", "tec", "ia", "dantekos", "dantecos", "dantekoss", "dante", "cos", "kos", "cosse", "lance", "lances", "lancer", "fais",
                 "fait", "faire", "crée", "créé", "cree", "créer", "creer", "démarre", "demarre", "ouvre", "nouveau",
                 "un", "le", "petit", "allez", "vas-y", "vas", "y", "ok", "okay", "bon", "alors", "on", "peux", "tu",
                 "est-ce", "que", "hop", "go", "eh", "hé", "he", "dis", "moi", "nous", "s'il", "te", "plaît", "plait",
@@ -73,7 +73,7 @@ MOTS_FIN = {"fin", "termine", "terminer", "arrête", "arrete", "arrêter", "arre
 MOTS_ANNULE = {"annule", "annuler", "supprime", "supprimer", "retire", "retirer", "efface", "effacer"}
 # Alt+C n'agit que sur une phrase sûre, sinon « doute » : rien n'est fait (contre-vérification du 06/12)
 APPEL_CMD = AVANT_LANCER | {"je", "j", "voudrais", "veux", "aimerais", "ce", "cette", "notre"}
-POLITESSE = {"s'il", "te", "plaît", "plait", "stp", "svp", "maintenant", "tout", "de", "suite", "dantekos", "dantecos",
+POLITESSE = {"s'il", "te", "plaît", "plait", "stp", "svp", "maintenant", "tout", "de", "suite", "dantekos", "dantecos", "tekia", "tékia", "tequia", "tequila",
              "merci", "là"}
 CONTRE_ORDRE = re.compile(r"\b(?:annule[rz]?|laisse\s+tomber|attends|attendez|oublie|euh\s*,?\s*non|non\s*,?\s*pas)\b",
                           re.IGNORECASE)

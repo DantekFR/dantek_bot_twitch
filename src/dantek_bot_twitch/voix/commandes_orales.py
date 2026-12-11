@@ -60,6 +60,7 @@ FORMES = {
 # Mots qui peuvent entourer une commande sans rien changer (« Dantekos, envoie le lien du Discord dans le chat stp »)
 MOTS_APPEL = set("""
 dantekos dantecos dantekoss dantecoss dantekosse dantekhos dantechos dantek dante kos cos cosse os
+tekia tékia tekiya tékiya tekya tequia téquia tequila tékila tekila tikia tek tec ia
 eh he hey ho oh ok okay bon alors allez hop go vas y euh heu hum ben bah hein bref
 tu vous peux pouvez pourrais peut est ce que qu je j veux voudrais
 lance lancer lances fais fait faire affiche afficher envoie envoies envoyer envoi mets met mettre donne donner
