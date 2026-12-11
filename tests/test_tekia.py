@@ -11,9 +11,13 @@ from dantek_bot_twitch.voix import recompense as rc
 from dantek_bot_twitch.voix.recompense import RecompenseVoix
 
 
-@pytest.mark.parametrize("texte", ["@tek_ia salut", "@Tek_IA salut", "@dantekos_bot salut"])
-def test_mention_nouveau_et_ancien_compte(texte):
+@pytest.mark.parametrize("texte", ["@tek_ia salut", "@Tek_IA salut"])
+def test_mention_tek_ia(texte):
     assert extract_mention_question(texte) == "salut"
+
+
+def test_plus_de_reponse_a_l_ancien_nom():
+    assert extract_mention_question("@dantekos_bot salut") is None
 
 
 def test_pas_de_mention():
