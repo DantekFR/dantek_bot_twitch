@@ -81,6 +81,11 @@ class Bot(commands.AutoBot):
 
     async def setup_hook(self) -> None:
         await self._restore_saved_tokens()
+        # Jetons proches de l'expiration rafraîchis AVANT de démarrer les modules : les récompenses de points
+        # (fumée, commandes perso, voix) n'interrogent Helix qu'une fois au démarrage ; avec un jeton streamer
+        # expiré elles recevaient un 401 et restaient désactivées jusqu'au redémarrage suivant (11/12).
+        for role in ("bot", "streamer"):
+            await self._verifier_token(role)
         self.commandes = ChatCommands(self)
         await self.add_component(self.commandes)
         if self._streamer_restored:
@@ -285,53 +290,57 @@ class Bot(commands.AutoBot):
             if not first_tick:
                 await asyncio.sleep(60)
             first_tick = False
-            now = int(time.time())
             for role in ("bot", "streamer"):
-                if role in self._oauth_required:
-                    if now - self._token_fail_cooldown.get(role, 0) < 900:
-                        continue
-                    self._oauth_required.discard(role)
+                await self._verifier_token(role)
 
-                entry = self.token_store.get(role)
-                if not entry:
-                    continue
+    async def _verifier_token(self, role: str) -> None:
+        """Valide le jeton s'il expire dans moins de 10 min, sinon le rafraîchit (démarrage et loop)."""
+        now = int(time.time())
+        if role in self._oauth_required:
+            if now - self._token_fail_cooldown.get(role, 0) < 900:
+                return
+            self._oauth_required.discard(role)
 
-                access_token = entry.get("access_token")
-                refresh_token = entry.get("refresh_token")
-                if not access_token:
-                    self._mark_oauth_required(role, "access_token absent dans la loop")
-                    continue
+        entry = self.token_store.get(role)
+        if not entry:
+            return
 
-                expires_at = entry.get("expires_at")
-                try:
-                    remaining = int(expires_at) - now if expires_at else -1
-                except Exception:
-                    remaining = -1
-                if remaining > 600:
-                    continue
+        access_token = entry.get("access_token")
+        refresh_token = entry.get("refresh_token")
+        if not access_token:
+            self._mark_oauth_required(role, "access_token absent dans la loop")
+            return
 
-                state, data = await validate_twitch_token(access_token)
-                data = data or {}
-                if state == "valid" and int(data.get("expires_in") or 0) > 600:
-                    self.token_store.set_token(
-                        role=role,
-                        access_token=access_token,
-                        refresh_token=refresh_token,
-                        expires_in=data.get("expires_in"),
-                        scopes=data.get("scopes"),
-                        user_id=data.get("user_id"),
-                    )
-                    await self._inject(role, access_token, refresh_token or "")
-                    LOGGER.info("Token %s validé (loop), expires_at recalculé.", role)
-                    continue
-                if state == "error" and remaining > 0:
-                    LOGGER.warning("Token %s : validate en erreur réseau, on attend le prochain tick.", role)
-                    continue
+        expires_at = entry.get("expires_at")
+        try:
+            remaining = int(expires_at) - now if expires_at else -1
+        except Exception:
+            remaining = -1
+        if remaining > 600:
+            return
 
-                if state == "error":
-                    LOGGER.warning("Token %s : validate muet et accès expiré (horloge locale) -> refresh tenté malgré tout.", role)
+        state, data = await validate_twitch_token(access_token)
+        data = data or {}
+        if state == "valid" and int(data.get("expires_in") or 0) > 600:
+            self.token_store.set_token(
+                role=role,
+                access_token=access_token,
+                refresh_token=refresh_token,
+                expires_in=data.get("expires_in"),
+                scopes=data.get("scopes"),
+                user_id=data.get("user_id"),
+            )
+            await self._inject(role, access_token, refresh_token or "")
+            LOGGER.info("Token %s validé (loop), expires_at recalculé.", role)
+            return
+        if state == "error" and remaining > 0:
+            LOGGER.warning("Token %s : validate en erreur réseau, on attend le prochain tick.", role)
+            return
 
-                await self._do_refresh(role, entry, "loop refresh")
+        if state == "error":
+            LOGGER.warning("Token %s : validate muet et accès expiré (horloge locale) -> refresh tenté malgré tout.", role)
+
+        await self._do_refresh(role, entry, "loop refresh")
 
     async def _refresh_stream_context(self) -> None:
         if self.storage is None:
