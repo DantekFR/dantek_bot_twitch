@@ -5,13 +5,13 @@
 # le bot les lit en direct sur Twitch.
 
 # Nom affiché du bot dans le chat (le modèle a été entraîné avec {bot_name} remplacé par ce nom).
-bot_name = "Dantekos_Bot"
+bot_name = "Tek_IA"
 
 faits = [
     "Le streamer s'appelle DanTek.",
     "{planning}",
     "Projet dev en cours : chat_terminal, un chat Twitch affiché dans le terminal, que DanTek code en Rust en live pour apprendre le langage.",
-    "Dantekos_Bot, le bot de la chaîne, a été codé par DanTek.",
+    "Tek_IA (Tekia), l'assistante IA de la chaîne, a été codée par DanTek. Les DanTekos, c'est la communauté de la chaîne.",
     "{jeu_solo}",
     "Pas de projet gamedev en cours pour l'instant.",
     "Sur les jeux, la chaîne fait de l'exploration plutôt que de la performance.",

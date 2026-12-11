@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dantekos · Panneau</title>
+<title>Tekia · Panneau</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%27-10 -80 482 480%27%3E%3Cpolygon points=%27196,0 462,0 436,39 342,39 296,300 253,319 303,39 189,39%27 fill=%27%232563eb%27/%3E%3Cpath d=%27M56 0L260 0L333 88L308 231L204 319L0 319ZM89 39L46 280L195 280L272 214L291 105L237 39Z%27 fill=%27%23e8a317%27/%3E%3C/svg%3E">
 <style>
   /* Identité 2026 : fond vert profond, accents or (gaming) et bleu (dev), Bahnschrift italique, angles coupés à 15°. */
@@ -161,7 +161,7 @@
   </div>
   <a href="#tableau" data-lien="tableau"><i>◆</i>Tableau de bord</a>
   <a href="#alertes" data-lien="alertes"><i>⚡</i>Alertes</a>
-  <a href="#dantekos" data-lien="dantekos"><i>›_</i>Dantekos</a>
+  <a href="#dantekos" data-lien="dantekos"><i>›_</i>Tekia</a>
   <a href="#corrections" data-lien="corrections"><i>✎</i>Corrections</a>
   <a href="#commandes" data-lien="commandes"><i>!</i>Commandes <span class="pastille or" id="nb-attente" style="display:none;margin-left:auto"></span></a>
   <a href="#recompenses" data-lien="recompenses"><i>◈</i>Récompenses</a>
@@ -187,7 +187,7 @@
   <section data-vue="tableau">
     <div class="grille g3" style="margin-bottom:18px">
       <div class="carte"><div class="stat">Twitch</div><div class="valeur" id="t-twitch">…</div><div class="sous" id="t-twitch-s"></div></div>
-      <div class="carte bleu"><div class="stat">IA de Dantekos</div><div class="valeur" id="t-ia">…</div><div class="sous" id="t-ia-s"></div></div>
+      <div class="carte bleu"><div class="stat">IA de Tekia</div><div class="valeur" id="t-ia">…</div><div class="sous" id="t-ia-s"></div></div>
       <div class="carte vert"><div class="rangee" style="justify-content:space-between;align-items:flex-start">
         <div><div class="stat">Voix</div><div class="valeur" id="t-voix">…</div></div>
         <button class="btn vert petit" id="voix-btn" disabled>…</button></div><div class="sous" id="t-voix-s"></div></div>
@@ -197,12 +197,12 @@
     </div>
     <div class="grille g2">
       <div class="carte"><h2>Activité en direct</h2><ul class="activite" id="activite"><li class="vide">Les alertes, les fenêtres
-        de Dantekos et les corrections s'afficheront ici en direct.</li></ul></div>
+        de Tekia et les corrections s'afficheront ici en direct.</li></ul></div>
       <div class="carte bleu"><h2>Raccourcis</h2>
         <div class="grille" style="gap:12px">
           <div class="rangee"><a class="btn" href="#alertes" style="text-decoration:none">Tester les alertes</a>
-            <a class="btn bleu" href="#dantekos" style="text-decoration:none">Parler à Dantekos</a></div>
-          <div class="rangee"><input type="text" id="raccourci-dire" placeholder="Faire dire quelque chose à Dantekos…" style="flex:1">
+            <a class="btn bleu" href="#dantekos" style="text-decoration:none">Parler à Tekia</a></div>
+          <div class="rangee"><input type="text" id="raccourci-dire" placeholder="Faire dire quelque chose à Tekia…" style="flex:1">
             <button class="btn vert" id="raccourci-dire-btn">Dire</button></div>
           <div class="sous">Les essais passent dans l'aperçu (onglet Alertes), et sur le stream si « Essais aussi sur le stream » est allumé. Rien n'est écrit dans le chat.
             « Dire » utilise la voix du bot : elle passe sur le stream.</div>
@@ -251,8 +251,8 @@
   <section data-vue="dantekos">
     <div class="grille g-apercu">
       <div class="grille">
-        <div class="carte"><h2>Faire parler Dantekos</h2>
-          <textarea id="d-texte" maxlength="300" placeholder="Ce que Dantekos doit dire à voix haute…"></textarea>
+        <div class="carte"><h2>Faire parler Tekia</h2>
+          <textarea id="d-texte" maxlength="300" placeholder="Ce que Tekia doit dire à voix haute…"></textarea>
           <div class="rangee" style="margin-top:10px"><button class="btn" id="d-dire">Dire avec sa voix</button>
             <span class="sous">Voix sur le stream + fenêtre à l'écran (terminal ou dialogue selon la scène).</span></div>
         </div>
@@ -351,7 +351,7 @@
   });
 
   // ---------- navigation ----------
-  const TITRES = { tableau: "Tableau de <span>bord</span>", alertes: "Les <span>alertes</span>", dantekos: "Parler à <span>Dantekos</span>",
+  const TITRES = { tableau: "Tableau de <span>bord</span>", alertes: "Les <span>alertes</span>", dantekos: "Parler à <span>Tekia</span>",
     corrections: "Corrections <span>à relire</span>", recompenses: "Récompenses de <span>points</span>",
     commandes: "Commandes des <span>viewers</span>", reglages: "<span>Réglages</span>", journal: "<span>Journal</span> du bot" };
   const CHARGER = { tableau: etat, alertes: () => {}, dantekos: echanges, corrections, commandes, recompenses, reglages, journal };
@@ -410,7 +410,7 @@
   $("voix-btn").addEventListener("click", async () => {
     const b = $("voix-btn"), action = b.dataset.action;
     if (!action) return;
-    if (action === "arreter" && !confirm("Arrêter la voix du bot ? (Dantekos ne pourra plus parler, ~2 Go de VRAM libérés)")) return;
+    if (action === "arreter" && !confirm("Arrêter la voix du bot ? (Tekia ne pourra plus parler, ~2 Go de VRAM libérés)")) return;
     b.disabled = true;
     try { await api("voix", { action }); toast(action === "lancer" ? "Démarrage de la voix sur le PC (~40 s)…" : "Arrêt de la voix…"); }
     catch (e) { toast(e.message, true); }
@@ -439,7 +439,7 @@
       if (m.type === "commande") { activite(`<span class="pastille or">commande</span> <b>!${esc(m.nom)}</b> ${m.statut === "attente"
         ? "proposée" : "créée"} par ${esc(m.auteur)}${m.statut === "attente" ? ` · <a href="#commandes">à valider</a>` : ""}`);
         if (m.statut === "attente") { toast(`!${m.nom} attend ta validation`); api("commandes").then(r => majAttente(r.commandes)).catch(() => {}); } }
-      if (m.type === "parle") activite(`<span class="pastille bleu">Dantekos</span> ${m.auteur ? `<b>${esc(m.auteur)}</b> · ` : ""}${esc(m.texte)}`);
+      if (m.type === "parle") activite(`<span class="pastille bleu">Tekia</span> ${m.auteur ? `<b>${esc(m.auteur)}</b> · ` : ""}${esc(m.texte)}`);
       if (m.type === "ban_partage") { const t = { banni: "banni ici aussi", connu: "viewer connu : PAS banni, à toi de voir",
         echec: "ban impossible (voir le journal)" }; activite(`<span class="pastille rouge">ban partagé</span> <b>${esc(m.nom)}</b>, banni chez ${esc(m.source)} · ${t[m.statut] || esc(m.statut)}`);
         if (m.statut !== "banni") toast(`${m.nom}, banni chez ${m.source} : ${t[m.statut] || m.statut}`); }
@@ -469,9 +469,9 @@
       ["49 offerts", { genre: "cadeau", nom: "Kiwi_Rouge", nombre: 49 }, "juste avant le palier"],
       ["50 offerts", { genre: "cadeau", nom: "Moustik", nombre: 50 }, `<span class="g">combo rang SS</span> · <span class="d">écran bleu</span>`],
       ["100 offerts", { genre: "cadeau", nom: "Moustik", nombre: 100 }, "le plus fou : rang SSS"]]],
-    ["Fenêtre « Dantekos parle »", [
+    ["Fenêtre « Tekia parle »", [
       ["Question payée", { genre: "parle", nom: "Moustik" }, `<span class="g">dialogue RPG</span> · <span class="d">terminal fond vert</span>`],
-      ["Lecture de message", { genre: "lire", nom: "Moustik" }, "« Dantekos lit ton message »"]]],
+      ["Lecture de message", { genre: "lire", nom: "Moustik" }, "« Tekia lit ton message »"]]],
   ];
   const TOUTES = [];
   $("catalogue").innerHTML = CATALOGUE.map(([g, items]) => `<div class="groupe"><h3>${g}</h3>` + items.map(([nom, p, ref]) => {
@@ -508,7 +508,7 @@
   async function dire(texte, bouton) {
     if (!texte.trim()) return;
     if (bouton) bouton.disabled = true;
-    try { const r = await api("dire", { texte }); toast(r.voix ? "Dantekos parle…" : "Pas de voix : fenêtre seulement"); }
+    try { const r = await api("dire", { texte }); toast(r.voix ? "Tekia parle…" : "Pas de voix : fenêtre seulement"); }
     catch (e) { toast(e.message, true); } finally { if (bouton) bouton.disabled = false; }
   }
   $("d-dire").onclick = () => dire($("d-texte").value, $("d-dire"));
@@ -516,7 +516,7 @@
   $("raccourci-dire").onkeydown = e => { if (e.key === "Enter") $("raccourci-dire-btn").click(); };
   $("q-envoyer").onclick = async () => {
     const q = $("q-texte").value.trim(); if (!q) return;
-    const b = $("q-envoyer"); b.disabled = true; $("q-reponse").innerHTML = `<div class="reponse">Dantekos réfléchit…</div>`;
+    const b = $("q-envoyer"); b.disabled = true; $("q-reponse").innerHTML = `<div class="reponse">Tekia réfléchit…</div>`;
     try {
       const r = await api("demander", { question: q, voix: $("q-voix").checked, fenetre: $("q-fenetre").checked });
       $("q-reponse").innerHTML = `<div class="reponse">${esc(r.reponse)}</div><div class="legende">${r.secondes} s · gardé pour la relecture</div>`;

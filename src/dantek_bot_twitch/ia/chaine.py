@@ -19,7 +19,7 @@ DESCRIPTION_MAX_TOKENS = 150
 
 @dataclass
 class ConfigChaine:
-    bot_name: str = "Dantekos_Bot"
+    bot_name: str = "Tek_IA"
     faits: list[str] = field(default_factory=list)
     emotes: dict[str, str] = field(default_factory=dict)
     categories: dict[str, dict] = field(default_factory=dict)
@@ -79,7 +79,7 @@ def load_chaine(path: Path) -> ConfigChaine:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     emotes = {str(k): str(v).strip() for k, v in (data.get("emotes") or {}).items() if str(v).strip()}
     return ConfigChaine(
-        bot_name=str(data.get("bot_name") or "Dantekos_Bot"),
+        bot_name=str(data.get("bot_name") or "Tek_IA"),
         faits=[str(f).strip() for f in data.get("faits") or [] if str(f).strip()],
         emotes=emotes,
         categories=dict(data.get("categories") or {}),
