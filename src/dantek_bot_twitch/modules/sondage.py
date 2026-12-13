@@ -141,6 +141,52 @@ def decouper_choix(texte: str, et_aussi: bool = False) -> list[str]:
     return choix
 
 
+RE_OU_DANS_PHRASE = re.compile(r"\bou(?:\s+bien|\s+alors)?\b", re.IGNORECASE)
+
+
+def choix_dans_phrase(phrase: str) -> list[str]:
+    """« A ou B » n'importe où dans la phrase (08/12 : « Sondage. Je tape à droite ou à gauche. » refusé, faute de « ? »
+    avant les choix) : le dernier « ou » de la phrase ; à droite, les mots jusqu'à la ponctuation ; à gauche, autant de
+    mots, et les choix d'avant séparés par des virgules (« le dragon, la forteresse ou le volcan »)."""
+    t = phrase.strip().rstrip("?!. ")
+    ous = list(RE_OU_DANS_PHRASE.finditer(t))
+    if not ous:
+        return []
+    o = ous[-1]
+    droite = re.split(r"[,;:?!.]", t[o.end():], maxsplit=1)[0].split()
+    if not droite or len(droite) > 6:
+        return []
+    avant = t[:o.start()].rstrip(" ,")
+    morceaux = [m.strip() for m in re.split(r"(?<!\d),(?!\d)", avant)]
+    dernier = morceaux[-1].split()
+    n = len(droite)
+    choix = [" ".join(dernier[-n:]) if len(dernier) >= n else " ".join(dernier)]
+    # choix d'avant, séparés par des virgules et de même longueur (± 1 mot)
+    articles = {"le", "la", "les", "l", "un", "une", "des", "du", "au", "aux", "à", "en"}
+    for m in reversed(morceaux[:-1]):
+        mots = m.split()
+        if mots and abs(len(mots) - n) <= 1 and len(morceaux) >= 3:
+            choix.insert(0, m)
+            continue
+        # « on attaque le dragon, la forteresse ou le volcan » : la fin du début de phrase, si elle commence par un
+        # article comme les autres choix (pas « je tape sur quelle plateforme, gauche ou droite »)
+        queue = mots[-n:] if len(mots) > n else []
+        if queue and re.split(r"['’]", queue[0].lower())[0] in articles \
+                and re.split(r"['’]", droite[0].lower())[0] in articles:
+            choix.insert(0, " ".join(queue))
+        break
+    choix.append(" ".join(droite))
+    choix = [_propre(c) for c in choix if _propre(c)]
+    return choix if len(choix) >= 2 and len({c.lower() for c in choix}) == len(choix) else []
+
+
+def resume(d: "Demande") -> str:
+    """Ce que le bot a compris, pour le panneau privé de DanTek (/overlay/tekia)."""
+    if d.erreur:
+        return f"Sondage pas lancé : {d.erreur}" + (f" (question : « {d.question} »)" if d.question else "")
+    return f"Sondage « {d.question} » : " + " / ".join(d.choix) + f" — {texte_duree(d.duree)}"
+
+
 def analyser(texte: str, duree: int | None = None) -> Demande:
     """Question, choix et durée d'un sondage écrit (« … ? A | B | 3 min ») ou dit (« … ? A ou B, pendant 3 minutes »)."""
     d = Demande(duree=duree or duree_defaut())
@@ -211,6 +257,14 @@ def analyser(texte: str, duree: int | None = None) -> Demande:
     if not question.endswith("?"):
         question = _couper(question, TITRE_MAX - 2) + " ?"
     d.question = _couper(question, TITRE_MAX)
+    if "|" not in t and "?" not in t:
+        # pas de « ? » : la phrase entière est la question si elle porte plus de choix (« … le dragon, la forteresse ou
+        # le volcan » : la virgule ne sépare pas la question des choix)
+        tous = choix_dans_phrase(t)
+        if len(tous) > len(choix):
+            question, choix = t, tous
+    if len(choix) < 2 and "|" not in t:
+        choix = choix_dans_phrase(question)
     if len(choix) < 2:
         d.erreur = "il me faut au moins deux choix, séparés par « ou »"
         return d
@@ -491,6 +545,14 @@ class Sondages:
             return ""
         action, demande = a
         LOGGER.info("Oral : sondage (%s) « %s »", action, texte)
+        overlay = getattr(self.bot, "overlay", None)
+        if overlay is not None and hasattr(overlay, "tekia"):  # panneau privé : ce que le bot a compris
+            if action == "lancer" and demande is not None:
+                overlay.tekia("compris", resume(demande), ko=bool(demande.erreur))
+            elif action in ("fin", "annule"):
+                overlay.tekia("compris", "Sondage terminé" if action == "fin" else "Sondage annulé")
+            elif action == "doute":
+                overlay.tekia("compris", "Sondage : phrase pas sûre, rien n'est fait", ko=True)
         if action == "doute":
             return action
         if action == "lancer":

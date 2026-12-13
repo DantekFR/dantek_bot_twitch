@@ -22,7 +22,7 @@
   .etat .titre span { flex: 1; }
   .etat .chrono { font-size: 26px; font-variant-numeric: tabular-nums; }
   .etat .detail { margin-top: 6px; font-size: 15px; color: var(--doux); line-height: 1.35; max-height: 4.1em; overflow: hidden; }
-  .etat.ecoute, .etat.commande { border-color: var(--bleu); } .etat.reflechit, .etat.voix { border-color: var(--or); }
+  .etat.ecoute, .etat.commande, .etat.compris { border-color: var(--bleu); } .etat.reflechit, .etat.voix { border-color: var(--or); }
   .etat.parle { border-color: var(--vert); } .etat.erreur, .etat.coupe { border-color: var(--rouge); }
   .etat.rien { border-color: var(--doux); }
   .etat.reflechit .titre span::after, .etat.voix .titre span::after, .etat.ecoute .titre span::after {
@@ -46,7 +46,7 @@
 <script>
   const $ = id => document.getElementById(id);
   const TITRES = { ecoute: "Je comprends ta phrase", reflechit: "Elle réfléchit", voix: "Elle prépare sa voix",
-    parle: "Elle parle", rien: "Rien compris", commande: "Commande", erreur: "Problème", coupe: "Liaison coupée" };
+    parle: "Elle parle", rien: "Rien compris", commande: "Commande", compris: "Commande comprise", pascompris: "Commande pas comprise", erreur: "Problème", coupe: "Liaison coupée" };
   let debut = null, enCours = null, finParle = null, question = "", dernierSigne = Date.now(), lien = false;
 
   function montrer(etape, detail) {
@@ -76,6 +76,11 @@
         montrer("reflechit", `« ${m.texte} »  (compris en ${m.stt_s} s)`); }
       else if (m.etape === "voix") { enCours = "voix"; montrer("voix", m.texte); }
       else if (m.etape === "commande") { question = m.texte; fin("commande", `« ${m.texte} »`); }
+      else if (m.etape === "compris") {   // ce que le bot a compris (sondage, commande du chat)
+        const e = m.ko ? "pascompris" : "compris";
+        if (enCours) question = m.texte;   // l historique dit ce qui a été compris
+        if (enCours) fin(e, m.texte, m.ko); else montrer(e, m.texte);
+        if (!m.ko) finParle = Date.now() + 8000; }
       else if (m.etape === "rien") { fin("rien", m.texte, true); }
       else if (m.etape === "erreur") { fin("erreur", m.texte, true); }
     } else if (m.type === "parle") {

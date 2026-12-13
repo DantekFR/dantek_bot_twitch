@@ -243,11 +243,14 @@ class Oral:
         effet = None if action == "doute" else await commandes_orales.traiter(self.bot, texte)
         if effet is not None:
             mesures["commande"] = effet.commande
+            self._etat("compris", f"Commande {effet.commande}")
             if effet.voix:  # accusé ou erreur pour DanTek ; ce qui est pour les viewers est déjà dans le chat
                 await self.parler(effet.voix, mode="commande", auteur=commandes_orales.nom_streamer(self.bot),
                                   question=texte)
             return mesures
         LOGGER.info("Touche des commandes : « %s » pas comprise", texte)
+        self._etat("compris", "Aucune commande reconnue" if action != "doute" else "Sondage : phrase pas sûre, rien n'est fait",
+                   ko=True)
         nom = self.bot.storage.display_name(str(self.bot.config.owner_id)) or "DanTek"
         await self.parler(PAS_COMPRIS, mode="commande", auteur=nom, question=texte)
         return mesures
