@@ -37,6 +37,18 @@ def extract_mention_question(text: str) -> str | None:
     return _MENTION_RE.sub("", text).strip()
 
 
+# Pubs des vendeurs de viewers / followers (08/12 au soir, 85:50 : « Best viewers twitch .ad (no space) », lisible
+# ~15 s à l'écran avant sa suppression) : jamais affichées dans l'overlay, le chat Twitch reste aux modos.
+SPAM_OVERLAY = re.compile(
+    r"best\s*viewers|\(?\s*no\s*space\s*\)?|cheap\s*(viewers|followers|views)|"
+    r"(viewers|followers|primes?|views)\s*(on|at|from|sur)\s+\S+\s*\.\s*\S|\S\s*\.\s*ad\b",
+    re.IGNORECASE)
+
+
+def spam_overlay(texte: str) -> bool:
+    return bool(SPAM_OVERLAY.search(texte or ""))
+
+
 def hors_chaine(payload) -> bool:
     """Chat partagé (live en commun) : vrai si le message a été écrit dans le chat d'une AUTRE chaîne.
 
@@ -314,6 +326,9 @@ class ChatCommands(commands.Component):
     def _overlay_chat(self, payload, chatter, name: str, text: str) -> None:
         overlay = getattr(self.bot, "overlay", None)
         if overlay is None or text.startswith("!"):  # les commandes (!correction…) restent hors de l'écran
+            return
+        if spam_overlay(text):
+            LOGGER.info("Pub de spam gardée hors de l'écran : %s", name)
             return
         try:
             from dantek_bot_twitch.overlay.alertes import morceaux
