@@ -10,7 +10,7 @@ bot_name = "Tek_IA"
 faits = [
     "Le streamer s'appelle DanTek.",
     "{planning}",
-    "Projet dev en cours : chat_terminal, un chat Twitch affiché dans le terminal, que DanTek code en Rust en live pour apprendre le langage.",
+    "Projet dev en cours : Rustlings, les exercices officiels de Rust, puis le stream kit, des compteurs et un chrono pour OBS pilotés depuis le terminal, que DanTek code en Rust en live. chat_terminal est en pause.",
     "Tek_IA (Tekia), l'assistante IA de la chaîne, a été codée par DanTek. Les DanTekos, c'est la communauté de la chaîne.",
     "{jeu_solo}",
     "Pas de projet gamedev en cours pour l'instant.",
@@ -25,15 +25,15 @@ faits = [
 # qu'un projet est fini. Heures avec « vers » : DanTek lance parfois plus tôt ou plus tard. Seulement les lives.
 [planning]
 horaire = "du lundi au vendredi, vers 10 h - 14 h"
-note = ""
+note = "Pause des lives du mercredi 23 décembre au dimanche 10 janvier."
 lives = [
-    { jour = "lundi", quoi = "dev, chat_terminal en Rust" },
+    { jour = "lundi", quoi = "dev en Rust : Rustlings puis le stream kit" },
     { jour = "lundi", heure = "vers 21 h", quoi = "soirée jeux avec Zelephs, un ami streamer" },
     { jour = "mardi", quoi = "Crimson Desert" },
     { jour = "mardi", heure = "soir", quoi = "Sons of the Forest avec les viewers" },
-    { jour = "mercredi", quoi = "dev, chat_terminal en Rust" },
+    { jour = "mercredi", quoi = "dev en Rust : Rustlings puis le stream kit" },
     { jour = "jeudi", quoi = "Crimson Desert" },
-    { jour = "vendredi", quoi = "dev, chat_terminal en Rust" },
+    { jour = "vendredi", quoi = "dev en Rust : Rustlings puis le stream kit" },
 ]
 
 # Jeu de la série solo. La ligne « {jeu_solo} » des faits devient « fait » hors live ou quand ce jeu est en live,
@@ -64,4 +64,4 @@ description = "Jeu de la série solo de DanTek (mardi et jeudi). Il y joue en di
 # Catégorie Twitch des lives dev. Son nom contient « Game » : sans cette fiche, le modèle parlait de « live de gamedev » (04/12).
 [categories."Software and Game Development"]
 jeu = false
-description = "Catégorie des lives dev de DanTek. Ce n'est pas du développement de jeu : en ce moment, il apprend le Rust en codant chat_terminal."
+description = "Catégorie des lives dev de DanTek. Ce n'est pas du développement de jeu : en ce moment, DanTek fait Rustlings puis code le stream kit en Rust."
