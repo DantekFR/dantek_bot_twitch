@@ -37,6 +37,14 @@ FUMEE = Path(__file__).with_name("fumee.html")  # fumée au-dessus de la tête (
 MEDIA = Path(__file__).with_name("media")  # GSAP, plaques d'alerte EffectCraft (WebM alpha), bruitages
 PARIS = ZoneInfo("Europe/Paris")
 CATEGORIES_DEV = "Software and Game Development,Science & Technology"
+# Catégories « neutres » : ni jeu ni dev, le live garde son univers d'avant (09/12 au matin, live dev passé en
+# Just Chatting à 13 h 26 : fenêtre jaune de jeu, voix du Deck et relance « il joue comment DanTek » en plein dev)
+CATEGORIES_NEUTRES = "Just Chatting"
+
+
+def categories_neutres() -> set[str]:
+    return {c.strip().lower() for c in os.getenv("OVERLAY_CATEGORIES_NEUTRES", CATEGORIES_NEUTRES).split(",")
+            if c.strip()}
 # badges « liés à la chaîne » affichés à côté du pseudo (demande de DanTek, 04/12) : pas les badges globaux
 # (Prime, Turbo, événements Twitch…)
 BADGES_CHAINE = {"broadcaster", "lead_moderator", "moderator", "vip", "founder", "subscriber", "bits",
@@ -89,12 +97,23 @@ class Overlay:
         self.derniers = self._lire_derniers()
         self.categories_dev = {c.strip().lower() for c in os.getenv("OVERLAY_CATEGORIES_DEV", CATEGORIES_DEV).split(",")
                                if c.strip()}
+        self._dernier_univers = "gaming"
 
     def univers(self) -> str:
-        """« dev » si la catégorie de la chaîne (ou du live) est une catégorie dev, sinon « gaming »."""
+        """« dev » si la catégorie de la chaîne (ou du live) est une catégorie dev, sinon « gaming ».
+        Catégorie neutre (Just Chatting) : l'univers d'avant est gardé."""
         live = getattr(self.bot, "live", None)
-        cat = getattr(self.bot, "categorie_chaine", "") or getattr(live, "category", "") or ""
-        return "dev" if cat.strip().lower() in self.categories_dev else "gaming"
+        cat = (getattr(self.bot, "categorie_chaine", "") or getattr(live, "category", "") or "").strip().lower()
+        if cat in categories_neutres():
+            return self._dernier_univers
+        self._dernier_univers = "dev" if cat in self.categories_dev else "gaming"
+        return self._dernier_univers
+
+    def neutre(self) -> bool:
+        """Vrai en catégorie neutre (Just Chatting) : pas de jeu en cours."""
+        live = getattr(self.bot, "live", None)
+        cat = (getattr(self.bot, "categorie_chaine", "") or getattr(live, "category", "") or "").strip().lower()
+        return cat in categories_neutres()
 
     # --- scène DISCUSSION : derniers follow / sub / sub offert, chat ---
 

@@ -88,7 +88,12 @@ class TtsSelonLive:
         return audio, dt
 
     async def suivre(self, categorie: str) -> None:
-        """Appelé à chaque rafraîchissement de la catégorie : lance / arrête OmniVoice sur le PC si besoin."""
+        """Appelé à chaque rafraîchissement de la catégorie : lance / arrête OmniVoice sur le PC si besoin.
+        Catégorie neutre (Just Chatting) : la voix du moment est gardée (09/12 : le dev passé en Just Chatting
+        coupait OmniVoice pour la voix du Deck)."""
+        from dantek_bot_twitch.overlay.serveur import categories_neutres
+        if (categorie or "").strip().lower() in categories_neutres() and self._univers is not None:
+            return
         univers = self.univers(categorie)
         if univers == self._univers:
             return

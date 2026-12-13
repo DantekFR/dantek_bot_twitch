@@ -73,8 +73,9 @@ class Relance:
 
     def _gaming(self) -> bool:
         overlay = getattr(self.bot, "overlay", None)
-        if overlay is not None:
-            return overlay.univers() == "gaming"
+        if overlay is not None:  # pas en Just Chatting : les questions parlent du jeu (09/12)
+            neutre = getattr(overlay, "neutre", None)
+            return overlay.univers() == "gaming" and not (neutre is not None and neutre())
         return True
 
     def _jeu(self) -> str:
