@@ -186,7 +186,7 @@ class Overlay:
         source : chaîne d'origine d'un message du chat partagé (vide pour les messages de la chaîne).
         badges : ["set_id/version", ...] ; seuls ceux liés à la chaîne sont affichés (voir BADGES_CHAINE)."""
         m = {"id": id_, "auteur_id": auteur_id, "nom": str(nom)[:25], "couleur": couleur, "morceaux": morceaux[:60],
-             "source": str(source)[:25], "badges": self.images_badges(badges)}
+             "source": str(source)[:25], "badges": self.images_badges(badges), "recu": round(time.time())}
         self._chat.append(m)
         self.diffuser("chat", **m)
 
@@ -197,6 +197,18 @@ class Overlay:
             if str(cle).split("/")[0] in BADGES_CHAINE and (img := self.badges.get(str(cle))):
                 out.append(img)
         return out[:3]
+
+    def chat_recent(self, maintenant: float | None = None) -> list[dict]:
+        """Messages rendus à une page (re)chargée : seulement ceux du live en cours (08/12 au soir : le panneau CHAT
+        montrait les messages et le !raid du live du matin, gardés en mémoire par le bot lancé à 10 h).
+        Pendant un live : depuis 15 min avant son début ; hors live (préparation) : les 3 dernières heures."""
+        maintenant = time.time() if maintenant is None else maintenant
+        depuis = maintenant - 3 * 3600
+        debut = getattr(getattr(self.bot, "live", None), "started_at", None)
+        if debut is not None:
+            depuis = max(depuis, debut.timestamp() - 15 * 60) if maintenant - debut.timestamp() < 3 * 3600 \
+                else debut.timestamp() - 15 * 60
+        return [m for m in self._chat if m.get("recu", 0) >= depuis]
 
     def chat_retire(self, message_id: str = "", auteur_id: str = "", tout: bool = False) -> None:
         """Modération : un message supprimé, un viewer banni / exclu, ou le chat vidé disparaissent aussi de l'écran."""
@@ -377,7 +389,7 @@ class Overlay:
     async def _etat(self, request: web.Request) -> web.Response:
         sondages = getattr(self.bot, "sondages", None)
         sondage = sondages.etat_overlay() if sondages is not None else None
-        return web.json_response({"univers": self.univers(), "derniers": self.derniers, "chat": list(self._chat),
+        return web.json_response({"univers": self.univers(), "derniers": self.derniers, "chat": self.chat_recent(),
                                   "sondage": sondage if sondage and sondage.get("etat") == "en_cours" else None})
 
     async def _evenements(self, request: web.Request) -> web.StreamResponse:
