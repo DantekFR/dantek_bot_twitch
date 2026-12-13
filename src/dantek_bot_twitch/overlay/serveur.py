@@ -32,6 +32,7 @@ from aiohttp import web
 
 LOGGER = logging.getLogger("Overlay")
 PAGE = Path(__file__).with_name("page.html")
+TEKIA = Path(__file__).with_name("tekia.html")  # panneau privé de DanTek : ce que fait Tekia (dock OBS)
 FUMEE = Path(__file__).with_name("fumee.html")  # fumée au-dessus de la tête (source avec la caméra)
 MEDIA = Path(__file__).with_name("media")  # GSAP, plaques d'alerte EffectCraft (WebM alpha), bruitages
 PARIS = ZoneInfo("Europe/Paris")
@@ -212,6 +213,12 @@ class Overlay:
             if q.qsize() < 50:
                 q.put_nowait(msg)
 
+    def tekia(self, etape: str, texte: str = "", **details) -> None:
+        """Panneau privé de DanTek (/overlay/tekia, dock OBS, jamais sur le stream) : où en est Tekia après une
+        question à la voix (13/12/2026 : le 10/12, 32 s sans rien voir, il a cru qu'elle avait planté).
+        etape : ecoute, rien, reflechit, voix, parle, commande, erreur."""
+        self.diffuser("tekia", etape=etape, texte=str(texte)[:300], **details)
+
     def fumee(self, auteur: str = "") -> None:
         """Fumée au-dessus de la tête du streamer (overlay/fumee.html)."""
         self.diffuser("fumee", auteur=str(auteur)[:25])
@@ -263,6 +270,7 @@ class Overlay:
         app.router.add_get("/overlay/etat", self._etat)
         app.router.add_get("/overlay/test", self._test)
         app.router.add_get("/overlay/fumee", self._page_fumee)
+        app.router.add_get("/overlay/tekia", self._page_tekia)
         app.router.add_post("/overlay/scene", self._scene)
         app.router.add_static("/overlay/media", MEDIA)
         Admin(self.bot, self).installer(app)  # interface de gestion : /admin
@@ -357,6 +365,10 @@ class Overlay:
         if pubs is not None and nom:
             pubs.scene(nom)
         return web.json_response({"ok": True})
+
+    async def _page_tekia(self, request: web.Request) -> web.Response:
+        return web.Response(text=TEKIA.read_text(encoding="utf-8"), content_type="text/html",
+                            headers={"Cache-Control": "no-store"})
 
     async def _page_fumee(self, request: web.Request) -> web.Response:
         return web.Response(text=FUMEE.read_text(encoding="utf-8"), content_type="text/html",

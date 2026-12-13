@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Tekia : ce qu'elle fait</title>
+<!-- Panneau PRIVÉ de DanTek (13/12/2026) : à ouvrir en dock dans OBS (Docks → Docks de navigateur personnalisés), sur
+     l'écran de son choix. Jamais dans une scène : rien de ce panneau n'apparaît sur le stream.
+     Origine : le 10/12, une question à la voix a mis 32 s à être prête, puis s'est perdue (Wi-Fi du portable) ; DanTek a
+     cru que Tekia avait planté. Ici, il voit chaque étape, le temps écoulé, et si la liaison avec le bot est coupée. -->
+<style>
+  :root { --fond: #16181d; --carte: #1f232b; --texte: #e9edf3; --doux: #9aa3b2;
+    --bleu: #3b82f6; --or: #e8a317; --vert: #10b981; --rouge: #ef4444; --gris: #4b5563; }
+  html, body { margin: 0; background: var(--fond); color: var(--texte); font-family: Bahnschrift, "Segoe UI", sans-serif; }
+  body { padding: 10px 12px; }
+  .haut { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--doux); }
+  .haut b { color: var(--or); font-style: italic; letter-spacing: .16em; font-size: 14px; flex: 1; }
+  .point { width: 10px; height: 10px; border-radius: 50%; background: var(--gris); }
+  .point.ok { background: var(--vert); } .point.ko { background: var(--rouge); animation: clignote 1s infinite; }
+  @keyframes clignote { 50% { opacity: .3; } }
+  .etat { margin-top: 10px; padding: 14px 16px; border-radius: 10px; background: var(--carte); border-left: 6px solid var(--gris); }
+  .etat .titre { display: flex; align-items: baseline; gap: 10px; font-size: 22px; font-weight: 700; }
+  .etat .titre span { flex: 1; }
+  .etat .chrono { font-size: 26px; font-variant-numeric: tabular-nums; }
+  .etat .detail { margin-top: 6px; font-size: 15px; color: var(--doux); line-height: 1.35; max-height: 4.1em; overflow: hidden; }
+  .etat.ecoute, .etat.commande { border-color: var(--bleu); } .etat.reflechit, .etat.voix { border-color: var(--or); }
+  .etat.parle { border-color: var(--vert); } .etat.erreur, .etat.coupe { border-color: var(--rouge); }
+  .etat.rien { border-color: var(--doux); }
+  .etat.reflechit .titre span::after, .etat.voix .titre span::after, .etat.ecoute .titre span::after {
+    content: ""; animation: points 1.2s steps(4) infinite; }
+  @keyframes points { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+  .lent .chrono { color: var(--rouge); }
+  h2 { margin: 14px 0 6px; font-size: 12px; font-weight: 600; color: var(--doux); letter-spacing: .12em; }
+  .histo div { display: flex; gap: 8px; font-size: 13px; padding: 5px 0; border-top: 1px solid #2a2f39; }
+  .histo time { color: var(--doux); font-variant-numeric: tabular-nums; }
+  .histo i { font-style: normal; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .histo em { font-style: normal; font-variant-numeric: tabular-nums; }
+  .histo .ko em { color: var(--rouge); }
+</style>
+</head>
+<body>
+  <div class="haut"><b>TEKIA</b><span id="liaison">connexion au bot…</span><i class="point" id="point"></i></div>
+  <div class="etat" id="etat"><div class="titre"><span id="titre">En attente</span><em class="chrono" id="chrono"></em></div>
+    <div class="detail" id="detail">Pose une question avec Alt+B : chaque étape s'affiche ici.</div></div>
+  <h2>DERNIÈRES DEMANDES</h2>
+  <div class="histo" id="histo"></div>
+<script>
+  const $ = id => document.getElementById(id);
+  const TITRES = { ecoute: "Je comprends ta phrase", reflechit: "Elle réfléchit", voix: "Elle prépare sa voix",
+    parle: "Elle parle", rien: "Rien compris", commande: "Commande", erreur: "Problème", coupe: "Liaison coupée" };
+  let debut = null, enCours = null, finParle = null, question = "", dernierSigne = Date.now(), lien = false;
+
+  function montrer(etape, detail) {
+    const e = $("etat"); e.className = "etat " + etape;
+    $("titre").textContent = TITRES[etape] || etape;
+    $("detail").textContent = detail || "";
+  }
+  function noter(texte, total, ko) {
+    const d = document.createElement("div"); if (ko) d.className = "ko";
+    const h = document.createElement("time"); h.textContent = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const q = document.createElement("i"); q.textContent = texte || "(rien compris)";
+    const t = document.createElement("em"); t.textContent = total != null ? total.toFixed(0) + " s" : "";
+    d.append(h, q, t); $("histo").prepend(d);
+    while ($("histo").children.length > 6) $("histo").lastChild.remove();
+  }
+  function fin(etape, detail, ko) {
+    const total = debut ? (Date.now() - debut) / 1000 : null;
+    montrer(etape, detail); noter(question, total, ko);
+    enCours = null; debut = null;
+  }
+
+  function evenement(m) {
+    if (m.type === "tekia") {
+      if (m.etape === "ecoute") { debut = Date.now(); question = ""; enCours = "ecoute"; finParle = null;
+        montrer("ecoute", m.commande ? "touche des commandes (Alt+C)" : `prise de ${m.duree} s envoyée au bot`); }
+      else if (m.etape === "reflechit") { question = m.texte; enCours = "reflechit";
+        montrer("reflechit", `« ${m.texte} »  (compris en ${m.stt_s} s)`); }
+      else if (m.etape === "voix") { enCours = "voix"; montrer("voix", m.texte); }
+      else if (m.etape === "commande") { question = m.texte; fin("commande", `« ${m.texte} »`); }
+      else if (m.etape === "rien") { fin("rien", m.texte, true); }
+      else if (m.etape === "erreur") { fin("erreur", m.texte, true); }
+    } else if (m.type === "parle") {
+      // la bulle part vers le stream au même moment que la voix
+      const total = debut ? (Date.now() - debut) / 1000 : null;
+      montrer("parle", m.texte); finParle = Date.now() + (m.duree || 2) * 1000;
+      if (enCours) { noter(question || m.question || m.texte, total); enCours = null; debut = null; }
+    }
+  }
+
+  // chrono : temps depuis la question ; rouge après 20 s (le 10/12 : 32 s avant la voix)
+  setInterval(() => {
+    const e = $("etat");
+    if (debut && enCours) {
+      const s = (Date.now() - debut) / 1000; $("chrono").textContent = s.toFixed(0) + " s";
+      e.classList.toggle("lent", s > 20);
+    } else $("chrono").textContent = "";
+    if (finParle && Date.now() > finParle) { finParle = null; if (!enCours) montrer("", "Prête pour la prochaine question."), $("titre").textContent = "En attente"; }
+    // le bot envoie un « ping » toutes les 15 s : 35 s sans rien = liaison perdue (Wi-Fi du portable ?)
+    if (lien && Date.now() - dernierSigne > 35000) liaison(false);
+  }, 250);
+
+  function liaison(ok) {
+    lien = ok;
+    $("point").className = "point " + (ok ? "ok" : "ko");
+    $("liaison").textContent = ok ? "bot relié" : "bot injoignable";
+    if (!ok) {
+      if (enCours) fin("coupe", "La liaison avec le bot s'est coupée pendant la demande : la réponse risque de ne jamais arriver. Wi-Fi du portable ?", true);
+      else montrer("coupe", "Plus de nouvelles du bot depuis 35 s. Wi-Fi du portable ? La page se reconnecte toute seule.");
+    } else if ($("etat").classList.contains("coupe")) { montrer("", "Liaison revenue."); $("titre").textContent = "En attente"; }
+  }
+
+  let es = null;
+  function connecter() {
+    if (es) es.close();
+    es = new EventSource("/overlay/evenements");
+    es.onopen = () => { dernierSigne = Date.now(); liaison(true); };
+    es.addEventListener("ping", () => { dernierSigne = Date.now(); if (!lien) liaison(true); });
+    es.onmessage = e => { dernierSigne = Date.now(); if (!lien) liaison(true); try { evenement(JSON.parse(e.data)); } catch (_) {} };
+    es.onerror = () => { liaison(false); es.close(); setTimeout(connecter, 3000); };
+  }
+  connecter();
+</script>
+</body>
+</html>

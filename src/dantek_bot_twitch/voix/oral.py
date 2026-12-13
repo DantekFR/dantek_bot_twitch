@@ -120,17 +120,26 @@ class Oral:
             await asyncio.sleep(0.1)
             self._verifier(time.monotonic())
 
+    def _etat(self, etape: str, texte: str = "", **details) -> None:
+        """Panneau privé de DanTek (overlay /overlay/tekia) : où en est la demande."""
+        overlay = getattr(self.bot, "overlay", None)
+        if overlay is not None and hasattr(overlay, "tekia"):
+            overlay.tekia(etape, texte, **details)
+
     async def _traiter(self):
         while True:
             pcm, rate, commande = await self.file.get()
             niveau = rms(pcm)
             if niveau < RMS_MIN:  # bouton allumé sans parler : Whisper inventerait une phrase
                 LOGGER.info("Prise de %.1f s trop silencieuse (RMS %.0f) : ignorée.", len(pcm) / 2 / rate, niveau)
+                self._etat("rien", "prise trop silencieuse : micro coupé ou bouton relâché trop tôt ?")
                 continue
+            self._etat("ecoute", "", commande=commande, duree=round(len(pcm) / 2 / rate, 1))
             try:
                 await self.echange(to_wav(resample(pcm, rate, 16000), 16000), len(pcm) / 2 / rate, commande)
             except Exception as exc:
                 LOGGER.exception("Échange oral en erreur : %s", exc)
+                self._etat("erreur", f"erreur du bot : {exc}"[:200])
 
     async def parler(self, texte: str, affiche: str | None = None, **contexte) -> bool:
         """Dit un texte avec la voix du bot (OmniVoice -> VBAN -> Voicemeeter -> OBS). False si la voix est absente.
@@ -166,8 +175,10 @@ class Oral:
             texte = ""
         if not texte:
             LOGGER.info("Prise de %.1f s%s : rien compris.", duree, " (touche des commandes)" if commande else "")
+            self._etat("rien", "rien compris", stt_s=round(t_stt, 1))
             return {"texte": "", "stt_s": t_stt}
         if commande:
+            self._etat("commande", texte, stt_s=round(t_stt, 1))
             return await self._commande(texte, t_stt)
         # Alt+B, filet de sécurité : « Dantekos, lance un sondage : … », « fin du sondage » restent des commandes
         sondages = getattr(self.bot, "sondages", None)
@@ -178,6 +189,7 @@ class Oral:
         nom = self.bot.storage.display_name(owner) or "DanTek"
         # le streamer s'adresse au bot : même forme qu'une mention dans le chat (prompt v1, pas encore de bloc oral)
         message = f"@{rep.chaine.bot_name} {texte}"
+        self._etat("reflechit", texte, stt_s=round(t_stt, 1))
         t1 = time.time()
         inputs = await rep.build_inputs(Auteur(owner, nom, {"broadcaster"}), message, owner)
         msgs = rep.messages(inputs)
@@ -187,6 +199,7 @@ class Oral:
                    "ia_s": round(t_ia, 2)}
         if not reponse:
             LOGGER.warning("Oral : pas de réponse de l'IA pour « %s »", texte)
+            self._etat("erreur", "pas de réponse de l'IA (modèle du Deck éteint ou trop lent ?)", ia_s=round(t_ia, 1))
             return mesures
         envoye = None
         if self.cfg.chat:
@@ -198,11 +211,15 @@ class Oral:
                     self.bot.storage.log_chat_message_v1(owner, str(self.bot.config.bot_id), rep.chaine.bot_name,
                                                          envoi, {"bot"}, 0, True)
         rep.journaliser(owner, owner, nom, "oral", msgs, reponse, message_id=envoye)
+        self._etat("voix", reponse, ia_s=round(t_ia, 1))
         audio, t_tts = await self.tts.dire(texte_pour_la_voix(reponse))
         mesures["tts_s"] = round(t_tts, 2)
         mesures["avant_voix_s"] = round(time.time() - t0, 2)
         if audio and self.emetteur:
             await self._jouer(audio, reponse, mode="oral", auteur=nom, question=texte)
+        else:
+            self._etat("erreur", "réponse prête mais pas de voix (serveur de voix éteint ?) : " + reponse,
+                       tts_s=round(t_tts, 1))
         self.bot.storage.log_exchange(owner, nom, f"[oral] {texte}", reponse)
         LOGGER.info("Oral : « %s » -> « %s » | STT %.1f s, IA %.1f s, TTS %.1f s, avant la voix %.1f s",
                     texte, reponse, t_stt, t_ia, t_tts, mesures["avant_voix_s"])
