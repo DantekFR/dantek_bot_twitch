@@ -4,6 +4,8 @@ import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+import pytest
+
 from dantek_bot_twitch.modules import relance
 
 T0 = datetime(2026, 12, 6, 20, tzinfo=timezone.utc).timestamp()
@@ -75,3 +77,13 @@ def test_moment_selon_l_heure():
     assert relance.question(i, "X", heure=14).endswith("aujourd'hui ?")
     assert relance.question(i, "X", heure=21).endswith("ce soir ?")
     assert relance.question(i, "X", heure=1).endswith("ce soir ?")
+
+
+@pytest.mark.asyncio
+async def test_sub_resub_raid_comptent_comme_activite():
+    # 10/12 : resub d un viewer avec un message, puis « le chat est bien calme… » 78 s après
+    from dantek_bot_twitch.modules.commands import ChatCommands
+    bot = SimpleNamespace(dernier_chat=0.0, series=None, overlay=None)
+    c = ChatCommands(bot)
+    await c.event_chat_notification(SimpleNamespace())
+    assert bot.dernier_chat > 0

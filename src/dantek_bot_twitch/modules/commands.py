@@ -405,6 +405,9 @@ class ChatCommands(commands.Component):
 
     @commands.Component.listener()
     async def event_chat_notification(self, payload) -> None:
+        # sub, resub (avec son message), sub offert, raid, série de visionnage : le chat n'est pas muet (10/12 : resub de
+        # un viewer avec « Yep comment ça va ici ?? », puis « le chat est bien calme… » 78 s après)
+        self.bot.dernier_chat = time.time()
         series = getattr(self.bot, "series", None)
         if series is not None and series.recevoir(payload):  # série de visionnage : lue par Dantekos
             return
@@ -424,6 +427,7 @@ class ChatCommands(commands.Component):
     @commands.Component.listener()
     async def event_custom_redemption_add(self, payload) -> None:
         """Échange de points de chaîne : transmis à la commande perso ou à la récompense vocale si c'est la leur."""
+        self.bot.dernier_chat = time.time()  # un viewer agit : pas de relance « chat muet » (modules/relance.py)
         perso = getattr(self.bot, "commandes_perso", None)
         if perso is not None and perso.recevoir(payload):
             return
