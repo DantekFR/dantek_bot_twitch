@@ -87,3 +87,57 @@ async def test_sub_resub_raid_comptent_comme_activite():
     c = ChatCommands(bot)
     await c.event_chat_notification(SimpleNamespace())
     assert bot.dernier_chat > 0
+
+
+def test_sans_remise_et_jamais_deux_fois_de_suite():
+    deja2 = []
+    tirees = []
+    for _ in range(len(relance.QUESTIONS)):
+        i = relance.choisir(deja2, "X")
+        deja2.append(i)
+        tirees.append(i)
+    assert sorted(tirees) == list(range(len(relance.QUESTIONS)))   # toutes, une seule fois
+    suivante = relance.choisir(deja2, "X")
+    assert suivante != tirees[-1] and deja2 == []                    # on repart, sans redire la dernière
+
+
+def test_sans_jeu_les_questions_du_jeu_sont_sautees():
+    deja = []
+    for _ in range(30):
+        i = relance.choisir(deja, "")
+        assert "{jeu}" not in relance.QUESTIONS[i]
+        deja.append(i)
+
+
+def test_attente_qui_s_allonge_puis_s_arrete(monkeypatch):
+    monkeypatch.delenv("RELANCE_MINUTES", raising=False)
+    f = Faux()
+    r = relance.Relance(f.bot)
+    t = T0
+    instants = []
+    for _ in range(400):           # 200 min de chat muet, un tour toutes les 30 s
+        t += 30
+        if asyncio.run(r.verifier(t)):
+            instants.append(round((t - T0) / 60))
+    assert instants == [20, 60, 120, 180]   # 20, +40, +60, +60, puis plus rien (4 sans réponse)
+    assert len(set(f.envois)) == 4
+    f.bot.dernier_chat = t                  # le chat répond : on revient à 20 min
+    assert asyncio.run(r.verifier(t + 19 * 60)) is None
+    assert asyncio.run(r.verifier(t + 20 * 60 + 30))
+
+
+def test_etat_garde_apres_redemarrage(tmp_path, monkeypatch):
+    monkeypatch.delenv("RELANCE_MINUTES", raising=False)
+    f = Faux()
+    f.bot.config.data_dir = tmp_path
+    r = relance.Relance(f.bot)
+    premiere = asyncio.run(r.verifier(T0 + 1210))
+    r2 = relance.Relance(f.bot)                     # le bot redémarre pendant le live
+    assert asyncio.run(r2.verifier(T0 + 1300)) is None and r2.sans_reponse == 1
+    f.bot.dernier_chat = T0 + 1400
+    seconde = asyncio.run(r2.verifier(T0 + 1400 + 1210))
+    assert seconde and seconde != premiere
+    f.bot.live.started_at = datetime.fromtimestamp(T0 + 86400, timezone.utc)   # live suivant : tout repart
+    r3 = relance.Relance(f.bot)
+    r3._suivre_live(T0 + 86400)
+    assert r3.deja == [] and r3.sans_reponse == 0
