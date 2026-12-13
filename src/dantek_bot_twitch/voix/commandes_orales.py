@@ -56,7 +56,10 @@ FORMES = {
     "commandes": ["liste des commandes", "liste de commandes"],
     "raid": ["raids", "raide", "red", "rede", "qui est en live", "qui est en ligne", "chaines en live",
              "streamers en live"],
+    # « lance la pub » (13/12) : jamais dans une phrase libre (« la pub tombe quand ? » ne lance rien)
+    "pub": ["pubs", "publicite", "publicites", "pub maintenant", "la pub maintenant"],
 }
+SANS_PHRASE_LIBRE = {"pub"}
 # Mots qui peuvent entourer une commande sans rien changer (« Dantekos, envoie le lien du Discord dans le chat stp »)
 MOTS_APPEL = set("""
 dantekos dantecos dantekoss dantecoss dantekosse dantekhos dantechos dantek dante kos cos cosse os
@@ -292,7 +295,7 @@ def reconnaitre(texte: str, actives=()) -> Demande | None:
     noms = {cle: [cle] + formes for cle, formes in FORMES.items()}
     for nom in actives:
         noms.setdefault(f"perso:{nom}", [nom])
-    cle = _trouver(mots, _candidats(noms), libres=frozenset(FORMES))
+    cle = _trouver(mots, _candidats(noms), libres=frozenset(FORMES) - SANS_PHRASE_LIBRE)
     if cle is None:
         return None
     if cle.startswith("perso:"):
@@ -441,6 +444,12 @@ async def executer(bot, d: Demande) -> Effet:
         return Effet("attente", _dire_attente(bot))
     if d.commande in ("accepte", "refuse"):
         return await _valider(bot, d.commande == "accepte", d.argument)
+    if d.commande == "pub":   # les viewers sont prévenus dans le chat par modules/pubs.py ; un refus est dit à DanTek
+        pubs = getattr(bot, "pubs", None)
+        if pubs is None:
+            return Effet("!pub", "Les pubs du bot sont coupées.")
+        ok, phrase = await pubs.maintenant()
+        return Effet("!pub", None if ok else phrase)
     nom = f"!{d.argument}" if d.commande == "perso" else f"!{d.commande}"
     chat = getattr(bot, "commandes", None)
     if chat is None:

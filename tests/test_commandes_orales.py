@@ -105,7 +105,7 @@ def test_une_forme_de_plusieurs_mots_passe_avant_une_commande_de_viewer_qu_elle_
     # trop loin d'une commande
     "Recommande", "Décommande", "Le discours", "Qui est en vie ?", "Je suis raide", "Red Dead", "Disque d'or", "Laugh",
     # pas des commandes
-    "Mets une pub", "Dantekos", "Envoie le lien", "Bonjour à tous", "Lance une pub de 30 secondes", "", "...",
+    "Mets une musique", "Dantekos", "Envoie le lien", "Bonjour à tous", "Lance une pub de 30 secondes", "", "...",
     "Commande", "La commande", "Le", "Bonne réponse Pseudo_Test !", "C'est la bonne réponse",
     "Non c'est pas la bonne réponse", "Mets la bonne réponse dans le chat", "Combien de corrections ?",
 ])
@@ -384,7 +384,7 @@ def test_correction_sans_reponse_recente_ou_sans_texte():
 
 def test_rien_de_reconnu_rien_n_est_fait():
     bot = bot_factice()
-    assert traiter(bot, "Mets une pub") is None and bot.commandes.envoyes == []
+    assert traiter(bot, "Mets une musique") is None and bot.commandes.envoyes == []
 
 
 # --- textes et noms partagés avec les commandes du chat ---
@@ -556,7 +556,7 @@ def test_noms_avec_sondage_reserves():
         assert isinstance(analyser(f"!{nom} mon texte"), str)
 
 
-@pytest.mark.parametrize("entendu", ["Mets une pub", "Pas le Discord"])
+@pytest.mark.parametrize("entendu", ["Mets une musique", "Pas le Discord"])
 def test_oral_pas_compris(entendu):
     bot = bot_factice()
     bot.sondages, bot.repondeur = PasDeSondage(), IA()

@@ -161,6 +161,27 @@ class Pubs:
         await self._chat(f"Petite pause : une pub de {info} se lance, merci de rester ! DanTek revient vite.")
         return "lancee"
 
+    async def maintenant(self) -> tuple[bool, str]:
+        """!pub ou « lance la pub » (Alt+C) : pub lancée tout de suite, sans passer par la scène de pause (09/12 : pub
+        automatique tombée en plein code, « j'aurais pu lancer la pub le temps que je faisais mes trucs »).
+        (True, "") : lancée, les viewers sont prévenus dans le chat ; (False, phrase) : ce qui bloque, pour DanTek."""
+        if not self.en_live():
+            return False, "Pas de live en cours : pas de pub."
+        if time.time() - self.derniere < ECART_MIN:
+            return False, "Une pub vient déjà d'être lancée : Twitch attend 8 minutes entre deux pubs."
+        self.derniere = time.time()
+        try:
+            ok, info = await self.lancer(duree_pub(await self.planning()))
+        except Exception as exc:
+            ok, info = False, str(exc)
+        if not ok:
+            self.derniere = 0.0
+            LOGGER.warning("Pub demandée non lancée : %s", info)
+            return False, "Twitch a refusé la pub."
+        LOGGER.info("Pub demandée lancée (%s).", info)
+        await self._chat(f"Une pub de {info} se lance, merci de rester ! On se retrouve juste après.")
+        return True, ""
+
     async def verifier(self) -> str | None:
         """Un tour de surveillance : prévient DanTek si une pub automatique approche."""
         if not self.en_live():

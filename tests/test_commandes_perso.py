@@ -16,7 +16,7 @@ def test_analyser():
     assert "invalide" in analyser("!a texte")
     assert "réservée" in analyser("!vote coucou")
     assert "il manque le texte" in analyser("!capitaine")
-    assert "lien" in analyser("!pub va sur www.monsite.fr")
+    assert "lien" in analyser("!monsite va sur www.monsite.fr")
     assert "écris" in analyser("   ")
 
 

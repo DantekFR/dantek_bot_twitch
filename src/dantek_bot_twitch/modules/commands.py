@@ -581,6 +581,20 @@ class ChatCommands(commands.Component):
             LOGGER.warning("!raid : %s", exc)
             return RAID_INDISPONIBLE
 
+    @commands.command(name="pub")
+    async def cmd_pub(self, ctx: commands.Context) -> None:
+        """Pub lancée tout de suite (streamer et modos ; modules/pubs.py) : le chat est prévenu, un refus est répondu."""
+        roles, _ = self._roles(ctx.chatter)
+        pubs = getattr(self.bot, "pubs", None)
+        if not roles & {"broadcaster", "moderator"}:
+            return
+        if pubs is None:
+            await ctx.reply("Les pubs du bot sont coupées.")
+            return
+        ok, phrase = await pubs.maintenant()
+        if not ok:
+            await ctx.reply(phrase)
+
     @commands.command(name="sondage")
     async def cmd_sondage(self, ctx: commands.Context, *, texte: str = "") -> None:
         """!sondage Question ? | choix 1 | choix 2 | 2 min ; !sondage fin ; !sondage annule (streamer et modos ;

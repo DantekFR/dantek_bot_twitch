@@ -45,14 +45,14 @@ def oral_factice(bot, entendu, dits, cfg=None):
 
 def test_touche_des_commandes_jamais_envoyee_a_l_ia():
     s, dits = Sondages(), []
-    o = oral_factice(bot_factice(s), ["Sondage : quel boss ? Le dragon ou la forteresse, 3 minutes", "Mets une pub"], dits)
+    o = oral_factice(bot_factice(s), ["Sondage : quel boss ? Le dragon ou la forteresse, 3 minutes", "Mets une musique"], dits)
 
     async def scenario():
         return await o.echange(b"", 2.0, commande=True), await o.echange(b"", 1.0, commande=True)
     a, b = asyncio.run(scenario())
     assert a["commande"] == "sondage" and b["commande"] is None
-    assert s.vus == [("Sondage : quel boss ? Le dragon ou la forteresse, 3 minutes", False), ("Mets une pub", False)]
-    assert dits == [(oral.PAS_COMPRIS, {"mode": "commande", "auteur": "DanTek", "question": "Mets une pub"})]
+    assert s.vus == [("Sondage : quel boss ? Le dragon ou la forteresse, 3 minutes", False), ("Mets une musique", False)]
+    assert dits == [(oral.PAS_COMPRIS, {"mode": "commande", "auteur": "DanTek", "question": "Mets une musique"})]
 
 
 def test_touche_des_questions_garde_le_filet_des_sondages():
