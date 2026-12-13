@@ -30,7 +30,6 @@ lives = [
     { jour = "lundi", quoi = "dev en Rust : Rustlings puis le stream kit" },
     { jour = "lundi", heure = "vers 21 h", quoi = "soirée jeux avec Zelephs, un ami streamer" },
     { jour = "mardi", quoi = "Crimson Desert" },
-    { jour = "mardi", heure = "soir", quoi = "Sons of the Forest avec les viewers" },
     { jour = "mercredi", quoi = "dev en Rust : Rustlings puis le stream kit" },
     { jour = "jeudi", quoi = "Crimson Desert" },
     { jour = "vendredi", quoi = "dev en Rust : Rustlings puis le stream kit" },
