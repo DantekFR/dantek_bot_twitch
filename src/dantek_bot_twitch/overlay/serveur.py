@@ -15,6 +15,7 @@ Le bot pousse les événements en direct (Server-Sent Events) : la page n'a rien
 Réseau local seulement : ne jamais ouvrir ce port sur Internet.
 """
 
+import re
 import asyncio
 import json
 
@@ -81,6 +82,7 @@ class Overlay:
         self._runner: web.AppRunner | None = None
         self._tache_follow: asyncio.Task | None = None
         self._chat: deque = deque(maxlen=30)   # derniers messages : une page rechargée retrouve le chat
+        self.emotes: dict[str, str] = {}       # "code" -> id Twitch (chargé par le bot, voir fetch_emotes)
         self.badges: dict[str, str] = {}       # "set_id/version" -> image (chargé par le bot, voir fetch_badges)
         self._fichier_derniers = self._chemin_derniers()
         self.derniers = self._lire_derniers()
@@ -219,7 +221,25 @@ class Overlay:
         """Fenêtre « Dantekos parle » (terminal en dev, boîte de dialogue RPG en gaming), au rythme de la voix.
         mode : repondre (question payée en points), lire (« Dantekos lit ton message »), oral (DanTek au micro)."""
         extra = {k: v for k, v in (("mode", mode), ("auteur", auteur), ("question", question[:200]), ("apercu", apercu)) if v}
+        morceaux = self.morceaux_emotes(texte)
+        if any("e" in m for m in morceaux):
+            extra["morceaux"] = morceaux
         self.diffuser("parle", texte=texte, duree=round(max(0.5, duree_s), 2), **extra)
+
+    def morceaux_emotes(self, texte: str) -> list[dict]:
+        """Texte -> [{"t": texte} | {"e": id, "t": code}] : les codes d'emotes connus (mots entiers) deviennent des images
+        dans la fenêtre de Tekia, comme dans le chat (08/12 : « dantekfLove » s'affichait en toutes lettres)."""
+        out: list[dict] = []
+        for bout in re.split(r"(\s+)", texte or ""):
+            if not bout:
+                continue
+            if eid := self.emotes.get(bout):
+                out.append({"e": eid, "t": bout})
+            elif out and "e" not in out[-1]:
+                out[-1]["t"] += bout
+            else:
+                out.append({"t": bout})
+        return out
 
     GENRES = ("follow", "sub", "resub", "cadeau", "raid", "bits")
 

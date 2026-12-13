@@ -172,6 +172,26 @@ async def fetch_emote_codes(client_id: str, token: str, broadcaster_id: str) -> 
         return None
 
 
+async def fetch_emotes(client_id: str, token: str, broadcaster_id: str) -> dict[str, str] | None:
+    """Emotes globales de Twitch et de la chaîne : {"code": id}. Sert à afficher l'image d'une emote dans la fenêtre
+    de Tekia (le texte d'une réponse n'a pas les fragments du chat : on retrouve les emotes par leur code)."""
+    out: dict[str, str] = {}
+    try:
+        async with aiohttp.ClientSession() as session:
+            for url, params in (("https://api.twitch.tv/helix/chat/emotes/global", {}),
+                                ("https://api.twitch.tv/helix/chat/emotes", {"broadcaster_id": broadcaster_id})):
+                async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=10),
+                                       headers={"Authorization": f"Bearer {token}", "Client-Id": client_id}) as resp:
+                    if resp.status != 200:
+                        return None
+                    for e in (await resp.json()).get("data") or []:
+                        if e.get("name") and e.get("id"):
+                            out[str(e["name"])] = str(e["id"])
+    except Exception:
+        return None
+    return out
+
+
 async def fetch_badges(client_id: str, token: str, broadcaster_id: str) -> dict[str, str] | None:
     """Images des badges du chat : {"set_id/version": url}. Ceux de la chaîne (abonné, bits…) remplacent les globaux."""
     out: dict[str, str] = {}

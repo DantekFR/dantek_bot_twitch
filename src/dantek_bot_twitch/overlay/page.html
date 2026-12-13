@@ -126,6 +126,7 @@
     font-size: 20px; letter-spacing: .18em; }
   .rpg .quest { font-size: 21px; font-style: italic; font-weight: 600; color: #eadfb8; margin-bottom: 2px; }
   .rpg .suite { display: none; }
+  #carte img.emo { height: 1.25em; vertical-align: -.28em; margin: 0 .08em; }
   @keyframes rebond { from { transform: translateY(0); } to { transform: translateY(6px); } }
 
   /* --- Sondage Twitch (!sondage ou à l'oral) : votes en direct ; gaming en haut à gauche sous le cadre des derniers ;
@@ -787,14 +788,32 @@
       if (c.querySelector(".quest")) c.querySelector(".quest").textContent = `${auteur} : « ${q} »`;
     }
     const zone = c.querySelector("[data-t]"), texte = m.texte, o = { n: 0 };
+    // emotes (08/12 : « dantekfLove » écrit en toutes lettres) : images comme dans le chat, une emote = une « lettre »
+    const morceaux = Array.isArray(m.morceaux) && m.morceaux.length ? m.morceaux : [{ t: texte }];
+    const unites = morceaux.reduce((n, p) => n + (p.e ? 1 : (p.t || "").length), 0);
+    // images créées une seule fois (chargées dès l'ouverture) : le texte est redessiné à chaque lettre sans clignoter
+    const images = morceaux.map(p => {
+      if (!p.e) return null;
+      const i = document.createElement("img"); i.className = "emo"; i.alt = p.t || "";
+      i.src = `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(p.e)}/default/dark/2.0`;
+      return i;
+    });
+    const ecrire = n => {
+      zone.textContent = "";
+      morceaux.forEach((p, k) => {
+        if (n <= 0) return;
+        if (p.e) { zone.appendChild(images[k]); n -= 1; }
+        else { zone.appendChild(document.createTextNode((p.t || "").slice(0, n))); n -= (p.t || "").length; }
+      });
+    };
     gsap.set(c, { visibility: "visible", opacity: 1, y: 0 });
     tlCarte = gsap.timeline()
       .fromTo(c, DEV ? { opacity: 0, scale: .96, y: 20 } : { opacity: 0, y: 12 },
         { opacity: 1, scale: 1, scaleY: 1, y: 0, duration: .28, ease: "power3.out", transformOrigin: "bottom center" }, 0)
       .call(() => son("pop", .35), null, 0)
       // le texte s'écrit lettre à lettre sur toute la durée de la voix
-      .to(o, { n: texte.length, duration: Math.max(.4, m.duree || 2), ease: "none",
-        onUpdate() { zone.textContent = texte.slice(0, Math.round(o.n)); } }, .25);
+      .to(o, { n: unites, duration: Math.max(.4, m.duree || 2), ease: "none",
+        onUpdate() { ecrire(Math.round(o.n)); } }, .25);
     if (!DEV) tlCarte.to(c.querySelector(".suite"), { opacity: 1, duration: .2 }, .3 + (m.duree || 2));
     tlCarte.to(c, { opacity: 0, y: 12, duration: .35, ease: "power2.in" }, (m.duree || 2) + 2.6)
       .set(c, { visibility: "hidden" });

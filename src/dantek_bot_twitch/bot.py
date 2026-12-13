@@ -10,7 +10,7 @@ from twitchio.ext import commands
 
 from dantek_bot_twitch.auth.token_store import TokenStore, refresh_twitch_token, validate_twitch_token
 from dantek_bot_twitch.config import Config
-from dantek_bot_twitch.ia.chaine import LiveContext, check_limits, fetch_badges, fetch_emote_codes, fetch_live, load_chaine
+from dantek_bot_twitch.ia.chaine import LiveContext, check_limits, fetch_badges, fetch_emote_codes, fetch_emotes, fetch_live, load_chaine
 from dantek_bot_twitch.ia.repondeur import RepondeurV1
 from dantek_bot_twitch.ia.tokens import load_counter
 from dantek_bot_twitch.modules.commands import ChatCommands
@@ -402,6 +402,11 @@ class Bot(commands.AutoBot):
                 if badges:
                     self.overlay.badges = badges
                     LOGGER.info("Badges du chat chargés : %d images.", len(badges))
+            if self.overlay is not None and not self.overlay.emotes and self.bot_chat_token:
+                emotes = await fetch_emotes(self.config.twitch_client_id, self.bot_chat_token, self.config.owner_id)
+                if emotes:
+                    self.overlay.emotes = emotes
+                    LOGGER.info("Emotes chargées pour la fenêtre de Tekia : %d.", len(emotes))
             if self.repondeur is not None and not emotes_checked and self.bot_chat_token:
                 codes = await fetch_emote_codes(self.config.twitch_client_id, self.bot_chat_token, self.config.owner_id)
                 if codes is not None:
