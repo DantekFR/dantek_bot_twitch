@@ -66,3 +66,12 @@ def test_chat_seul(monkeypatch):
     f = Faux()
     assert asyncio.run(relance.Relance(f.bot).verifier(T0 + 1300))
     assert f.envois and not f.dits
+
+
+def test_moment_selon_l_heure():
+    # 10/12 : « il joue comment DanTek ce soir ? » à 11 h ; les lives du matin vont de 10 h à 14 h 30
+    i = next(k for k, q in enumerate(relance.QUESTIONS) if "{moment}" in q)
+    assert relance.question(i, "X", heure=11).endswith("aujourd'hui ?")
+    assert relance.question(i, "X", heure=14).endswith("aujourd'hui ?")
+    assert relance.question(i, "X", heure=21).endswith("ce soir ?")
+    assert relance.question(i, "X", heure=1).endswith("ce soir ?")

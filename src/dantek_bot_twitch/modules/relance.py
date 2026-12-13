@@ -12,6 +12,8 @@ import asyncio
 import logging
 import os
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 LOGGER = logging.getLogger("Relance")
 
@@ -20,7 +22,9 @@ QUESTIONS = (
     "Petit sondage : qui a déjà joué à {jeu} ici ? Dites-le dans le chat !",
     "Votre pronostic : DanTek s'en sort, ou ça finit mal ? Répondez dans le chat.",
     "Une astuce pour DanTek sur {jeu} ? C'est le moment de la donner dans le chat.",
-    "Note du chat : sur 10, il joue comment DanTek ce soir ?",
+    # {moment} : « ce soir » ou « aujourd'hui » selon l'heure (10/12 : « ce soir » en plein live du matin ;
+    # DanTek : « On n'est pas le soir. Il faut vraiment que je lui apprenne à bien parler »)
+    "Note du chat : sur 10, il joue comment DanTek {moment} ?",
     "Vous êtes toujours là ? Dites bonjour dans le chat, DanTek vous lit !",
 )
 
@@ -40,11 +44,18 @@ def doit_relancer(maintenant: float, debut_live: float, dernier_chat: float, der
     return maintenant - max(debut_live, dernier_chat, derniere_relance) >= silence_s
 
 
-def question(i: int, jeu: str) -> str:
+def moment(heure: int | None = None) -> str:
+    """« ce soir » à partir de 18 h (heure de Paris), « aujourd'hui » avant : les lives du matin vont de 10 h à 14 h 30."""
+    if heure is None:
+        heure = datetime.now(ZoneInfo("Europe/Paris")).hour
+    return "ce soir" if heure >= 18 or heure < 5 else "aujourd'hui"
+
+
+def question(i: int, jeu: str, heure: int | None = None) -> str:
     q = QUESTIONS[i % len(QUESTIONS)]
     if "{jeu}" in q and not jeu:
         return QUESTIONS[0]
-    return q.format(jeu=jeu)
+    return q.format(jeu=jeu, moment=moment(heure))
 
 
 class Relance:
