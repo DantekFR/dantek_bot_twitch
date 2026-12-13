@@ -34,7 +34,8 @@ SCOPES = (
 SCOPES_EXISTANTS = ("channel:bot", "moderator:read:followers", "channel:manage:redemptions",
                     "channel:edit:commercial", "channel:read:ads",  # pubs (modules/pubs.py)
                     "user:read:follows",  # !raid (modules/raid.py)
-                    "channel:manage:polls")  # !sondage et sondages à l'oral (modules/sondage.py)
+                    "channel:manage:polls",  # !sondage et sondages à l'oral (modules/sondage.py)
+                    "channel:manage:predictions")  # !prediction et prédictions à l'oral (modules/prediction.py, 13/12)
 
 
 def lien_autorisation() -> str:

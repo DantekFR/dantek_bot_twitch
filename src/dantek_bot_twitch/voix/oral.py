@@ -236,6 +236,17 @@ class Oral:
         (modules/sondage.py), sinon n'importe quelle commande du chat (voix/commandes_orales.py) ; rien de reconnu :
         Dantekos dit qu'il n'a pas compris, et sa fenêtre montre ce qu'il a entendu."""
         mesures = {"texte": texte, "stt_s": round(t_stt, 2), "commande": None}
+        # prédictions (paris en points, 13/12) : « prédiction : … », « ferme les paris », « résultat : oui »
+        predictions = getattr(self.bot, "predictions", None)
+        if predictions is not None and not commandes_orales.hors_sondage(texte):
+            action = await predictions.oral(texte)
+            if action == "doute":
+                nom = self.bot.storage.display_name(str(self.bot.config.owner_id)) or "DanTek"
+                await self.parler(PAS_COMPRIS, mode="commande", auteur=nom, question=texte)
+                return mesures
+            if action:
+                mesures["commande"] = "prediction"
+                return mesures
         sondages = getattr(self.bot, "sondages", None)
         # négation avant « sondage », correction ou accepte / refuse en tête : pas un sondage (commandes_orales)
         action = ""

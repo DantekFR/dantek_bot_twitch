@@ -581,6 +581,37 @@ class ChatCommands(commands.Component):
             LOGGER.warning("!raid : %s", exc)
             return RAID_INDISPONIBLE
 
+    @commands.command(name="prediction", aliases=["prédiction", "prono"])
+    async def cmd_prediction(self, ctx: commands.Context, *, texte: str = "") -> None:
+        """!prediction Question ? | choix 1 | choix 2 | 2 min ; !prediction ferme ; !prediction resultat <choix> ;
+        !prediction annule (streamer et modos ; modules/prediction.py). Tekia annonce à la voix ; le chat ne reçoit que
+        les erreurs (Twitch affiche la prédiction)."""
+        roles, _ = self._roles(ctx.chatter)
+        predictions = getattr(self.bot, "predictions", None)
+        if not roles & {"broadcaster", "moderator"} or predictions is None:
+            return
+        from dantek_bot_twitch.modules import prediction
+
+        t = texte.strip()
+        mot, _, reste = t.partition(" ")
+        mot = mot.lower().rstrip(".!:")
+        if not t:
+            await ctx.reply("!prediction Question ? | choix 1 | choix 2 | 2 min (sans choix : Oui / Non), puis "
+                            "« !prediction resultat <choix> », « !prediction ferme » ou « !prediction annule »")
+            return
+        if mot in ("ferme", "fermer", "lock", "stop"):
+            phrase = await predictions.fermer()
+        elif mot in ("annule", "annuler", "rembourse"):
+            phrase = await predictions.annuler()
+        elif mot in ("resultat", "résultat", "gagnant", "win"):
+            phrase = await predictions.resoudre(reste)
+        else:
+            phrase = await predictions.lancer(prediction.analyser(t))
+        if prediction.est_erreur(phrase):
+            await ctx.reply(phrase)
+        else:
+            predictions.dire_en_fond(phrase)
+
     @commands.command(name="pub")
     async def cmd_pub(self, ctx: commands.Context) -> None:
         """Pub lancée tout de suite (streamer et modos ; modules/pubs.py) : le chat est prévenu, un refus est répondu."""

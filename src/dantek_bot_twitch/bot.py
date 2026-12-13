@@ -165,6 +165,11 @@ class Bot(commands.AutoBot):
         from dantek_bot_twitch.modules import anniversaires
         if anniversaires.actif() and self.storage is not None:
             self.anniversaires = anniversaires.Anniversaires(self)
+        # Prédictions Twitch (paris en points de chaîne) : !prediction et à la voix, Alt+C (PREDICTIONS=0 pour couper)
+        self.predictions = None
+        from dantek_bot_twitch.modules import prediction
+        if prediction.actif():
+            self.predictions = prediction.Predictions(self)
         # Sondages Twitch : !sondage et à l'oral (Alt+B), annoncés et lus par Dantekos (SONDAGES=0 pour couper)
         self.sondages = None
         from dantek_bot_twitch.modules import sondage
@@ -195,6 +200,8 @@ class Bot(commands.AutoBot):
             self.anniversaires.arreter()
         if getattr(self, "sondages", None) is not None:
             self.sondages.arreter()
+        if getattr(self, "predictions", None) is not None:
+            self.predictions.arreter()
         if getattr(self, "oral", None) is not None:
             self.oral.arreter()
         if getattr(self, "commandes_perso", None) is not None:
