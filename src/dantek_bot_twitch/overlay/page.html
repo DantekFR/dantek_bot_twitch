@@ -115,16 +115,17 @@
   #carte .term .titre-k b { color: #bcd3f5; }
   #carte .term .kf { color: #93c5fd; } #carte .term .ku { color: #60a5fa; }
   #carte .term .curseur { background: #60a5fa; }
-  /* gaming : boîte de dialogue de RPG */
-  .rpg { position: relative; margin-top: 22px; padding: 26px 40px 30px; min-height: 110px;
-    background: linear-gradient(180deg, rgba(8, 30, 23, .96), rgba(4, 20, 15, .96));
-    border: 4px solid #e8a317; border-radius: 10px; box-shadow: inset 0 0 0 3px #3b2a08, inset 0 0 0 6px rgba(232,163,23,.35),
-    0 14px 40px rgba(0,0,0,.55); font-size: 34px; line-height: 1.4; font-weight: 600; color: #fbf7ec; }
-  .rpg .plaque-nom { position: absolute; top: -24px; left: 30px; padding: 4px 20px; background: #e8a317; color: #1b1306;
-    font-weight: 800; font-style: italic; font-size: 22px; letter-spacing: .16em; border-radius: 4px; }
-  .rpg .quest { font-size: 22px; font-style: italic; color: #d9c58f; margin-bottom: 6px; }
-  .rpg .suite { position: absolute; right: 26px; bottom: 12px; color: #e8a317; font-size: 24px; opacity: 0;
-    animation: rebond .7s ease-in-out infinite alternate; }
+  /* gaming : sans fond, façon sous-titres (13/12, choix de DanTek : « sur les autres streams il n y a pas de fond pour la
+     voix »). En bas, entre les objectifs du jeu (à gauche) et la webcam (à droite, x >= 1270), au-dessus des aides de
+     Crimson (y ~ 1005) ; pas en haut : les alertes de follow s affichent en haut au centre. Ancrée par le bas : une
+     longue réponse monte. Avant : boîte RPG de 1100 px en bas au centre, qui cachait son visage et l interface. */
+  body.gaming #carte { left: 510px; margin-left: 0; bottom: 105px; width: 740px; }
+  .rpg { position: relative; text-align: center; font-size: 30px; line-height: 1.3; font-weight: 700; color: #fbf7ec;
+    text-shadow: var(--contour); }
+  .rpg .plaque-nom { display: inline-block; margin-bottom: 2px; color: #e8a317; font-weight: 800; font-style: italic;
+    font-size: 20px; letter-spacing: .18em; }
+  .rpg .quest { font-size: 21px; font-style: italic; font-weight: 600; color: #eadfb8; margin-bottom: 2px; }
+  .rpg .suite { display: none; }
   @keyframes rebond { from { transform: translateY(0); } to { transform: translateY(6px); } }
 
   /* --- Sondage Twitch (!sondage ou à l'oral) : votes en direct ; gaming en haut à gauche sous le cadre des derniers ;
@@ -771,16 +772,16 @@
     const c = $("carte"), auteur = m.auteur || "", q = m.question || "";
     if (DEV) {
       // la commande en haut du terminal dit d'où vient la demande
-      const cmd = m.mode === "lire" ? `cat ~/messages/${auteur || "viewer"}.txt | dantekos --lire`
-        : m.mode === "oral" ? `dantekos --micro${q ? ` "${q}"` : ""}`
-        : m.mode === "sondage" ? "dantekos --sondage"
-        : m.mode === "commande" ? `dantekos --commande${q ? ` "${q}"` : ""}`
-        : `dantekos ask --from ${auteur || "chat"}${q ? ` "${q}"` : ""}`;
+      const cmd = m.mode === "lire" ? `cat ~/messages/${auteur || "viewer"}.txt | tekia --lire`
+        : m.mode === "oral" ? `tekia --micro${q ? ` "${q}"` : ""}`
+        : m.mode === "sondage" ? "tekia --sondage"
+        : m.mode === "commande" ? `tekia --commande${q ? ` "${q}"` : ""}`
+        : `tekia ask --from ${auteur || "chat"}${q ? ` "${q}"` : ""}`;
       c.innerHTML = `<div class="term kali">${fenKali("dantek@stream: ~",
         `<div class="cmd">${invite('<span data-cmd></span>')}</div><div class="sortie"><span data-t></span><span class="curseur"></span></div>`)}</div>`;
       c.querySelector("[data-cmd]").textContent = cmd;
     } else {
-      const titre = m.mode === "lire" ? esc(auteur ? `${auteur.toUpperCase()} (via DANTEKOS)` : "DANTEKOS") : "DANTEKOS";
+      const titre = m.mode === "lire" ? esc(auteur ? `${auteur.toUpperCase()} (via TEKIA)` : "TEKIA") : "TEKIA";
       c.innerHTML = `<div class="rpg"><div class="plaque-nom">${titre}</div>
         ${q && m.mode !== "lire" ? `<div class="quest"></div>` : ""}<div><span data-t></span></div><div class="suite">▼</div></div>`;
       if (c.querySelector(".quest")) c.querySelector(".quest").textContent = `${auteur} : « ${q} »`;
@@ -788,7 +789,7 @@
     const zone = c.querySelector("[data-t]"), texte = m.texte, o = { n: 0 };
     gsap.set(c, { visibility: "visible", opacity: 1, y: 0 });
     tlCarte = gsap.timeline()
-      .fromTo(c, DEV ? { opacity: 0, scale: .96, y: 20 } : { opacity: 0, scaleY: .2 },
+      .fromTo(c, DEV ? { opacity: 0, scale: .96, y: 20 } : { opacity: 0, y: 12 },
         { opacity: 1, scale: 1, scaleY: 1, y: 0, duration: .28, ease: "power3.out", transformOrigin: "bottom center" }, 0)
       .call(() => son("pop", .35), null, 0)
       // le texte s'écrit lettre à lettre sur toute la durée de la voix

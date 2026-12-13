@@ -108,7 +108,7 @@ async def test_overlay_pousse_les_evenements(tmp_path):
     await client.start_server()
     try:
         page = await client.get("/overlay")
-        assert "DANTEKOS" in await page.text()
+        assert "TEKIA" in await page.text()
         flux = await client.get("/overlay/evenements")
         ov.parle("Salut le chat", 1.5)
         ligne = await asyncio.wait_for(flux.content.readline(), 3)
