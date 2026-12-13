@@ -192,6 +192,12 @@ class Oral:
         self._etat("reflechit", texte, stt_s=round(t_stt, 1))
         t1 = time.time()
         inputs = await rep.build_inputs(Auteur(owner, nom, {"broadcaster"}), message, owner)
+        # la question dite entre dans l'historique du chat, comme une mention écrite : la suivante a son contexte
+        # (09/12 : « comment on dit "reste" en anglais ? » puis « Pseudo » seul -> « Salut, je suis Dantekos_Bot »)
+        try:
+            self.bot.storage.log_chat_message_v1(owner, owner, nom, message, {"broadcaster"}, 0, False)
+        except Exception as exc:
+            LOGGER.warning("Oral : question non gardée dans l'historique (%s)", exc)
         msgs = rep.messages(inputs)
         reponse = await rep.ask(msgs)
         t_ia = time.time() - t1
