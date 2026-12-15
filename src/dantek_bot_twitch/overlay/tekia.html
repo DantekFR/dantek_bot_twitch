@@ -43,6 +43,7 @@
     <div class="detail" id="detail">Pose une question avec Alt+B : chaque étape s'affiche ici.</div></div>
   <h2>DERNIÈRES DEMANDES</h2>
   <div class="histo" id="histo"></div>
+<script src="/overlay/liaison.js"></script>
 <script>
   const $ = id => document.getElementById(id);
   const TITRES = { ecoute: "Je comprends ta phrase", reflechit: "Elle réfléchit", voix: "Elle prépare sa voix",
@@ -113,16 +114,11 @@
     } else if ($("etat").classList.contains("coupe")) { montrer("", "Liaison revenue."); $("titre").textContent = "En attente"; }
   }
 
-  let es = null;
-  function connecter() {
-    if (es) es.close();
-    es = new EventSource("/overlay/evenements");
-    es.onopen = () => { dernierSigne = Date.now(); liaison(true); };
-    es.addEventListener("ping", () => { dernierSigne = Date.now(); if (!lien) liaison(true); });
-    es.onmessage = e => { dernierSigne = Date.now(); if (!lien) liaison(true); try { evenement(JSON.parse(e.data)); } catch (_) {} };
-    es.onerror = () => { liaison(false); es.close(); setTimeout(connecter, 3000); };
-  }
-  connecter();
+  Liaison({
+    ouverte: () => { dernierSigne = Date.now(); liaison(true); },
+    message: m => { try { evenement(m); } catch (_) {} },
+    etat: ok => { if (ok) { dernierSigne = Date.now(); if (!lien) liaison(true); } else liaison(false); },
+  });
 </script>
 </body>
 </html>

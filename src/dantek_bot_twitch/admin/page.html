@@ -326,6 +326,7 @@
 </main>
 <div class="toast" id="toasts"></div>
 
+<script src="/overlay/liaison.js"></script>
 <script>
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -431,9 +432,7 @@
     ul.prepend(li); while (ul.children.length > 60) ul.lastChild.remove();
   }
   function ecouter() {
-    const es = new EventSource("/overlay/evenements"); let premier = true;
-    es.onmessage = ev => {
-      const m = JSON.parse(ev.data);
+    Liaison({ message: m => {
       if (m.type === "alerte") activite(`<span class="pastille or">${esc(NOMS[m.genre] || m.genre)}</span> <b>${esc(m.nom)}</b>` +
         (m.nombre ? ` · ${esc(m.nombre)}` : "") + (m.mois ? ` · ${esc(m.mois)} mois` : ""));
       if (m.type === "commande") { activite(`<span class="pastille or">commande</span> <b>!${esc(m.nom)}</b> ${m.statut === "attente"
@@ -444,8 +443,7 @@
         echec: "ban impossible (voir le journal)" }; activite(`<span class="pastille rouge">ban partagé</span> <b>${esc(m.nom)}</b>, banni chez ${esc(m.source)} · ${t[m.statut] || esc(m.statut)}`);
         if (m.statut !== "banni") toast(`${m.nom}, banni chez ${m.source} : ${t[m.statut] || m.statut}`); }
       if (m.type === "correction") activite(`<span class="pastille">correction</span> <b>${esc(m.nom)}</b> · échange n°${esc(m.numero)}`);
-    };
-    es.onerror = () => { es.close(); setTimeout(ecouter, 4000); };
+    } });
   }
 
   // ---------- catalogue des alertes ----------

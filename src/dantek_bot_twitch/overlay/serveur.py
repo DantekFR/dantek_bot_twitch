@@ -34,6 +34,7 @@ LOGGER = logging.getLogger("Overlay")
 PAGE = Path(__file__).with_name("page.html")
 TEKIA = Path(__file__).with_name("tekia.html")  # panneau privé de DanTek : ce que fait Tekia (dock OBS)
 FUMEE = Path(__file__).with_name("fumee.html")  # fumée au-dessus de la tête (source avec la caméra)
+LIAISON = Path(__file__).with_name("liaison.js")  # connexion commune des pages (WebSocket, secours SSE)
 MEDIA = Path(__file__).with_name("media")  # GSAP, plaques d'alerte EffectCraft (WebM alpha), bruitages
 PARIS = ZoneInfo("Europe/Paris")
 CATEGORIES_DEV = "Software and Game Development,Science & Technology"
@@ -298,6 +299,8 @@ class Overlay:
         app.router.add_get("/overlay", self._page)
         app.router.add_get("/overlay/", self._page)
         app.router.add_get("/overlay/evenements", self._evenements)
+        app.router.add_get("/overlay/ws", self._ws)
+        app.router.add_get("/overlay/liaison.js", self._liaison_js)
         app.router.add_get("/overlay/etat", self._etat)
         app.router.add_get("/overlay/test", self._test)
         app.router.add_get("/overlay/fumee", self._page_fumee)
@@ -410,6 +413,41 @@ class Overlay:
         sondage = sondages.etat_overlay() if sondages is not None else None
         return web.json_response({"univers": self.univers(), "derniers": self.derniers, "chat": self.chat_recent(),
                                   "sondage": sondage if sondage and sondage.get("etat") == "en_cours" else None})
+
+    async def _liaison_js(self, request: web.Request) -> web.Response:
+        return web.Response(text=LIAISON.read_text(encoding="utf-8"), content_type="application/javascript",
+                            headers={"Cache-Control": "no-store"})
+
+    async def _ws(self, request: web.Request) -> web.WebSocketResponse:
+        """Même flux que /overlay/evenements, mais en WebSocket (15/12/2026). Le navigateur d'OBS n'ouvre que 6 connexions
+        HTTP par adresse, toutes sources confondues : chaque flux SSE en occupait une en permanence (chat disparu les 01/12
+        et 14/12). Les WebSockets ne comptent pas dans cette limite. Un « ping » toutes les 15 s, comme pour le SSE."""
+        ws = web.WebSocketResponse(heartbeat=30, max_msg_size=4096)
+        await ws.prepare(request)
+        q: asyncio.Queue = asyncio.Queue()
+        self._abonnes.add(q)
+        if request.query.get("page") == "fumee":
+            self._pages_fumee.add(q)
+
+        async def envoyer() -> None:
+            while not ws.closed:
+                try:
+                    msg = await asyncio.wait_for(q.get(), timeout=15)
+                except asyncio.TimeoutError:
+                    msg = '{"type": "ping"}'
+                await ws.send_str(msg)
+
+        envoi = asyncio.create_task(envoyer())
+        try:
+            async for _ in ws:  # la page n'envoie rien : on lit seulement pour voir la fermeture
+                pass
+        except (ConnectionResetError, asyncio.CancelledError):
+            pass
+        finally:
+            envoi.cancel()
+            self._abonnes.discard(q)
+            self._pages_fumee.discard(q)
+        return ws
 
     async def _evenements(self, request: web.Request) -> web.StreamResponse:
         rep = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-store"})

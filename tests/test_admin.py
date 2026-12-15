@@ -205,3 +205,30 @@ async def test_corrections_echanges_reglages_journal(tmp_path, monkeypatch):
         assert (await c.post("/admin/api/commandes/inconnue", json={"action": "supprimer"})).status == 404
     finally:
         await c.close()
+
+
+@pytest.mark.asyncio
+async def test_websocket_meme_flux_que_le_sse(tmp_path, monkeypatch):
+    """15/12/2026 : les pages passent par /overlay/ws (une connexion qui ne compte pas dans la limite de 6 d'OBS)."""
+    monkeypatch.delenv("ADMIN_IPS", raising=False)
+    ov, c = await client_pour(faux_bot(tmp_path))
+    try:
+        js = await c.get("/overlay/liaison.js")
+        assert js.status == 200 and "window.Liaison" in await js.text()
+        ws = await c.ws_connect("/overlay/ws?page=fumee")
+        for _ in range(50):  # le serveur enregistre la page juste après la poignée de main
+            if ov.pages_ouvertes == 1:
+                break
+            await asyncio.sleep(0.01)
+        assert ov.pages_ouvertes == 1 and ov.pages_fumee == 1
+        assert (await c.post("/admin/api/test", json={"genre": "raid", "nom": "Pixel_Nomade", "nombre": "42"})).status == 200
+        m = json.loads((await ws.receive(timeout=2)).data)
+        assert m["type"] == "alerte" and m["genre"] == "raid" and m["nom"] == "Pixel_Nomade"
+        await ws.close()
+        for _ in range(50):  # page fermée : sa place est libérée
+            if ov.pages_ouvertes == 0:
+                break
+            await asyncio.sleep(0.01)
+        assert ov.pages_ouvertes == 0 and ov.pages_fumee == 0
+    finally:
+        await c.close()

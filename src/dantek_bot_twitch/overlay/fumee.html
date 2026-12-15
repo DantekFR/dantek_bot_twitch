@@ -16,6 +16,7 @@
 </head>
 <body>
 <canvas id="c" width="1320" height="1580"></canvas>
+<script src="/overlay/liaison.js"></script>
 <script>
 (() => {
   const P = new URLSearchParams(location.search);
@@ -142,13 +143,7 @@
 
   // signal du bot (récompense de points de chaîne)
   if (!P.get("demo")) {
-    let es = null;
-    const connecter = () => {
-      es = new EventSource("/overlay/evenements?page=fumee");
-      es.onmessage = e => { const m = JSON.parse(e.data); if (m.type === "fumee") jouer(); };
-      es.onerror = () => { es.close(); setTimeout(connecter, 3000); };
-    };
-    connecter();
+    Liaison({ page: "fumee", message: m => { if (m.type === "fumee") jouer(); } });
   }
 })();
 </script>
