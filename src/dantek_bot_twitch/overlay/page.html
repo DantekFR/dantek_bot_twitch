@@ -275,7 +275,7 @@
   const P = new URLSearchParams(location.search);
   // OBS signale les changements de scène aux sources navigateur : la page principale (sans ?elements) les transmet
   // au bot, qui lance la pub quand on passe sur la scène de pause (modules/pubs.py)
-  if (window.obsstudio && !P.has("elements")) window.addEventListener("obsSceneChanged", e => {
+  if (window.obsstudio && window.parent === window && !P.has("elements")) window.addEventListener("obsSceneChanged", e => {
     const nom = e.detail && e.detail.name;
     if (nom) fetch("/overlay/scene", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ nom }) }).catch(() => {});

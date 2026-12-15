@@ -232,3 +232,32 @@ async def test_websocket_meme_flux_que_le_sse(tmp_path, monkeypatch):
         assert ov.pages_ouvertes == 0 and ov.pages_fumee == 0 and ov.pages_ws == 0
     finally:
         await c.close()
+
+
+@pytest.mark.asyncio
+async def test_chat_groupe_et_ordre_garde(tmp_path, monkeypatch):
+    """15/12/2026 : messages du chat groupés ; un autre événement fait partir le lot avant lui."""
+    monkeypatch.delenv("ADMIN_IPS", raising=False)
+    ov, c = await client_pour(faux_bot(tmp_path))
+    try:
+        ws = await c.ws_connect("/overlay/ws")
+        for _ in range(50):
+            if ov.pages_ouvertes == 1:
+                break
+            await asyncio.sleep(0.01)
+        ov.diffuser("chat", id="1", texte="a")
+        m = json.loads((await ws.receive(timeout=2)).data)
+        assert m["type"] == "chat" and m["id"] == "1"          # seul : envoyé tel quel
+        ov.diffuser("chat", id="2", texte="b")
+        ov.diffuser("chat", id="3", texte="c")
+        ov.diffuser("chat_retire", id="2")
+        m = json.loads((await ws.receive(timeout=2)).data)
+        assert m["type"] == "lot" and [e["id"] for e in m["evenements"]] == ["2", "3"]
+        m = json.loads((await ws.receive(timeout=2)).data)
+        assert m == {"type": "chat_retire", "id": "2"}
+        page = await c.get("/overlay/tout")
+        assert page.status == 200 and "LiaisonCommune_creer" in await page.text()
+        assert (await c.get("/overlay/disposition")).status == 200
+        await ws.close()
+    finally:
+        await c.close()

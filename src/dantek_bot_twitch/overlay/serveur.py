@@ -34,6 +34,8 @@ LOGGER = logging.getLogger("Overlay")
 PAGE = Path(__file__).with_name("page.html")
 TEKIA = Path(__file__).with_name("tekia.html")  # panneau privé de DanTek : ce que fait Tekia (dock OBS)
 FUMEE = Path(__file__).with_name("fumee.html")  # fumée au-dessus de la tête (source avec la caméra)
+TOUT = Path(__file__).with_name("tout.html")  # page assemblée : une seule source OBS pour toutes les scènes
+DISPOSITION = Path(__file__).with_name("disposition.json")  # où va chaque élément, scène par scène
 LIAISON = Path(__file__).with_name("liaison.js")  # connexion commune des pages (WebSocket, secours SSE)
 MEDIA = Path(__file__).with_name("media")  # GSAP, plaques d'alerte EffectCraft (WebM alpha), bruitages
 PARIS = ZoneInfo("Europe/Paris")
@@ -89,7 +91,9 @@ class Overlay:
         self.hote, self.port = hote, int(port)
         self._abonnes: set[asyncio.Queue] = set()
         self._pages_fumee: set[asyncio.Queue] = set()
-        self._pages_ws: set[asyncio.Queue] = set()  # pages reliées en WebSocket (les autres sont en SSE)  # sources « FUMEE » (overlay/fumee.html) connectées
+        self._pages_ws: set[asyncio.Queue] = set()
+        self._lot_chat: list[dict] = []  # messages du chat en attente d'envoi groupé (LOT_CHAT_S)
+        self._envoi_lot: asyncio.TimerHandle | None = None  # pages reliées en WebSocket (les autres sont en SSE)  # sources « FUMEE » (overlay/fumee.html) connectées
         self._runner: web.AppRunner | None = None
         self._tache_follow: asyncio.Task | None = None
         self._chat: deque = deque(maxlen=30)   # derniers messages : une page rechargée retrouve le chat
@@ -239,9 +243,39 @@ class Overlay:
         self._chat.extend(garder)
         self.diffuser("chat_retire", id=message_id, auteur_id=auteur_id, tout=tout)
 
+    LOT_CHAT_S = 0.15
+
     def diffuser(self, type_: str, **donnees) -> None:
-        """Envoie un événement à toutes les pages ouvertes (sans attendre)."""
-        msg = json.dumps({"type": type_, **donnees}, ensure_ascii=False)
+        """Envoie un événement à toutes les pages ouvertes (sans attendre).
+        Les messages du chat partent groupés toutes les LOT_CHAT_S (15/12/2026 : plus de monde = chat qui s'emballe ;
+        un envoi par salve au lieu d'un par message, pour chaque page). Tout autre événement fait d'abord partir le lot
+        en attente : l'ordre est gardé (un message retiré par la modération arrive après le message lui-même)."""
+        evt = {"type": type_, **donnees}
+        if type_ == "chat":
+            try:
+                boucle = asyncio.get_running_loop()
+            except RuntimeError:
+                boucle = None
+            if boucle is not None:
+                self._lot_chat.append(evt)
+                if self._envoi_lot is None:
+                    self._envoi_lot = boucle.call_later(self.LOT_CHAT_S, self._vider_lot)
+                return
+        self._vider_lot()
+        self._envoyer(evt)
+
+    def _vider_lot(self) -> None:
+        if self._envoi_lot is not None:
+            self._envoi_lot.cancel()
+            self._envoi_lot = None
+        lot, self._lot_chat = self._lot_chat, []
+        if len(lot) == 1:
+            self._envoyer(lot[0])
+        elif lot:
+            self._envoyer({"type": "lot", "evenements": lot})
+
+    def _envoyer(self, evt: dict) -> None:
+        msg = json.dumps(evt, ensure_ascii=False)
         for q in list(self._abonnes):
             if q.qsize() < 50:
                 q.put_nowait(msg)
@@ -302,6 +336,8 @@ class Overlay:
         app.router.add_get("/overlay/evenements", self._evenements)
         app.router.add_get("/overlay/ws", self._ws)
         app.router.add_get("/overlay/liaison.js", self._liaison_js)
+        app.router.add_get("/overlay/tout", self._page_tout)
+        app.router.add_get("/overlay/disposition", self._disposition)
         app.router.add_get("/overlay/etat", self._etat)
         app.router.add_get("/overlay/test", self._test)
         app.router.add_get("/overlay/fumee", self._page_fumee)
@@ -419,6 +455,17 @@ class Overlay:
         sondage = sondages.etat_overlay() if sondages is not None else None
         return web.json_response({"univers": self.univers(), "derniers": self.derniers, "chat": self.chat_recent(),
                                   "sondage": sondage if sondage and sondage.get("etat") == "en_cours" else None})
+
+    async def _page_tout(self, request: web.Request) -> web.Response:
+        return web.Response(text=TOUT.read_text(encoding="utf-8"), content_type="text/html",
+                            headers={"Cache-Control": "no-store"})
+
+    async def _disposition(self, request: web.Request) -> web.Response:
+        try:
+            donnees = json.loads(DISPOSITION.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            donnees = {}
+        return web.json_response(donnees, headers={"Cache-Control": "no-store"})
 
     async def _liaison_js(self, request: web.Request) -> web.Response:
         return web.Response(text=LIAISON.read_text(encoding="utf-8"), content_type="application/javascript",

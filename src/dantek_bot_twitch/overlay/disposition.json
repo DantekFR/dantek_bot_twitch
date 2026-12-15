@@ -1,0 +1,213 @@
+{
+  "releve": "2026-12-15 17:24",
+  "bascule_ms": 500,
+  "principal": "?univers=auto",
+  "elements": {
+    "CHAT": {
+      "url": "/overlay?univers=auto&elements=chat&chat=ephemere&seul=1",
+      "w": 340,
+      "h": 460,
+      "relancer": false,
+      "arreter": false,
+      "fumee": false
+    },
+    "DERNIERS": {
+      "url": "/overlay?univers=auto&elements=derniers&seul=1&derniers=passage",
+      "w": 440,
+      "h": 150,
+      "relancer": true,
+      "arreter": true,
+      "fumee": false
+    },
+    "CHAT DISCUSSION": {
+      "url": "/overlay?univers=auto&elements=chat,derniers",
+      "w": 1920,
+      "h": 1080,
+      "relancer": true,
+      "arreter": true,
+      "fumee": false
+    },
+    "FUMEE": {
+      "url": "/overlay/fumee",
+      "w": 1320,
+      "h": 1580,
+      "relancer": false,
+      "arreter": false,
+      "fumee": true
+    }
+  },
+  "scenes": {
+    "GAMEPLAY": [
+      {
+        "nom": "FUMEE",
+        "x": 1401.0,
+        "y": 455.0,
+        "sx": 0.39545,
+        "sy": 0.39545
+      },
+      {
+        "nom": "DERNIERS",
+        "x": 1006.0,
+        "y": 946.0,
+        "sx": 0.89773,
+        "sy": 0.9
+      }
+    ],
+    "INTERNET": [
+      {
+        "nom": "FUMEE",
+        "x": 1348.5,
+        "y": 397.0,
+        "sx": 0.43281,
+        "sy": 0.43241
+      },
+      {
+        "nom": "CHAT",
+        "x": 1434.0,
+        "y": 100.0,
+        "sx": 1.38529,
+        "sy": 1.38478
+      },
+      {
+        "nom": "DERNIERS",
+        "x": 20.0,
+        "y": 915.0,
+        "sx": 1.0,
+        "sy": 1.0
+      }
+    ],
+    "DEV": [
+      {
+        "nom": "FUMEE",
+        "x": 422.0,
+        "y": 502.0,
+        "sx": -0.36562,
+        "sy": 0.36574
+      },
+      {
+        "nom": "CHAT",
+        "x": 1352.0,
+        "y": 117.0,
+        "sx": 1.57059,
+        "sy": 1.56957
+      },
+      {
+        "nom": "DERNIERS",
+        "x": 1465.0,
+        "y": 930.0,
+        "sx": 1.0,
+        "sy": 1.0
+      }
+    ],
+    "ECRAN ENTIER": [
+      {
+        "nom": "FUMEE",
+        "x": -95.5,
+        "y": 472.0,
+        "sx": 0.3974,
+        "sy": 0.39722
+      },
+      {
+        "nom": "CHAT",
+        "x": 1565.0,
+        "y": 100.0,
+        "sx": 1.0,
+        "sy": 1.0
+      },
+      {
+        "nom": "DERNIERS",
+        "x": 1465.0,
+        "y": 917.0,
+        "sx": 1.0,
+        "sy": 1.0
+      }
+    ],
+    "DISCUSSION": [
+      {
+        "nom": "FUMEE",
+        "x": 1457.5,
+        "y": -498.5,
+        "sx": -0.99896,
+        "sy": 0.99907
+      },
+      {
+        "nom": "CHAT DISCUSSION",
+        "x": 0.0,
+        "y": 0.0,
+        "sx": 1.0,
+        "sy": 1.0
+      }
+    ],
+    "Claude Scene": [
+      {
+        "nom": "FUMEE",
+        "x": 491.5,
+        "y": 492.0,
+        "sx": -0.3724,
+        "sy": 0.37222
+      },
+      {
+        "nom": "CHAT",
+        "x": 1359.0,
+        "y": 100.0,
+        "sx": 1.60588,
+        "sy": 1.60652
+      },
+      {
+        "nom": "DERNIERS",
+        "x": 1442.0,
+        "y": 909.0,
+        "sx": 1.0,
+        "sy": 1.0
+      }
+    ],
+    "GAMEPLAY SOTF": [
+      {
+        "nom": "FUMEE",
+        "x": 1190.0,
+        "y": 455.0,
+        "sx": 0.39545,
+        "sy": 0.39545
+      },
+      {
+        "nom": "DERNIERS",
+        "x": 24.0,
+        "y": 24.0,
+        "sx": 0.89773,
+        "sy": 0.9
+      }
+    ],
+    "GAMEPLAY FALL GUYS": [
+      {
+        "nom": "FUMEE",
+        "x": 1401.0,
+        "y": 455.0,
+        "sx": 0.39545,
+        "sy": 0.39545
+      },
+      {
+        "nom": "DERNIERS",
+        "x": 16.0,
+        "y": 885.0,
+        "sx": 0.89773,
+        "sy": 0.9
+      }
+    ],
+    "GAMEPLAY FORTNITE": [
+      {
+        "nom": "FUMEE",
+        "x": 596.0,
+        "y": 495.0,
+        "sx": 0.37,
+        "sy": 0.37
+      },
+      {
+        "nom": "DERNIERS",
+        "x": 16.0,
+        "y": 190.0,
+        "sx": 0.89773,
+        "sy": 0.9
+      }
+    ]
+  }
+}

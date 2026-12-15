@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Overlay assemblé</title>
+<style>
+  /* Source OBS unique « OVERLAY BOT » (1920x1080), la même dans toutes les scènes (15/12/2026). Elle remplace les
+     sources CHAT, DERNIERS, FUMEE et CHAT DISCUSSION : chaque élément est un cadre placé comme l'était sa source dans
+     la scène (position, échelle, miroir), d'après /overlay/disposition (outils/bot/obs_une_source.py sur le PC).
+     Une seule connexion au bot pour toute la page (liaison.js : LiaisonCommune), un seul navigateur dans OBS.
+     ?scene=NOM : scène forcée (essais hors OBS) */
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+  iframe { position: absolute; left: 0; top: 0; border: 0; background: transparent; transform-origin: 0 0;
+           pointer-events: none; }
+  iframe.cache { visibility: hidden; }
+</style>
+</head>
+<body>
+<script src="/overlay/liaison.js"></script>
+<script>
+(async () => {
+  const P = new URLSearchParams(location.search);
+  let D;
+  try { D = await (await fetch("/overlay/disposition", { cache: "no-store" })).json(); } catch (_) { D = {}; }
+  const ELEMENTS = D.elements || {}, SCENES = D.scenes || {}, BASCULE = D.bascule_ms ?? 500;
+
+  // une seule connexion pour tous les cadres ; « fumee » : le bot sait qu'une fumée peut jouer (sinon il rembourse)
+  const avecFumee = Object.values(SCENES).some(l => l.some(e => ELEMENTS[e.nom] && ELEMENTS[e.nom].fumee));
+  LiaisonCommune_creer(avecFumee ? "fumee" : "");
+
+  const cadres = {};   // nom de l'élément → iframe
+  let actuelle = null;
+
+  function cadre(nom) {
+    const el = ELEMENTS[nom];
+    let f = cadres[nom];
+    if (!f) {
+      f = cadres[nom] = document.createElement("iframe");
+      f.setAttribute("allowtransparency", "true");
+      f.width = el.w; f.height = el.h;
+      f.src = el.url;
+      document.body.insertBefore(f, principal);
+    }
+    return f;
+  }
+
+  function appliquer(scene) {
+    const liste = SCENES[scene] || [];
+    const avant = new Set(actuelle ? (SCENES[actuelle] || []).map(e => e.nom) : []);
+    const presents = new Set();
+    liste.forEach((e, i) => {
+      if (!ELEMENTS[e.nom]) return;
+      presents.add(e.nom);
+      const f = cadre(e.nom);
+      // « relancer à l'activation » d'OBS : l'élément repart de zéro quand il apparaît (pas s'il était déjà là)
+      if (ELEMENTS[e.nom].relancer && !avant.has(e.nom) && f.dataset.vu) f.src = ELEMENTS[e.nom].url;
+      f.dataset.vu = "1";
+      f.style.transform = `translate(${e.x}px, ${e.y}px) scale(${e.sx}, ${e.sy})`;
+      f.style.zIndex = String(i + 1);
+      f.classList.remove("cache");
+    });
+    Object.entries(cadres).forEach(([nom, f]) => {
+      if (presents.has(nom)) return;
+      if (ELEMENTS[nom] && ELEMENTS[nom].arreter) { f.remove(); delete cadres[nom]; }  // « arrêter quand invisible »
+      else f.classList.add("cache");
+    });
+    actuelle = scene;
+  }
+
+  // alertes, Tekia, sondage : la page principale, au-dessus de tout (comme l'ancienne source OVERLAY BOT)
+  const principal = document.createElement("iframe");
+  principal.setAttribute("allowtransparency", "true");
+  principal.width = 1920; principal.height = 1080;
+  principal.style.zIndex = "100";
+  principal.src = "/overlay" + (D.principal || "?univers=auto");
+  document.body.appendChild(principal);
+
+  // changement de scène : on attend le point de coupe du stinger (la source est la même dans les deux scènes : sans
+  // ça, la nouvelle disposition se verrait sur l'ancienne scène avant que le stinger la cache)
+  let debutTransition = 0, minuterie = null;
+  const signaler = nom => fetch("/overlay/scene", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nom }) }).catch(() => {});   // le bot lance la pub sur la scène de pause (modules/pubs.py)
+  function changer(nom, immediat) {
+    if (!nom || nom === actuelle) return;
+    const attente = immediat ? 0 : Math.max(0, BASCULE - (Date.now() - (debutTransition || Date.now())));
+    debutTransition = 0;
+    clearTimeout(minuterie);
+    minuterie = setTimeout(() => appliquer(nom), attente);
+  }
+
+  if (P.get("scene")) changer(P.get("scene"), true);
+  else if (window.obsstudio) {
+    addEventListener("obsTransitionStarted", () => { debutTransition = Date.now(); });
+    addEventListener("obsSceneChanged", e => {
+      const nom = e.detail && e.detail.name;
+      if (nom) { signaler(nom); changer(nom, false); }
+    });
+    // scène en cours au chargement (droit « lire les informations de l'utilisateur » de la source)
+    if (window.obsstudio.getCurrentScene) window.obsstudio.getCurrentScene(s => { if (s && s.name && !actuelle) changer(s.name, true); });
+  }
+  window.dispositionScene = n => changer(n, true);   // essais depuis la console
+})();
+</script>
+</body>
+</html>
