@@ -261,3 +261,34 @@ async def test_chat_groupe_et_ordre_garde(tmp_path, monkeypatch):
         await ws.close()
     finally:
         await c.close()
+
+
+@pytest.mark.asyncio
+async def test_disposition_modifiable_dans_le_panneau(tmp_path, monkeypatch):
+    """15/12/2026 : onglet Scènes, les positions changées sont gardées dans le dossier de données."""
+    monkeypatch.delenv("ADMIN_IPS", raising=False)
+    bot = faux_bot(tmp_path)
+    bot.config.data_dir = tmp_path
+    ov, c = await client_pour(bot)
+    try:
+        d = await (await c.get("/admin/api/disposition")).json()
+        assert d["modifiee"] is False and "CHAT" in d["elements"]
+        ws = await c.ws_connect("/overlay/ws")
+        for _ in range(50):
+            if ov.pages_ouvertes == 1:
+                break
+            await asyncio.sleep(0.01)
+        r = await c.post("/admin/api/disposition", json={"scenes": {"INTERNET": [{"nom": "CHAT", "x": 100, "y": 50, "sx": -1.2, "sy": 1.2}]}})
+        assert r.status == 200
+        assert json.loads((await ws.receive(timeout=2)).data) == {"type": "disposition"}
+        d = await (await c.get("/overlay/disposition")).json()
+        assert d["modifiee"] and d["scenes"] == {"INTERNET": [{"nom": "CHAT", "x": 100.0, "y": 50.0, "sx": -1.2, "sy": 1.2}]}
+        assert (tmp_path / "disposition_overlay.json").exists()
+        mauvais = [{"nom": "PIZZA", "x": 0, "y": 0, "sx": 1, "sy": 1}], [{"nom": "CHAT", "x": 0, "y": 0, "sx": 40, "sy": 1}]
+        for m in mauvais:
+            assert (await c.post("/admin/api/disposition", json={"scenes": {"X": m}})).status == 400
+        r = await (await c.post("/admin/api/disposition", json={"reinitialiser": True})).json()
+        assert r["modifiee"] is False and not (tmp_path / "disposition_overlay.json").exists()
+        await ws.close()
+    finally:
+        await c.close()

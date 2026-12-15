@@ -461,11 +461,71 @@ class Overlay:
                             headers={"Cache-Control": "no-store"})
 
     async def _disposition(self, request: web.Request) -> web.Response:
+        return web.json_response(self.disposition(), headers={"Cache-Control": "no-store"})
+
+    # --- disposition des éléments, scène par scène (page assemblée /overlay/tout) ---
+    # Le relevé d'OBS (disposition.json, dans le code) sert de base ; ce que DanTek change dans le panneau du bot
+    # (onglet Scènes) est gardé à part, dans le dossier de données, pour ne jamais toucher au code déployé.
+
+    def _disposition_perso(self) -> Path | None:
+        dossier = getattr(getattr(self.bot, "config", None), "data_dir", None)
+        return Path(dossier) / "disposition_overlay.json" if dossier else None
+
+    def disposition(self) -> dict:
         try:
-            donnees = json.loads(DISPOSITION.read_text(encoding="utf-8"))
+            base = json.loads(DISPOSITION.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            donnees = {}
-        return web.json_response(donnees, headers={"Cache-Control": "no-store"})
+            base = {}
+        perso = self._disposition_perso()
+        if perso is not None and perso.exists():
+            try:
+                scenes = json.loads(perso.read_text(encoding="utf-8")).get("scenes")
+                if isinstance(scenes, dict):
+                    return {**base, "scenes": scenes, "modifiee": True}
+            except (OSError, ValueError):
+                LOGGER.warning("disposition_overlay.json illisible : relevé d'OBS utilisé")
+        return {**base, "modifiee": False}
+
+    def enregistrer_disposition(self, scenes) -> str | None:
+        """Nouvelle place des éléments (onglet Scènes du panneau). Renvoie un message d'erreur, ou None."""
+        elements = self.disposition().get("elements", {})
+        if not isinstance(scenes, dict) or len(scenes) > 40:
+            return "scènes attendues : {\"NOM\": [{\"nom\", \"x\", \"y\", \"sx\", \"sy\"}, ...]}"
+        propre = {}
+        for scene, liste in scenes.items():
+            if not isinstance(scene, str) or not scene or len(scene) > 100 or not isinstance(liste, list):
+                return f"scène invalide : {scene!r}"
+            vus, sortie = set(), []
+            for e in liste[:20]:
+                if not isinstance(e, dict) or e.get("nom") not in elements or e["nom"] in vus:
+                    return f"{scene} : élément inconnu ou en double ({e.get('nom') if isinstance(e, dict) else e!r})"
+                try:
+                    x, y, sx, sy = (float(e[k]) for k in ("x", "y", "sx", "sy"))
+                except (KeyError, TypeError, ValueError):
+                    return f"{scene} / {e['nom']} : position ou échelle manquante"
+                if not (-4000 <= x <= 6000 and -4000 <= y <= 6000 and 0.05 <= abs(sx) <= 5 and 0.05 <= abs(sy) <= 5):
+                    return f"{scene} / {e['nom']} : position ou échelle hors limites"
+                vus.add(e["nom"])
+                sortie.append({"nom": e["nom"], "x": round(x, 1), "y": round(y, 1), "sx": round(sx, 5), "sy": round(sy, 5)})
+            if sortie:
+                propre[scene] = sortie
+        perso = self._disposition_perso()
+        if perso is None:
+            return "dossier de données du bot inconnu"
+        perso.parent.mkdir(parents=True, exist_ok=True)
+        tmp = perso.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"modifie": time.strftime("%Y-%m-%d %H:%M"), "scenes": propre}, ensure_ascii=False,
+                                  indent=2), encoding="utf-8")
+        tmp.replace(perso)
+        self.diffuser("disposition")  # la page assemblée relit la disposition et replace tout, sans se recharger
+        return None
+
+    def reinitialiser_disposition(self) -> None:
+        """Retour au relevé d'OBS."""
+        perso = self._disposition_perso()
+        if perso is not None and perso.exists():
+            perso.unlink()
+        self.diffuser("disposition")
 
     async def _liaison_js(self, request: web.Request) -> web.Response:
         return web.Response(text=LIAISON.read_text(encoding="utf-8"), content_type="application/javascript",

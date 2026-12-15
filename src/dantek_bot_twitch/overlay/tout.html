@@ -22,7 +22,8 @@
   const P = new URLSearchParams(location.search);
   let D;
   try { D = await (await fetch("/overlay/disposition", { cache: "no-store" })).json(); } catch (_) { D = {}; }
-  const ELEMENTS = D.elements || {}, SCENES = D.scenes || {}, BASCULE = D.bascule_ms ?? 500;
+  let ELEMENTS = D.elements || {}, SCENES = D.scenes || {};
+  const BASCULE = D.bascule_ms ?? 500;
 
   // une seule connexion pour tous les cadres ; « fumee » : le bot sait qu'une fumée peut jouer (sinon il rembourse)
   const avecFumee = Object.values(SCENES).some(l => l.some(e => ELEMENTS[e.nom] && ELEMENTS[e.nom].fumee));
@@ -99,6 +100,16 @@
     if (window.obsstudio.getCurrentScene) window.obsstudio.getCurrentScene(s => { if (s && s.name && !actuelle) changer(s.name, true); });
   }
   window.dispositionScene = n => changer(n, true);   // essais depuis la console
+
+  // éléments déplacés dans le panneau du bot (onglet Scènes) : on relit et on replace tout, sans recharger la page
+  LiaisonCommune.abonner({ message: async m => {
+    if (m.type !== "disposition") return;
+    try {
+      const N = await (await fetch("/overlay/disposition", { cache: "no-store" })).json();
+      ELEMENTS = N.elements || {}; SCENES = N.scenes || {};
+      if (actuelle) appliquer(actuelle);
+    } catch (_) {}
+  } }, window);
 })();
 </script>
 </body>

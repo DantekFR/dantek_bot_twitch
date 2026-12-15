@@ -132,6 +132,8 @@ class Admin:
         r.add_post("/admin/api/commandes/{nom}", self.modifier_commande)
         r.add_get("/admin/api/reglages", self.reglages)
         r.add_get("/admin/api/journal", self.journal)
+        r.add_get("/admin/api/disposition", self.disposition)
+        r.add_post("/admin/api/disposition", self.disposition)
 
     def _tache(self, coro) -> None:
         t = asyncio.create_task(coro)
@@ -394,6 +396,21 @@ class Admin:
             return web.json_response({"lignes": [], "fichier": str(chemin), "erreur": "journal introuvable (BOT_LOG)"})
         lignes = lire_fin(chemin)[-n:]
         return web.json_response({"lignes": [masquer(l) for l in lignes], "fichier": str(chemin)})
+
+    # --- disposition des éléments de l'overlay, scène par scène (onglet Scènes) ---
+
+    async def disposition(self, request: web.Request) -> web.Response:
+        if request.method == "POST":
+            p = await self._json(request)
+            if p.get("reinitialiser"):
+                self.overlay.reinitialiser_disposition()
+            else:
+                erreur = self.overlay.enregistrer_disposition(p.get("scenes"))
+                if erreur:
+                    return web.json_response({"erreur": erreur}, status=400)
+        d = self.overlay.disposition()
+        d["scene_obs"] = getattr(self.bot, "scene_obs", "") or ""
+        return web.json_response(d)
 
     @staticmethod
     async def _json(request: web.Request) -> dict:

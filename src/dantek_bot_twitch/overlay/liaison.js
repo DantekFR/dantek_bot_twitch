@@ -82,7 +82,8 @@
   window.LiaisonCommune_creer = function (page) {
     const abonnes = new Map();   // abonné → fenêtre du cadre
     let ouvert = false;
-    const mort = w => { try { return !w || w.closed || !w.frameElement || !w.frameElement.isConnected; } catch (_) { return true; } };
+    const mort = w => { if (w === window) return false;
+      try { return !w || w.closed || !w.frameElement || !w.frameElement.isConnected; } catch (_) { return true; } };
     const chacun = (cle, ...args) => abonnes.forEach((w, a) => {
       if (mort(w)) { abonnes.delete(a); return; }
       try { if (a[cle]) a[cle](...args); } catch (e) { console.error("overlay : cadre", e); }

@@ -147,6 +147,23 @@
   @keyframes entre { from { transform: translateY(10px); opacity: 0; } }
   section[data-vue] { display: none; } section[data-vue].on { display: block; }
   .mono { font-family: var(--code); font-size: 13px; }
+  /* ----- onglet Scènes : placer les éléments de l'overlay ----- */
+  .scene-outils { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .scene-zone { position: relative; width: 960px; height: 540px; max-width: 100%; overflow: hidden; border: 1px solid var(--ligne2);
+    border-radius: 6px; background: repeating-conic-gradient(#0b1f19 0 25%, #08170f 0 50%) 0 0 / 40px 40px; user-select: none; }
+  .scene-zone iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform: scale(.5);
+    transform-origin: 0 0; pointer-events: none; }
+  .scene-zone .repere { position: absolute; border: 1px dashed rgba(232,163,23,.35); pointer-events: none; }
+  .bloc { position: absolute; border: 2px solid var(--or); background: rgba(232,163,23,.14); cursor: move; box-sizing: border-box; }
+  .bloc.choisi { border-color: var(--bleu); background: rgba(59,130,246,.2); z-index: 50; }
+  .bloc span { position: absolute; left: 4px; top: 2px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: #fff;
+    text-shadow: 0 1px 2px #000; pointer-events: none; white-space: nowrap; }
+  .bloc i { position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px; background: var(--bleu); border: 2px solid #fff;
+    border-radius: 2px; cursor: nwse-resize; }
+  .scene-reglage { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+  .scene-reglage label { display: flex; gap: 6px; align-items: center; color: var(--doux); font-size: 13px; }
+  .scene-reglage input[type=number] { width: 86px; }
+  .modif { color: var(--or2); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -161,6 +178,7 @@
   </div>
   <a href="#tableau" data-lien="tableau"><i>◆</i>Tableau de bord</a>
   <a href="#alertes" data-lien="alertes"><i>⚡</i>Alertes</a>
+  <a href="#scenes" data-lien="scenes"><i>▣</i>Scènes</a>
   <a href="#dantekos" data-lien="dantekos"><i>›_</i>Tekia</a>
   <a href="#corrections" data-lien="corrections"><i>✎</i>Corrections</a>
   <a href="#commandes" data-lien="commandes"><i>!</i>Commandes <span class="pastille or" id="nb-attente" style="display:none;margin-left:auto"></span></a>
@@ -305,6 +323,30 @@
       <tbody id="recompenses"></tbody></table></div></div>
   </section>
 
+  <!-- ================= SCÈNES ================= -->
+  <section data-vue="scenes">
+    <div class="carte">
+      <div class="scene-outils">
+        <h2 style="margin:0">Placer les éléments</h2>
+        <select id="sc-scene"></select>
+        <span class="sous" id="sc-obs"></span>
+        <span class="modif" id="sc-modif"></span>
+      </div>
+      <div class="sous" style="margin-bottom:10px">Glisse un cadre pour le déplacer, tire le carré bleu pour l'agrandir.
+        <b>Enregistrer</b> met à jour OBS tout de suite (sans recharger l'overlay). L'aperçu derrière montre ce qui est
+        affiché en ce moment (le chat éphémère et les « derniers » n'apparaissent qu'avec un message ou un follow).</div>
+      <div class="scene-zone" id="sc-zone"></div>
+      <div class="scene-reglage" id="sc-reglage"></div>
+      <div class="rangee" style="margin-top:14px">
+        <select id="sc-ajout"></select><button class="btn fantome petit" id="sc-ajouter">Ajouter à la scène</button>
+        <span style="flex:1"></span>
+        <button class="btn fantome petit" id="sc-annuler">Annuler les changements</button>
+        <button class="btn fantome petit" id="sc-reinit" title="Oublie toutes les modifications faites ici et revient aux positions relevées dans OBS le 15/12">Revenir au relevé d'OBS</button>
+        <button class="btn vert" id="sc-enregistrer">Enregistrer</button>
+      </div>
+    </div>
+  </section>
+
   <!-- ================= RÉGLAGES ================= -->
   <section data-vue="reglages">
     <div class="carte"><h2>Réglages du bot</h2>
@@ -351,11 +393,108 @@
     const b = e.target.closest("[data-essai]"); if (b) essai(JSON.parse(b.dataset.essai));
   });
 
+  // ---------- scènes : placer les éléments de l'overlay (page assemblée /overlay/tout) ----------
+  const SC = { d: null, scenes: {}, scene: "", choisi: null, change: false, k: .5 };
+  const NOMS_EL = { "CHAT": "Chat", "DERNIERS": "Derniers follow / sub", "FUMEE": "Fumée", "CHAT DISCUSSION": "Chat + derniers (DISCUSSION)" };
+  async function scenes(garderScene = true) {
+    let d; try { d = await api("disposition"); } catch (e) { toast(e.message, true); return; }
+    SC.d = d; SC.scenes = JSON.parse(JSON.stringify(d.scenes || {})); SC.change = false; SC.choisi = null;
+    const noms = Object.keys(SC.scenes);
+    if (d.scene_obs && !noms.includes(d.scene_obs)) noms.push(d.scene_obs);
+    if (!garderScene || !noms.includes(SC.scene)) SC.scene = noms.includes(d.scene_obs) ? d.scene_obs : noms[0] || "";
+    $("sc-scene").innerHTML = noms.map(n => `<option${n === SC.scene ? " selected" : ""}>${esc(n)}</option>`).join("");
+    $("sc-obs").textContent = d.scene_obs ? `Scène en cours dans OBS : ${d.scene_obs}` : "";
+    $("sc-modif").textContent = d.modifiee ? "● positions modifiées ici (pas celles relevées dans OBS)" : "";
+    dessinerScene(true);
+  }
+  function blocsScene() { return SC.scenes[SC.scene] || (SC.scenes[SC.scene] = []); }
+  function boite(e) {   // rectangle occupé à l'écran (1920x1080), miroir compris
+    const el = SC.d.elements[e.nom], w = el.w * e.sx, h = el.h * e.sy;
+    return { x: Math.min(e.x, e.x + w), y: Math.min(e.y, e.y + h), w: Math.abs(w), h: Math.abs(h) };
+  }
+  function dessinerScene(apercu) {
+    const z = $("sc-zone"), k = SC.k;
+    if (apercu || !z.querySelector("iframe")) {
+      z.innerHTML = `<iframe src="/overlay/tout?scene=${encodeURIComponent(SC.scene)}&apercu=1"></iframe>`;
+    } else z.querySelectorAll(".bloc").forEach(b => b.remove());
+    blocsScene().forEach((e, i) => {
+      const b = boite(e), d = document.createElement("div");
+      d.className = "bloc" + (SC.choisi === i ? " choisi" : "");
+      Object.assign(d.style, { left: b.x * k + "px", top: b.y * k + "px", width: b.w * k + "px", height: b.h * k + "px" });
+      d.innerHTML = `<span>${esc(NOMS_EL[e.nom] || e.nom)}</span><i></i>`;
+      d.addEventListener("pointerdown", ev => tirer(ev, i, ev.target.tagName === "I"));
+      z.appendChild(d);
+    });
+    const dispo = Object.keys(SC.d.elements).filter(n => !blocsScene().some(e => e.nom === n));
+    $("sc-ajout").innerHTML = dispo.map(n => `<option value="${esc(n)}">${esc(NOMS_EL[n] || n)}</option>`).join("");
+    $("sc-ajouter").disabled = !dispo.length;
+    reglageScene();
+  }
+  function reglageScene() {
+    const r = $("sc-reglage"), e = blocsScene()[SC.choisi];
+    if (!e) { r.innerHTML = `<span class="sous">Clique sur un cadre pour régler sa position au pixel près.</span>`; return; }
+    r.innerHTML = `<b>${esc(NOMS_EL[e.nom] || e.nom)}</b>
+      <label>X <input type="number" id="sc-x" value="${Math.round(e.x)}"></label>
+      <label>Y <input type="number" id="sc-y" value="${Math.round(e.y)}"></label>
+      <label>Taille % <input type="number" id="sc-t" min="5" max="500" value="${Math.round(Math.abs(e.sx) * 100)}"></label>
+      <label><input type="checkbox" id="sc-m"${e.sx < 0 ? " checked" : ""}> Miroir</label>
+      <button class="btn fantome petit" id="sc-retirer">Retirer de la scène</button>`;
+    const maj = () => {
+      const t = Math.max(5, Math.min(500, +$("sc-t").value || 100)) / 100, ratio = Math.abs(e.sy / e.sx) || 1;
+      e.x = +$("sc-x").value || 0; e.y = +$("sc-y").value || 0;
+      e.sx = ($("sc-m").checked ? -1 : 1) * t; e.sy = t * ratio;
+      modifie(); dessinerScene(false);
+    };
+    ["sc-x", "sc-y", "sc-t"].forEach(id => $(id).addEventListener("change", maj));
+    $("sc-m").addEventListener("change", () => {   // miroir : l'élément reste au même endroit
+      const b = boite(e); e.sx = -e.sx; e.x = e.sx < 0 ? b.x + b.w : b.x; modifie(); dessinerScene(false);
+    });
+    $("sc-retirer").addEventListener("click", () => { blocsScene().splice(SC.choisi, 1); SC.choisi = null; modifie(); dessinerScene(false); });
+  }
+  function modifie() { SC.change = true; $("sc-modif").textContent = "● changements non enregistrés"; }
+  function tirer(ev, i, taille) {
+    ev.preventDefault(); ev.stopPropagation();
+    SC.choisi = i; const e = blocsScene()[i], k = SC.k, x0 = ev.clientX, y0 = ev.clientY;
+    const dep = { x: e.x, y: e.y, sx: e.sx, sy: e.sy }, b0 = boite(e);
+    dessinerScene(false);
+    const bouge = m => {
+      const dx = (m.clientX - x0) / k, dy = (m.clientY - y0) / k;
+      if (taille) {   // agrandir en gardant les proportions, coin haut-gauche fixe
+        const f = Math.max(.05 / Math.abs(dep.sx), (b0.w + dx) / b0.w);
+        e.sx = dep.sx * f; e.sy = dep.sy * f;
+        e.x = e.sx < 0 ? b0.x + b0.w * f : b0.x; e.y = b0.y;
+      } else { e.x = Math.round(dep.x + dx); e.y = Math.round(dep.y + dy); }
+      const b = boite(e), d = $("sc-zone").querySelectorAll(".bloc")[i];
+      Object.assign(d.style, { left: b.x * k + "px", top: b.y * k + "px", width: b.w * k + "px", height: b.h * k + "px" });
+    };
+    const fin = () => { removeEventListener("pointermove", bouge); removeEventListener("pointerup", fin);
+      if (e.x !== dep.x || e.y !== dep.y || e.sx !== dep.sx) modifie(); dessinerScene(false); };
+    addEventListener("pointermove", bouge); addEventListener("pointerup", fin);
+  }
+  $("sc-scene").addEventListener("change", () => { SC.scene = $("sc-scene").value; SC.choisi = null; dessinerScene(true); });
+  $("sc-ajouter").addEventListener("click", () => {
+    const nom = $("sc-ajout").value; if (!nom) return;
+    const el = SC.d.elements[nom], t = Math.min(1, 900 / el.w, 700 / el.h);
+    blocsScene().push({ nom, x: Math.round((1920 - el.w * t) / 2), y: Math.round((1080 - el.h * t) / 2), sx: t, sy: t });
+    SC.choisi = blocsScene().length - 1; modifie(); dessinerScene(false);
+  });
+  $("sc-annuler").addEventListener("click", () => scenes(true));
+  $("sc-reinit").addEventListener("click", async () => {
+    try { await api("disposition", { reinitialiser: true }); toast("Positions relevées dans OBS remises"); scenes(true); }
+    catch (e) { toast(e.message, true); }
+  });
+  $("sc-enregistrer").addEventListener("click", async () => {
+    try { await api("disposition", { scenes: SC.scenes }); toast("Enregistré : OBS est à jour"); SC.change = false;
+      $("sc-modif").textContent = "● positions modifiées ici (pas celles relevées dans OBS)"; dessinerScene(true); }
+    catch (e) { toast(e.message, true); }
+  });
+  window.addEventListener("beforeunload", ev => { if (SC.change) { ev.preventDefault(); ev.returnValue = ""; } });
+
   // ---------- navigation ----------
-  const TITRES = { tableau: "Tableau de <span>bord</span>", alertes: "Les <span>alertes</span>", dantekos: "Parler à <span>Tekia</span>",
+  const TITRES = { tableau: "Tableau de <span>bord</span>", alertes: "Les <span>alertes</span>", scenes: "Les <span>scènes</span>", dantekos: "Parler à <span>Tekia</span>",
     corrections: "Corrections <span>à relire</span>", recompenses: "Récompenses de <span>points</span>",
     commandes: "Commandes des <span>viewers</span>", reglages: "<span>Réglages</span>", journal: "<span>Journal</span> du bot" };
-  const CHARGER = { tableau: etat, alertes: () => {}, dantekos: echanges, corrections, commandes, recompenses, reglages, journal };
+  const CHARGER = { tableau: etat, alertes: () => {}, scenes: () => scenes(true), dantekos: echanges, corrections, commandes, recompenses, reglages, journal };
   function aller() {
     const v = (location.hash || "#tableau").slice(1);
     const vue = TITRES[v] ? v : "tableau";
