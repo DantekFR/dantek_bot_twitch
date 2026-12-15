@@ -170,7 +170,7 @@ class Admin:
                      "stt": getattr(getattr(oral, "stt", None), "nom", ""), "tts_ok": tts_ok, "stt_ok": stt_ok},
             "recompenses": {"actif": rec is not None, "modes": sorted(set((getattr(rec, "modes", {}) or {}).values())),
                             "dans_le_chat": bool(rec.dans_le_chat) if rec is not None else None},
-            "overlay": {"pages": self.overlay.pages_ouvertes, "alertes": os.getenv("OVERLAY_ALERTES") == "1"},
+            "overlay": {"pages": self.overlay.pages_ouvertes, "ws": self.overlay.pages_ws, "alertes": os.getenv("OVERLAY_ALERTES") == "1"},
             "corrections": self._nombre_corrections(),
         })
 

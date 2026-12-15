@@ -220,7 +220,7 @@ async def test_websocket_meme_flux_que_le_sse(tmp_path, monkeypatch):
             if ov.pages_ouvertes == 1:
                 break
             await asyncio.sleep(0.01)
-        assert ov.pages_ouvertes == 1 and ov.pages_fumee == 1
+        assert ov.pages_ouvertes == 1 and ov.pages_fumee == 1 and ov.pages_ws == 1
         assert (await c.post("/admin/api/test", json={"genre": "raid", "nom": "Pixel_Nomade", "nombre": "42"})).status == 200
         m = json.loads((await ws.receive(timeout=2)).data)
         assert m["type"] == "alerte" and m["genre"] == "raid" and m["nom"] == "Pixel_Nomade"
@@ -229,6 +229,6 @@ async def test_websocket_meme_flux_que_le_sse(tmp_path, monkeypatch):
             if ov.pages_ouvertes == 0:
                 break
             await asyncio.sleep(0.01)
-        assert ov.pages_ouvertes == 0 and ov.pages_fumee == 0
+        assert ov.pages_ouvertes == 0 and ov.pages_fumee == 0 and ov.pages_ws == 0
     finally:
         await c.close()

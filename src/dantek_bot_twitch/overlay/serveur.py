@@ -88,7 +88,8 @@ class Overlay:
         self.bot = bot
         self.hote, self.port = hote, int(port)
         self._abonnes: set[asyncio.Queue] = set()
-        self._pages_fumee: set[asyncio.Queue] = set()  # sources « FUMEE » (overlay/fumee.html) connectées
+        self._pages_fumee: set[asyncio.Queue] = set()
+        self._pages_ws: set[asyncio.Queue] = set()  # pages reliées en WebSocket (les autres sont en SSE)  # sources « FUMEE » (overlay/fumee.html) connectées
         self._runner: web.AppRunner | None = None
         self._tache_follow: asyncio.Task | None = None
         self._chat: deque = deque(maxlen=30)   # derniers messages : une page rechargée retrouve le chat
@@ -316,6 +317,11 @@ class Overlay:
         return len(self._abonnes)
 
     @property
+    def pages_ws(self) -> int:
+        """Pages reliées en WebSocket : en live, toutes devraient l'être (sinon une page est repassée sur l'ancien flux)."""
+        return len(self._pages_ws)
+
+    @property
     def pages_fumee(self) -> int:
         """Nombre de sources « FUMEE » connectées (la récompense est remboursée s'il n'y en a aucune)."""
         return len(self._pages_fumee)
@@ -426,6 +432,7 @@ class Overlay:
         await ws.prepare(request)
         q: asyncio.Queue = asyncio.Queue()
         self._abonnes.add(q)
+        self._pages_ws.add(q)
         if request.query.get("page") == "fumee":
             self._pages_fumee.add(q)
 
@@ -445,6 +452,7 @@ class Overlay:
             pass
         finally:
             envoi.cancel()
+            self._pages_ws.discard(q)
             self._abonnes.discard(q)
             self._pages_fumee.discard(q)
         return ws
