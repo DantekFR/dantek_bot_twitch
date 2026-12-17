@@ -25,20 +25,20 @@ faits = [
 # qu'un projet est fini. Heures avec « vers » : DanTek lance parfois plus tôt ou plus tard. Seulement les lives.
 [planning]
 horaire = "du lundi au vendredi, vers 10 h - 14 h"
-note = "Pause des lives du mercredi 23 décembre au dimanche 10 janvier."
+note = "Dernier live lundi 21/12 (le soir : coop Elemency Island). Pause du 22/12 au 10/01, retour le 11/01 au plus tard."
 lives = [
     { jour = "lundi", quoi = "dev en Rust : Rustlings puis le stream kit" },
     { jour = "lundi", heure = "vers 21 h", quoi = "soirée jeux avec Zelephs, un ami streamer" },
-    { jour = "mardi", quoi = "Crimson Desert" },
+    { jour = "mardi", quoi = "jeu surprise" },
     { jour = "mercredi", quoi = "dev en Rust : Rustlings puis le stream kit" },
-    { jour = "jeudi", quoi = "Crimson Desert" },
+    { jour = "jeudi", quoi = "jeu surprise" },
     { jour = "vendredi", quoi = "dev en Rust : Rustlings puis le stream kit" },
 ]
 
 # Jeu de la série solo. La ligne « {jeu_solo} » des faits devient « fait » hors live ou quand ce jeu est en live,
 # et « fait_autre_jeu » pendant un live sur un autre jeu ({jeu} = nom). Sans cette section, la ligne disparaît.
 [jeu_solo]
-nom = "Crimson Desert"
+nom = ""  # Crimson Desert fini le 15/12 ; nouvelle série solo à la rentrée (vide = pas de ligne « jeu solo »)
 fait = "Jeu solo en cours : {jeu}."
 fait_autre_jeu = "Série solo du mardi et du jeudi : {jeu}. Ce n'est pas le jeu de ce live : le jeu en cours est celui de [CATÉGORIE DU LIVE]."
 # Live dans une catégorie qui n'est pas un jeu (fiche avec jeu = false, ex. les lives dev) : pas de « jeu en cours ».
