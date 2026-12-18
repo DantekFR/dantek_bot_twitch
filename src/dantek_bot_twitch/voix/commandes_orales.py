@@ -57,7 +57,10 @@ FORMES = {
     "raid": ["raids", "raide", "red", "rede", "qui est en live", "qui est en ligne", "chaines en live",
              "streamers en live"],
     # « lance la pub » (13/12) : jamais dans une phrase libre (« la pub tombe quand ? » ne lance rien)
-    "pub": ["pubs", "publicite", "publicites", "pub maintenant", "la pub maintenant"],
+    # 17/12 : « Pub » seul transcrit « Poubelle. » quatre fois de suite → « poubelle » vaut « pub » quand rien d'autre
+    # n'est dit (pas de phrase libre : « vide la poubelle » ne lance rien)
+    "pub": ["pubs", "publicite", "publicites", "pub maintenant", "la pub maintenant", "poubelle", "poubelles",
+            "la poubelle"],
 }
 SANS_PHRASE_LIBRE = {"pub"}
 # Mots qui peuvent entourer une commande sans rien changer (« Dantekos, envoie le lien du Discord dans le chat stp »)
@@ -65,7 +68,7 @@ MOTS_APPEL = set("""
 dantekos dantecos dantekoss dantecoss dantekosse dantekhos dantechos dantek dante kos cos cosse os
 tekia tékia tekiya tékiya tekya tequia téquia tequila tékila tekila tikia tek tec ia
 eh he hey ho oh ok okay bon alors allez hop go vas y euh heu hum ben bah hein bref
-tu vous peux pouvez pourrais peut est ce que qu je j veux voudrais
+tu vous peux pouvez pourrais peut est ce que qu je j veux voudrais elle
 lance lancer lances fais fait faire affiche afficher envoie envoies envoyer envoi mets met mettre donne donner
 montre montrer balance balancer ecris ecrire poste poster tape taper colle coller dis dire rappelle rappeler
 moi nous leur lui la le les l un une des du de d au aux a en

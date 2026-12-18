@@ -33,6 +33,7 @@ SCOPES = (
 # scopes déjà donnés au jeton streamer, à garder dans le lien de réautorisation
 SCOPES_EXISTANTS = ("channel:bot", "moderator:read:followers", "channel:manage:redemptions",
                     "channel:edit:commercial", "channel:read:ads",  # pubs (modules/pubs.py)
+                    "channel:manage:ads",  # pub automatique repoussée pendant une rafale de Cheer (18/12)
                     "user:read:follows",  # !raid (modules/raid.py)
                     "channel:manage:polls",  # !sondage et sondages à l'oral (modules/sondage.py)
                     "channel:manage:predictions")  # !prediction et prédictions à l'oral (modules/prediction.py, 13/12)

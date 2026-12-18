@@ -8,6 +8,8 @@
 
 Twitch : POST /channels/commercial (scope channel:edit:commercial) et GET /channels/ads (channel:read:ads), avec le
 jeton « streamer ». Sans ces scopes : avertissement dans le journal avec le lien de réautorisation.
+18/12 : pendant une rafale de Cheer (overlay/rafale.py), une pub automatique qui arrive est repoussée de 5 min
+(POST /channels/ads/schedule/snooze, scope channel:manage:ads ; Twitch donne quelques reports, rechargés chaque heure).
 Réglages (.env) : PUBS=0 coupe tout ; PUB_SCENE=PAUSE ; PUB_AVANCE=300 ; PUB_DUREE=180 (secondes, 30 à 180 : 3 min,
 choix de DanTek le 06/12 ; une pub de 3 min repousse le plus loin les pubs automatiques).
 """
@@ -22,7 +24,8 @@ import aiohttp
 
 LOGGER = logging.getLogger("Pubs")
 HELIX = "https://api.twitch.tv/helix/channels"
-SCOPES = ("channel:edit:commercial", "channel:read:ads")
+SCOPES = ("channel:edit:commercial", "channel:read:ads", "channel:manage:ads")
+REPOUSSER_AVANT = 120  # 18/12 : pub automatique dans moins de 2 min pendant une rafale de Cheer -> repoussée (snooze)
 ECART_MIN = 480  # Twitch refuse une nouvelle pub moins de 8 min après la précédente
 
 
@@ -123,7 +126,27 @@ class Pubs:
                 info = (data.get("data") or [{}])[0]
                 return True, texte_duree(int(info.get("length") or duree))
 
+    async def repousser(self) -> tuple[bool, str]:
+        """Repousse la prochaine pub automatique de 5 min (snooze de Twitch)."""
+        h = self._headers()
+        if h is None:
+            return False, "pas de jeton streamer"
+        async with aiohttp.ClientSession() as s:
+            async with s.post(f"{HELIX}/ads/schedule/snooze", params={"broadcaster_id": self.bot.config.owner_id},
+                              headers=h, timeout=aiohttp.ClientTimeout(total=10)) as r:
+                data = await r.json(content_type=None)
+                if r.status != 200:
+                    self._refus("Report de la pub", r.status, data)
+                    return False, str(data.get("message") if isinstance(data, dict) else data)[:200]
+                info = (data.get("data") or [{}])[0]
+                return True, f"reports restants : {info.get('snooze_count', '?')}"
+
     # --- comportement ---
+
+    def rafale_en_cours(self) -> bool:
+        """Un viewer enchaîne les Cheer en ce moment (overlay/rafale.py, via le module des commandes)."""
+        rafale = getattr(getattr(self.bot, "commandes", None), "_rafale", None)
+        return bool(rafale is not None and rafale.groupes)
 
     def en_live(self) -> bool:
         return getattr(getattr(self.bot, "live", None), "started_at", None) is not None
@@ -186,7 +209,16 @@ class Pubs:
         """Un tour de surveillance : prévient DanTek si une pub automatique approche."""
         if not self.en_live():
             return None
-        prochaine = a_prevenir(await self.planning(), time.time(), self.avance, self.prevenu)
+        planning = await self.planning()
+        prochaine_pub = instant((planning or {}).get("next_ad_at"))
+        if (prochaine_pub is not None and 0 < prochaine_pub - time.time() <= REPOUSSER_AVANT
+                and self.rafale_en_cours()):
+            ok, info = await self.repousser()
+            LOGGER.info("Rafale de Cheer : pub automatique %s (%s).", "repoussée de 5 min" if ok else "PAS repoussée",
+                        info)
+            if ok:
+                return "repoussee"
+        prochaine = a_prevenir(planning, time.time(), self.avance, self.prevenu)
         if prochaine is None:
             return None
         self.prevenu = prochaine

@@ -201,7 +201,12 @@ class ChatCommands(commands.Component):
                              self._resolve_broadcaster_id(payload) or "", roles_a)
         cheer = getattr(payload, "cheer", None)
         if cheer is not None and (overlay := self._alertes()) is not None:
-            overlay.alerte("bits", getattr(chatter, "display_name", None) or name, nombre=int(getattr(cheer, "bits", 0)))
+            # 18/12 : une rafale de Cheer d'un même viewer = une alerte cumulée, pas une par Cheer (overlay/rafale.py)
+            if getattr(self, "_rafale", None) is None:
+                from dantek_bot_twitch.overlay.rafale import RafaleBits
+                self._rafale = RafaleBits(lambda nom, bits, nb: overlay.alerte("bits", nom, nombre=bits, cheers=nb))
+            self._rafale.cheer(str(getattr(chatter, "id", "") or name), getattr(chatter, "display_name", None) or name,
+                               int(getattr(cheer, "bits", 0)))
 
         vid = str(getattr(chatter, "id", "") or "")
         channel_id = self._resolve_broadcaster_id(payload) or ""

@@ -10,10 +10,15 @@ from dantek_bot_twitch.voix import commandes_orales as co
 
 
 def test_reconnue_a_la_voix():
-    for t in ("Lance la pub.", "Tekia, lance la pub s'il te plaît", "pub", "Mets la pub maintenant"):
+    for t in ("Lance la pub.", "Tekia, lance la pub s'il te plaît", "pub", "Mets la pub maintenant",
+              # 17/12 : ce que Whisper a écrit en live
+              "Poubelle.", "Elle lance la pub", "Tekia, poubelle", "Lance la poubelle"):
         d = co.reconnaitre(t)
         assert d is not None and d.commande == "pub", t
-    for t in ("La pub tombe quand ?", "pas de pub", "c'est quoi cette pub ?"):
+    for t in ("La pub tombe quand ?", "pas de pub", "c'est quoi cette pub ?",
+              # 17/12 (un viewer) : « poubelle » dans une conversation ne lance jamais rien
+              "Vide la poubelle", "Sors la poubelle stp", "La poubelle est pleine", "Pas la poubelle",
+              "Elle est où la poubelle ?"):
         d = co.reconnaitre(t)
         assert d is None or d.commande != "pub", t
 
@@ -52,3 +57,36 @@ async def test_hors_live():
     p, envoyes = _pubs(live=False)
     ok, phrase = await p.maintenant()
     assert not ok and envoyes == []
+
+
+def _avec_pub_dans(p, secondes, rafale):
+    """18/12 : pub automatique dans N secondes ; rafale = un viewer enchaîne les Cheer."""
+    repousses = []
+
+    async def planning():
+        return {"next_ad_at": str(int(time.time() + secondes))}
+
+    async def repousser():
+        repousses.append(1)
+        return True, "reports restants : 2"
+
+    p.planning, p.repousser, p.avance, p.prevenu = planning, repousser, 300, None
+    p.bot.commandes = SimpleNamespace(_rafale=SimpleNamespace(groupes={"1": object()} if rafale else {}))
+    return repousses
+
+
+def test_pub_repoussee_pendant_une_rafale_de_cheer():
+    import asyncio
+    p, envoyes = _pubs()
+    repousses = _avec_pub_dans(p, 90, rafale=True)
+    assert asyncio.run(p.verifier()) == "repoussee" and repousses == [1] and envoyes == []
+
+
+def test_pub_pas_repoussee_sans_rafale_ni_trop_tot():
+    import asyncio
+    p, envoyes = _pubs()
+    repousses = _avec_pub_dans(p, 90, rafale=False)
+    assert asyncio.run(p.verifier()) == "prevenu" and repousses == []
+    p, envoyes = _pubs()
+    repousses = _avec_pub_dans(p, 250, rafale=True)   # encore loin : on prévient seulement
+    assert asyncio.run(p.verifier()) == "prevenu" and repousses == []
