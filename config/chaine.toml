@@ -48,10 +48,28 @@ fait_hors_jeu = "Série solo du mardi et du jeudi : {jeu}."
 # Au démarrage, le bot lit la liste réelle des emotes sur Twitch et signale celles qui n'ont pas de sens ici
 # (une emote sans sens n'est pas donnée au modèle).
 [emotes]
-dantekfHi = "salutations"
-dantekfLove = "amour, affection"
-dantekfLOL = "rire"
+# Mis à jour le 18/12 (refonte des émotes : visage de DanTek). dantekfHi et l'ancienne dantekfLOL n'existent plus.
+dantekfSalut = "salut, coucou"
+dantekfGG = "bravo, victoire"
+dantekfRaid = "raid"
 dantekfOK = "d'accord, validé"
+dantekfMdr = "fou rire"
+dantekfLol = "je plaisante, rire complice"
+dantekfLove = "amour, affection"
+dantekfCoeur = "amour, merci du fond du cœur"
+dantekfTriste = "tristesse"
+dantekfHype = "hype, excitation"
+dantekfRage = "colère, rage"
+dantekfBien = "c'est bien, pouce levé"
+dantekfMoqueur = "se moquer gentiment"
+dantekfLunettes = "classe, clin d'œil"
+dantekfFacepalm = "consternation, facepalm"
+dantekfDanse = "danse, fête"
+dantekfApplaudit = "applaudissements"
+dantekfThinking = "réflexion, je réfléchis"
+dantekfNotLikeThis = "désespoir, pas comme ça"
+dantekfBlush = "gêne, rougir"
+dantekfOMG = "choc, oh mon dieu"
 
 # Fiches de catégories écrites à la main (sinon le bloc ne contient que « Catégorie : … »).
 # La description peut rester en anglais ; elle est tronquée à 150 tokens.
