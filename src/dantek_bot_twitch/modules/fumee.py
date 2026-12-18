@@ -7,11 +7,16 @@ DanTek (06/12) : la récompense de points « Fais chauffer la tête de DanTek »
 tableau de bord Twitch), sans texte à saisir ; remboursée si aucune source FUMEE n'est ouverte.
 Essai sans points : /overlay/test?genre=fumee (machines de ADMIN_IPS).
 Réglages (.env) : FUMEE=0 pour couper la récompense ; FUMEE_TITRE, FUMEE_COUT=500, FUMEE_COOLDOWN=120 (secondes).
+
+18/12 (17/12 : fumée ratée, DanTek veut rembourser, « Consulter les demandes » vide) : l'échange n'est plus validé
+tout de suite. Il reste « en attente » FUMEE_VALIDATION secondes (600 par défaut) : remboursable depuis le tableau de
+bord Twitch, ou par !rembourse (streamer et modos : la dernière fumée en attente). Puis le bot le valide.
 """
 
 import asyncio
 import logging
 import os
+import time
 
 import aiohttp
 
@@ -40,6 +45,8 @@ class RecompenseFumee:
         self.corps = definition()
         self.reward_id: str | None = None
         self._taches: set[asyncio.Task] = set()
+        self.validation = int(os.getenv("FUMEE_VALIDATION", "600"))
+        self.en_attente: list[tuple[float, str, object]] = []   # (heure, viewer, échange) pas encore validés
 
     def _headers(self):
         token = (self.bot.token_store.get("streamer") or {}).get("access_token")
@@ -105,7 +112,30 @@ class RecompenseFumee:
                 await p.refund(token_for=owner)
                 return
             overlay.fumee(nom)
-            await p.fulfill(token_for=owner)
-            LOGGER.info("Fumée déclenchée par %s (points).", nom)
+            LOGGER.info("Fumée déclenchée par %s (points), validée dans %d s sauf remboursement.", nom,
+                        self.validation)
         except Exception as exc:
             LOGGER.warning("Fumée de %s : %s", nom, exc)
+            return
+        entree = (time.monotonic(), nom, p)
+        self.en_attente.append(entree)
+        await asyncio.sleep(self.validation)
+        if entree in self.en_attente:   # pas remboursée entre-temps
+            self.en_attente.remove(entree)
+            try:
+                await p.fulfill(token_for=owner)
+            except Exception as exc:   # déjà remboursée depuis le tableau de bord Twitch : sans gravité
+                LOGGER.info("Fumée de %s : validation impossible (%s).", nom, exc)
+
+    async def rembourser_derniere(self) -> str:
+        """!rembourse : rend les points de la dernière fumée encore en attente. Phrase pour le chat."""
+        if not self.en_attente:
+            return "Aucune fumée à rembourser (après 10 minutes, l'échange est validé)."
+        _, nom, p = self.en_attente.pop()
+        try:
+            await p.refund(token_for=self.bot.config.owner_id)
+        except Exception as exc:
+            LOGGER.warning("Remboursement de la fumée de %s : %s", nom, exc)
+            return f"Je n'ai pas pu rembourser {nom} : déjà remboursé ou validé sur Twitch ?"
+        LOGGER.info("Fumée de %s remboursée (!rembourse).", nom)
+        return f"@{nom} fumée ratée, tes points sont remboursés."

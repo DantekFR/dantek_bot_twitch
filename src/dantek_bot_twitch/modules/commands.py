@@ -631,6 +631,18 @@ class ChatCommands(commands.Component):
         if not ok:
             await ctx.reply(phrase)
 
+    @commands.command(name="rembourse")
+    async def cmd_rembourse(self, ctx: commands.Context) -> None:
+        """Rend les points de la dernière fumée encore en attente (streamer et modos ; modules/fumee.py, 18/12)."""
+        roles, _ = self._roles(ctx.chatter)
+        fumee = getattr(self.bot, "fumee", None)
+        if not roles & {"broadcaster", "moderator"}:
+            return
+        if fumee is None:
+            await ctx.reply("La récompense fumée est coupée.")
+            return
+        await ctx.reply(await fumee.rembourser_derniere())
+
     @commands.command(name="sondage")
     async def cmd_sondage(self, ctx: commands.Context, *, texte: str = "") -> None:
         """!sondage Question ? | choix 1 | choix 2 | 2 min ; !sondage fin ; !sondage annule (streamer et modos ;

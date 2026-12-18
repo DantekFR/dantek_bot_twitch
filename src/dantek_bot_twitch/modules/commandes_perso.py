@@ -34,7 +34,7 @@ LIEN = re.compile(r"(https?://|www\.|\b[\w-]+\.(com|fr|net|org|gg|tv|io|ly|me|xy
 # marchent aussi à la voix (voix/commandes_orales.py)
 RESERVEES = {"prediction", "prédiction", "prono", "pub", "correction", "corrige", "vote", "classement", "test", "discord", "love", "commandes", "commande", "accepte", "refuse", "mod", "ban", "sondage",
              "help", "aide", "so", "shoutout", "uptime", "followage", "title", "game", "planning", "raid",
-             "redonnelargent", "anniv", "anniversaire"}
+             "redonnelargent", "anniv", "anniversaire", "rembourse"}
 
 
 def analyser(saisie: str) -> tuple[str, str] | str:
