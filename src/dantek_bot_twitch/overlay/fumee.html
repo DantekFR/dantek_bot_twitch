@@ -8,7 +8,10 @@
      = l'image de la caméra rognée (1320x880), les 700 px du haut = la place pour que la fumée monte.
      Joue seulement quand le bot envoie « fumee » (récompense de points « Fais chauffer la tête de DanTek »), 10 s.
      Pendant ce temps elle suit la tête : outils/fumee/suivi_tete.py sur le PC d'OBS (http://127.0.0.1:8791/tete).
-     ?style=volutes (choisi par DanTek le 06/12) | surchauffe | vapeur   ?duree=10 (s)
+     ?style=cocotte (18/12, DanTek : « trop discrète » → nuage gris foncé épais comme l'icône de la récompense)
+     | volutes (06/12) | surchauffe | vapeur   ?duree=10 (s)
+     18/12 : la tête de DanTek rougit pendant la fumée (masque du détourage envoyé par suivi_tete.py) ;
+     ?rouge=0 : sans ; ?rouge=essai : tête simulée par une ellipse (essais sans caméra)
      ?tete=0.5,0.15 : position fixe (essais)   ?suivi=0 : sans suivi   ?auto=1 : joue au chargement (essais) */
   html, body { margin: 0; width: 1320px; height: 1580px; overflow: hidden; background: transparent; }
   canvas { display: block; }
@@ -20,7 +23,7 @@
 <script>
 (() => {
   const P = new URLSearchParams(location.search);
-  const STYLE = P.get("style") || "volutes";
+  const STYLE = P.get("style") || "cocotte";
   const DUREE = Math.max(3, +(P.get("duree") || 10));       // durée totale : la dernière volute s'efface à DUREE
   const W = 1320, MARGE = 700, CAM_H = 880, H = MARGE + CAM_H;
   const SUIVI = P.get("suivi") === "0" ? null : (P.get("suivi") || "http://127.0.0.1:8791/tete");
@@ -59,6 +62,10 @@
     surchauffe: { couleurs: ["62,62,66", "95,94,98", "128,126,130"], dur: 1.3, debit: 45, saccade: 0,
                   vitesse: [140, 190], ecart: 0.22, taille: [22, 36], croissance: 7, vie: [2.8, 3.6],
                   tourbillon: 55, alpha: 0.6, montee: 45 },
+    // 18/12 : gros nuage gris foncé qui bouillonne au-dessus de la tête (icône « Fais chauffer la tête de DanTek »)
+    cocotte:    { couleurs: ["58,58,62", "82,81,86", "110,108,114"], dur: 1.8, debit: 85, saccade: 0,
+                  vitesse: [180, 250], ecart: 0.42, taille: [52, 80], croissance: 6.5, vie: [2.6, 3.4],
+                  tourbillon: 60, alpha: 0.85, montee: 55 },
     // volutes fines et lentes, plus réalistes
     volutes:    { couleurs: ["228,231,235", "205,209,215"], dur: 1.0, debit: 28, saccade: 0,
                   vitesse: [100, 130], ecart: 0.08, taille: [12, 20], croissance: 9, vie: [3.6, 4.6],
@@ -89,9 +96,43 @@
       const ac = new AbortController(); setTimeout(() => ac.abort(), 600);
       const r = await (await fetch(SUIVI, { signal: ac.signal, cache: "no-store" })).json();
       if (r.ok) tete = [r.x, r.y];
+      if (r.ok && r.masque) masqueRecu(r.masque, r.mw, r.mh);
     } catch (e) { /* suivi absent : position par défaut */ }
     attente = false;
   }
+  // --- tête qui rougit (18/12) : calque rouge translucide sur le détourage, fort sur le visage, nul sous le menton ---
+  const ROUGE = P.get("rouge") !== "0";
+  const calque = document.createElement("canvas"), cq = calque.getContext("2d");
+  let masqueOk = false;
+  function masqueRecu(b64, mw, mh) {
+    const o = atob(b64);
+    if (o.length !== mw * mh) return;
+    if (calque.width !== mw || calque.height !== mh) { calque.width = mw; calque.height = mh; }
+    const img = cq.createImageData(mw, mh), d = img.data;
+    const yt = tete[1] * mh, hv = 0.42 * mh;          // du haut du crâne jusqu'au menton ≈ 42 % de l'image
+    for (let y = 0; y < mh; y++) {
+      const u = (y - yt) / hv, k = u < -0.05 ? 0 : u < 0.75 ? 1 : Math.max(0, 1 - (u - 0.75) / 0.35);
+      for (let x = 0; x < mw; x++) {
+        const i = (y * mw + x) * 4;
+        d[i] = 235; d[i + 1] = 28; d[i + 2] = 18; d[i + 3] = o.charCodeAt(y * mw + x) * k;
+      }
+    }
+    cq.putImageData(img, 0, 0);
+    masqueOk = true;
+  }
+  if (P.get("rouge") === "essai") {   // tête simulée : ellipse sous tete
+    calque.width = 192; calque.height = 128;
+    cq.fillStyle = "rgb(235,28,18)"; cq.filter = "blur(4px)";
+    cq.beginPath(); cq.ellipse(tete[0] * 192, (tete[1] + 0.2) * 128, 22, 30, 0, 0, Math.PI * 2); cq.fill();
+    masqueOk = true;
+  }
+  // intensité : monte en 1,5 s, palpite un peu (la tête chauffe), redescend sur les 2 dernières secondes
+  function forceRouge(t) {
+    if (t <= 0 || t >= DUREE) return 0;
+    const k = Math.min(1, t / 1.5) * Math.min(1, (DUREE - t) / 2);
+    return 0.62 * k * (0.88 + 0.12 * Math.sin(t * 7));
+  }
+
   let fil = null;
   function jouer() {
     actif = true; debut = null; emission = 0; prochaineSaccade = 0;
@@ -119,6 +160,12 @@
       } else if (!particules.length || ecoule > DUREE + 0.5) { actif = false; particules = []; }
     }
     ctx.clearRect(0, 0, W, H);
+    if (ROUGE && masqueOk && actif) {   // sous la fumée
+      ctx.globalAlpha = forceRouge(ecoule);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(calque, 0, MARGE, W, CAM_H);
+      ctx.globalAlpha = 1;
+    }
     particules = particules.filter(p => (p.t += dt) < p.vie);
     for (const p of particules) {
       const u = p.t / p.vie;

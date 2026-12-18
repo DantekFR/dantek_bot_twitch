@@ -30,6 +30,15 @@
   LiaisonCommune_creer(avecFumee ? "fumee" : "");
 
   const cadres = {};   // nom de l'élément → iframe
+  // 18/12 : position de la caméra par scène, envoyée en direct par outils/perf/obs_avant_live.lua (dtCamera).
+  // La fumée suit la caméra quand DanTek la déplace dans OBS (17/12 : fumée partie à l'ancienne place).
+  const CAM = {};
+  const MARGE_FUMEE = 700;   // fumee.html : 700 px de place au-dessus de l'image de la caméra (1320x880)
+  function place(scene, e) {
+    const c = CAM[scene];
+    if (!c || !ELEMENTS[e.nom] || !ELEMENTS[e.nom].fumee) return e;
+    return { x: c.x, y: c.y - MARGE_FUMEE * c.sy, sx: c.sx, sy: c.sy };
+  }
   let actuelle = null;
 
   function cadre(nom) {
@@ -56,7 +65,8 @@
       // « relancer à l'activation » d'OBS : l'élément repart de zéro quand il apparaît (pas s'il était déjà là)
       if (ELEMENTS[e.nom].relancer && !avant.has(e.nom) && f.dataset.vu) f.src = ELEMENTS[e.nom].url;
       f.dataset.vu = "1";
-      f.style.transform = `translate(${e.x}px, ${e.y}px) scale(${e.sx}, ${e.sy})`;
+      const p = place(scene, e);
+      f.style.transform = `translate(${p.x}px, ${p.y}px) scale(${p.sx}, ${p.sy})`;
       f.style.zIndex = String(i + 1);
       f.classList.remove("cache");
     });
@@ -78,20 +88,35 @@
 
   // changement de scène : on attend le point de coupe du stinger (la source est la même dans les deux scènes : sans
   // ça, la nouvelle disposition se verrait sur l'ancienne scène avant que le stinger la cache)
-  let debutTransition = 0, minuterie = null;
+  let debutTransition = 0, minuterie = null, cible = null;
   const signaler = nom => fetch("/overlay/scene", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ nom }) }).catch(() => {});   // le bot lance la pub sur la scène de pause (modules/pubs.py)
   function changer(nom, immediat) {
-    if (!nom || nom === actuelle) return;
+    if (!nom || nom === actuelle || (nom === cible && !immediat)) return;   // déjà prévue (début de transition)
     const attente = immediat ? 0 : Math.max(0, BASCULE - (Date.now() - (debutTransition || Date.now())));
     debutTransition = 0;
     clearTimeout(minuterie);
-    minuterie = setTimeout(() => appliquer(nom), attente);
+    cible = nom;
+    minuterie = setTimeout(() => { cible = null; appliquer(nom); }, attente);
   }
 
   if (P.get("scene")) changer(P.get("scene"), true);
   else if (window.obsstudio) {
-    addEventListener("obsTransitionStarted", () => { debutTransition = Date.now(); });
+    // 16/12/2026 : OBS 33 n'envoie obsSceneChanged qu'à la FIN de la transition (l'ancienne disposition restait
+    // ~0,6 s sur la nouvelle scène après le stinger) et n'a pas d'obsTransitionStarted. Le script OBS
+    // outils/perf/obs_avant_live.lua envoie dtTransitionDebut {name} dès le DÉBUT : on bascule au point de coupe.
+    // obsSceneChanged reste en secours (script absent) et sert toujours à signaler la scène au bot.
+    addEventListener("dtCamera", e => {
+      const d = e.detail || {};
+      if (!d.scene || ![d.x, d.y, d.sx, d.sy].every(Number.isFinite)) return;
+      const avant = JSON.stringify(CAM[d.scene] || null);
+      CAM[d.scene] = { x: d.x, y: d.y, sx: d.sx, sy: d.sy };
+      if (d.scene === actuelle && avant !== JSON.stringify(CAM[d.scene])) appliquer(actuelle);
+    });
+    addEventListener("dtTransitionDebut", e => {
+      const nom = e.detail && e.detail.name;
+      if (nom) { debutTransition = Date.now(); changer(nom, false); }
+    });
     addEventListener("obsSceneChanged", e => {
       const nom = e.detail && e.detail.name;
       if (nom) { signaler(nom); changer(nom, false); }
