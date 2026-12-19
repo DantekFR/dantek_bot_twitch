@@ -276,6 +276,7 @@ class ChatCommands(commands.Component):
         self._storage_call("log_chat_message_v1", None, channel_id, vid, display, text, roles, months, False)
 
         if not mentioned or not channel_id:
+            repondeur.prechauffer(channel_id)   # prompt v2 : début du prompt mis en cache pendant le calme
             return
         answer = await repondeur.ask(messages) if messages else None
         if not answer:

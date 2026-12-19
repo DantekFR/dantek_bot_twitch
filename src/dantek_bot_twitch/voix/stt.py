@@ -16,7 +16,13 @@ LOGGER = logging.getLogger("STT")
 class Stt(Protocol):
     nom: str
 
-    async def transcrire(self, wav: bytes) -> tuple[str, float]: ...
+    async def transcrire(self, wav: bytes, vocabulaire: str = "") -> tuple[str, float]: ...
+
+
+# Vocabulaire de la chaîne donné à la transcription (19/12 : « Restrover », « Goldita », « tecosse » : des noms
+# propres déformés). Whisper le reçoit comme « prompt » (texte qui précède l'audio : il en reprend l'orthographe),
+# Gemma dans sa consigne. Court : Whisper ne garde que ~220 tokens de prompt.
+VOCABULAIRE_MAX = 600  # caractères
 
 
 class SttWhisper:
@@ -28,9 +34,11 @@ class SttWhisper:
         self.url = url.rstrip("/")
         self.langue = langue
 
-    async def transcrire(self, wav: bytes) -> tuple[str, float]:
+    async def transcrire(self, wav: bytes, vocabulaire: str = "") -> tuple[str, float]:
         t = time.time()
         form = aiohttp.FormData()
+        if vocabulaire:
+            form.add_field("prompt", vocabulaire[:VOCABULAIRE_MAX])
         form.add_field("file", wav, filename="prise.wav", content_type="audio/wav")
         form.add_field("response_format", "json")
         form.add_field("temperature", "0")
@@ -52,11 +60,14 @@ class SttGemma:
         self.url = url.rstrip("/")
         self.model = model
 
-    async def transcrire(self, wav: bytes) -> tuple[str, float]:
+    async def transcrire(self, wav: bytes, vocabulaire: str = "") -> tuple[str, float]:
         t = time.time()
+        consigne = self.CONSIGNE
+        if vocabulaire:
+            consigne += f" Noms propres possibles : {vocabulaire[:VOCABULAIRE_MAX]}"
         payload = {"model": self.model, "stream": False, "think": False, "keep_alive": -1,
                    "options": {"temperature": 0, "num_predict": 120},
-                   "messages": [{"role": "user", "content": self.CONSIGNE,
+                   "messages": [{"role": "user", "content": consigne,
                                  "images": [base64.b64encode(wav).decode()]}]}
         async with aiohttp.ClientSession() as session:
             async with session.post(f"{self.url}/api/chat", json=payload, timeout=aiohttp.ClientTimeout(total=30)) as r:

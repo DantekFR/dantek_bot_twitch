@@ -163,11 +163,36 @@ class Oral:
             overlay.parle(texte, len(stereo) / (48000 * 2 * 2), **contexte)
         await self.emetteur.envoyer(stereo, 48000, 2)
 
+    # Mots de la chaîne que la transcription doit écrire correctement (en plus des viewers du live et des surnoms)
+    VOCABULAIRE_FIXE = ["DanTek", "Tekia", "DanTekos", "Rust", "Rustlings", "stream kit", "chat_terminal", "OBS",
+                        "Twitch", "Discord", "Steam Deck", "Crimson Desert", "Baldur's Gate 3", "Path of Exile 2",
+                        "Wardogs", "Zelephs"]
+
+    def vocabulaire(self) -> str:
+        """Phrase de vocabulaire pour la transcription : mots de la chaîne, viewers vus dans ce live, surnoms."""
+        mots = list(self.VOCABULAIRE_FIXE)
+        try:
+            rep = getattr(self.bot, "repondeur", None)
+            if rep is not None:
+                mots += list(rep.chaine.surnoms.keys())
+            live = getattr(self.bot, "live", None)
+            depuis = int(live.started_at.timestamp()) if live is not None and live.started_at else int(time.time()) - 3600
+            owner = str(getattr(self.bot.config, "owner_id", "") or "")
+            mots += [nom for _, nom in self.bot.storage.viewers_connus(owner, depuis)][:40]
+        except Exception as exc:
+            LOGGER.debug("Vocabulaire de transcription : %s", exc)
+        vus, out = set(), []
+        for m in mots:
+            if m and m.casefold() not in vus:
+                vus.add(m.casefold())
+                out.append(m)
+        return "Live Twitch de DanTek. " + ", ".join(out) + "."
+
     async def echange(self, wav16k: bytes, duree: float, commande: bool = False) -> dict:
         """Une demande orale complète ; renvoie les temps mesurés (aussi utilisé par scripts/essai_voix.py).
         commande=True : touche des commandes (Alt+C), la phrase ne part jamais à l'IA."""
         t0 = time.time()
-        texte, t_stt = await self.stt.transcrire(wav16k)
+        texte, t_stt = await self.stt.transcrire(wav16k, self.vocabulaire())
         if texte and HALLUCINATIONS.search(texte):
             LOGGER.info("Hallucination de Whisper ignorée : « %s »", texte)
             texte = ""

@@ -142,7 +142,7 @@ def test_touche_des_commandes_passe_par_la_prediction():
     o = oral.Oral(bot, oral.ConfigVoix())
     entendu = ["Prédiction : il survit ? Oui ou non"]
 
-    async def transcrire(wav):
+    async def transcrire(wav, vocabulaire=""):
         return entendu.pop(0), 0.1
 
     async def parler(texte, affiche=None, **k):

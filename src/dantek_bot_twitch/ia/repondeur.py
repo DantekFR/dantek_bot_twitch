@@ -1,4 +1,4 @@
-"""Réponses de l'IA au format prompt v1 (le format sur lequel le modèle a été entraîné).
+"""Réponses de l'IA au format prompt v1 ou v2 (IA_PROMPT ; v2 = rangé pour le cache du serveur, plus rapide).
 
 Construit les blocs à partir de config/chaine.toml, du contexte du live (Twitch) et de la base du bot,
 applique les plafonds en tokens, neutralise les jetons de contrôle écrits par les viewers, puis appelle Ollama.
@@ -15,9 +15,8 @@ import aiohttp
 from dantek_bot_twitch.ia.chaine import (
     DESCRIPTION_MAX_TOKENS, ConfigChaine, LiveContext, truncate_tokens,
 )
-from dantek_bot_twitch.ia.prompt_v1 import (
-    ChatMessage, PromptInputs, ViewerProfile, apply_limits, build_messages, format_status, to_paris,
-)
+from dantek_bot_twitch.ia import prompt_v1, prompt_v2
+from dantek_bot_twitch.ia.prompt_v1 import format_status, to_paris
 
 LOGGER = logging.getLogger("IA")
 
@@ -31,6 +30,15 @@ BOT_REPLY_WINDOW = timedelta(minutes=5)
 FOLLOW_TTL_FOLLOWER = 24 * 3600        # cache de la date de follow
 FOLLOW_TTL_NON_FOLLOWER = 3600         # un non-follower peut follow pendant le live
 OLLAMA_OPTIONS = {"num_predict": 150, "num_ctx": 4096}  # mêmes réglages que l'éval
+# v2 : une phrase le plus souvent. 80 tokens suffisent ; si le plafond coupe la réponse, on la ramène à sa
+# dernière phrase complète (couper_phrase).
+OLLAMA_OPTIONS_V2 = {"num_predict": 80, "num_ctx": 4096}
+# v2 : l'historique part du début du live (point fixe, pour le cache) ; ce plafond ne coupe que les lives énormes.
+HISTORY_MAX_ROWS_V2 = 3000
+# Préchauffage (v2) : quelques secondes après le dernier message du chat, le bot envoie au serveur le début du
+# prompt (règles + historique) pour qu'il soit déjà en cache quand quelqu'un mentionne l'IA.
+PRECHAUFFE_DELAI = 4.0      # s de calme après le dernier message
+PRECHAUFFE_ECART = 20.0     # s minimum entre deux préchauffages
 # Réponse identique à une réponse du bot déjà dans l'historique (« encore un stp » du 04/12) : une seule nouvelle
 # tentative, avec un peu de hasard. La température 0 donne sinon toujours la même phrase.
 TEMPERATURE_REPRISE = 0.8
@@ -56,6 +64,12 @@ def neutralize(text: str) -> str:
 
 def roles_label(roles: set[str], sub_months: int = 0) -> str:
     return format_status(set(roles), sub_months)
+
+
+def couper_phrase(text: str) -> str:
+    """Réponse coupée par le plafond de tokens : on garde jusqu'à la dernière phrase complète (s'il y en a une)."""
+    m = list(re.finditer(r"[.!?…](?=\s|$)", text))
+    return text[:m[-1].end()].strip() if m and m[-1].end() >= 20 else text
 
 
 def clean_answer(raw: str, bot_name: str) -> str:
@@ -101,7 +115,13 @@ class Auteur:
 
 
 class RepondeurV1:
-    def __init__(self, bot, chaine: ConfigChaine, count_tokens, *, url: str, model: str, temperature: float = 0.0):
+    def __init__(self, bot, chaine: ConfigChaine, count_tokens, *, url: str, model: str, temperature: float = 0.0,
+                 version: str = "v1"):
+        self.version = version
+        self.p = prompt_v2 if version == "v2" else prompt_v1
+        self._prechauffe_tache = None
+        self._prechauffe_dernier = 0.0
+        self._occupe = False
         self.bot = bot
         self.chaine = chaine
         self.count = count_tokens
@@ -159,14 +179,14 @@ class RepondeurV1:
         return to_paris(datetime.fromtimestamp(ts, timezone.utc)).date() if ts else None
 
     async def _profile(self, viewer_id: str, name: str, roles: set[str], sub_months: int,
-                       live: LiveContext, now: datetime) -> ViewerProfile | None:
+                       live: LiveContext, now: datetime):
         """Profil d'un follower ; un non-follower (et le streamer lui-même) n'a pas de profil."""
         if "broadcaster" in roles:
             return None
         followed = await self._followed_at(viewer_id)
         if followed is None:
             return None
-        return ViewerProfile(
+        return self.p.ViewerProfile(
             name=name,
             status=roles_label(roles | {"follower"}, sub_months),
             followed_at=followed,
@@ -179,23 +199,39 @@ class RepondeurV1:
         texte = " ".join((self.bot.storage.get_viewer_facts(viewer_id) or "").split())
         return neutralize(texte)[:RESUME_MAX_CHARS]
 
-    def _history(self, channel_id: str, live: LiveContext, now: datetime, author: str = "") -> list[ChatMessage]:
-        since = live.started_at or (now - HISTORY_OFFLINE)
-        rows = self.bot.storage.history_rows(channel_id, int(since.timestamp()), HISTORY_MAX_ROWS)
-        out = []
+    def _history(self, channel_id: str, live: LiveContext, now: datetime, author: str = ""):
+        """v1 : liste des messages. v2 : (historique sans les réponses « @pseudo » du bot, réponses récentes à l'auteur)."""
+        if self.version != "v2":
+            since = live.started_at or (now - HISTORY_OFFLINE)
+            rows = self.bot.storage.history_rows(channel_id, int(since.timestamp()), HISTORY_MAX_ROWS)
+            return [self._ligne(r) for r in rows
+                    if not (r["is_bot"] and not keep_bot_reply(r["text"] or "", r["created_at"], author, now))]
+        # v2 : point de départ FIXE (début du live, ou l'heure pile hors live) pour que le début reste en cache
+        if live.started_at:
+            since = live.started_at
+        else:
+            since = (now - HISTORY_OFFLINE).replace(minute=0, second=0, microsecond=0)
+        rows = self.bot.storage.history_rows(channel_id, int(since.timestamp()), HISTORY_MAX_ROWS_V2)
+        histoire, reponses = [], []
         for r in rows:
-            if r["is_bot"] and not keep_bot_reply(r["text"] or "", r["created_at"], author, now):
+            texte = (r["text"] or "").strip()
+            if r["is_bot"] and texte.startswith("@"):
+                if keep_bot_reply(texte, r["created_at"], author, now):
+                    reponses.append(self._ligne(r))
                 continue
-            roles = {"bot"} if r["is_bot"] else set(filter(None, (r["roles"] or "").split(",")))
-            out.append(ChatMessage(
-                author=r["viewer"] or "viewer",
-                status=roles_label(roles, r["sub_months"] or 0),
-                text=neutralize(r["text"] or ""),
-                sent_at=datetime.fromtimestamp(r["created_at"], timezone.utc),
-            ))
-        return out
+            histoire.append(self._ligne(r))
+        return histoire, reponses
 
-    async def build_inputs(self, auteur: Auteur, message: str, channel_id: str) -> PromptInputs:
+    def _ligne(self, r):
+        roles = {"bot"} if r["is_bot"] else set(filter(None, (r["roles"] or "").split(",")))
+        return self.p.ChatMessage(
+            author=r["viewer"] or "viewer",
+            status=roles_label(roles, r["sub_months"] or 0),
+            text=neutralize(r["text"] or ""),
+            sent_at=datetime.fromtimestamp(r["created_at"], timezone.utc),
+        )
+
+    async def build_inputs(self, auteur: Auteur, message: str, channel_id: str):
         """À appeler AVANT d'enregistrer le message courant (il ne doit pas être dans l'historique)."""
         live: LiveContext = getattr(self.bot, "live", None) or LiveContext()
         now = datetime.now(timezone.utc)
@@ -245,13 +281,17 @@ class RepondeurV1:
         description = fiche.get("description")
         if description:
             description = truncate_tokens(str(description), DESCRIPTION_MAX_TOKENS, self.count)
-        return PromptInputs(
+        histoire = self._history(channel_id, live, now, auteur.name)
+        extra = {}
+        if self.version == "v2":
+            histoire, extra["replies"] = histoire
+        return self.p.PromptInputs(
             bot_name=self.chaine.bot_name,
             facts=self.chaine.faits_du_live(live.category if live.started_at else None),
             emotes=self.chaine.emotes,
             now=now,
             profiles=profiles,
-            history=self._history(channel_id, live, now, auteur.name),
+            history=histoire,
             author=auteur.name,
             message=neutralize(message),
             category=live.category if live.started_at else None,
@@ -259,10 +299,67 @@ class RepondeurV1:
             description=description or None,
             stream_start=live.started_at,
             title=live.title,
+            **extra,
         )
 
-    def messages(self, inputs: PromptInputs) -> list[dict]:
-        return build_messages(apply_limits(inputs, self.count))
+    def messages(self, inputs) -> list[dict]:
+        return self.p.build_messages(self.p.apply_limits(inputs, self.count))
+
+    # --- Préchauffage du cache (v2) ---
+
+    def prechauffer(self, channel_id: str) -> None:
+        """À appeler à chaque message du chat : quelques secondes de calme plus tard, envoie au serveur le début du
+        prompt (règles, faits, emotes, catégorie, historique) pour qu'il soit en cache à la prochaine mention."""
+        if self.version != "v2" or not channel_id:
+            return
+        import asyncio
+
+        if self._prechauffe_tache is not None and not self._prechauffe_tache.done():
+            self._prechauffe_tache.cancel()
+        try:
+            self._prechauffe_tache = asyncio.get_running_loop().create_task(self._prechauffer_apres(channel_id))
+        except RuntimeError:  # pas de boucle (tests synchrones)
+            self._prechauffe_tache = None
+
+    def messages_prechauffe(self, channel_id: str) -> list[dict]:
+        """Le début commun à toutes les questions : system + historique (sans heure, profils ni message)."""
+        live = getattr(self.bot, "live", None) or LiveContext()
+        now = datetime.now(timezone.utc)
+        histoire, _ = self._history(channel_id, live, now)
+        fiche = self.chaine.categories.get(live.category or "", {}) if live.category else {}
+        description = fiche.get("description")
+        if description:
+            description = truncate_tokens(str(description), DESCRIPTION_MAX_TOKENS, self.count)
+        inputs = self.p.apply_limits(self.p.PromptInputs(
+            bot_name=self.chaine.bot_name, facts=self.chaine.faits_du_live(live.category if live.started_at else None),
+            emotes=self.chaine.emotes, now=now, profiles=[], history=histoire, author="", message="",
+            category=live.category if live.started_at else None, genres=list(fiche.get("genres") or []) or None,
+            description=description or None, stream_start=live.started_at, title=live.title), self.count)
+        return [{"role": "system", "content": self.p.build_system(inputs)},
+                {"role": "user", "content": self.p.render_history(inputs.history)}]
+
+    async def _prechauffer_apres(self, channel_id: str) -> None:
+        import asyncio
+
+        try:
+            await asyncio.sleep(PRECHAUFFE_DELAI)
+            if time.time() - self._prechauffe_dernier < PRECHAUFFE_ECART or self._occupe:
+                return
+            self._prechauffe_dernier = time.time()
+            payload = {"model": self.model, "messages": self.messages_prechauffe(channel_id), "stream": False,
+                       "keep_alive": -1, "options": {**OLLAMA_OPTIONS_V2, "num_predict": 1, "temperature": 0}}
+            if any(k in self.model.lower() for k in ("qwen", "gemma")):
+                payload["think"] = False
+            t = time.time()
+            async with aiohttp.ClientSession() as session:
+                async with session.post(f"{self.url}/api/chat", json=payload,
+                                        timeout=aiohttp.ClientTimeout(total=40)) as resp:
+                    data = await resp.json() if resp.status == 200 else {}
+            LOGGER.debug("IA : préchauffage %.1f s, %s tokens relus", time.time() - t, data.get("prompt_eval_count"))
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            LOGGER.debug("Préchauffage : %s", exc)
 
     # --- Modèle ---
 
@@ -295,11 +392,15 @@ class RepondeurV1:
             LOGGER.debug("Préchargement du modèle : %s", exc)
 
     async def _ask(self, messages: list[dict], temperature: float) -> str | None:
+        options = OLLAMA_OPTIONS_V2 if self.version == "v2" else OLLAMA_OPTIONS
         payload = {"model": self.model, "messages": messages, "stream": False,
-                   "options": {**OLLAMA_OPTIONS, "temperature": temperature}, "keep_alive": -1}
+                   "options": {**options, "temperature": temperature}, "keep_alive": -1}
         if any(k in self.model.lower() for k in ("qwen", "gemma")):
             payload["think"] = False  # modèles à réflexion : désactivée (comme au banc)
         t = time.time()
+        if self._prechauffe_tache is not None and not self._prechauffe_tache.done():
+            self._prechauffe_tache.cancel()   # une vraie question passe avant le préchauffage
+        self._occupe = True
         try:
             async with aiohttp.ClientSession() as session:
                 async with session.post(f"{self.url}/api/chat", json=payload,
@@ -311,10 +412,16 @@ class RepondeurV1:
         except Exception as exc:
             LOGGER.error("Ollama injoignable : %s", exc)
             return None
+        finally:
+            self._occupe = False
         answer = clean_answer((data.get("message") or {}).get("content", ""), self.chaine.bot_name)
+        if data.get("done_reason") == "length":
+            answer = couper_phrase(answer)
         self.derniere_latence_ms = int((time.time() - t) * 1000)
-        LOGGER.info("IA %s : %.1f s, prompt %s tokens, réponse %s tokens", self.model, time.time() - t,
-                    data.get("prompt_eval_count"), data.get("eval_count"))
+        LOGGER.info("IA %s (prompt %s) : %.1f s, prompt %s tokens relus (%.1f s), réponse %s tokens (%.1f s)",
+                    self.model, self.version, time.time() - t, data.get("prompt_eval_count"),
+                    (data.get("prompt_eval_duration") or 0) / 1e9, data.get("eval_count"),
+                    (data.get("eval_duration") or 0) / 1e9)
         return answer or None
 
     def journaliser(self, channel_id: str, viewer_id: str, viewer: str, source: str, messages: list[dict],

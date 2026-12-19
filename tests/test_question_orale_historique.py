@@ -36,7 +36,7 @@ def test_la_question_precedente_est_dans_l_historique(tmp_path):
     o = oral.Oral(bot, oral.ConfigVoix(chat=False))
     entendu = ["Comment on dit \"reste\" en anglais ?", "Pseudo"]
 
-    async def transcrire(wav):
+    async def transcrire(wav, vocabulaire=""):
         return entendu.pop(0), 0.1
 
     async def dire(texte):

@@ -31,8 +31,8 @@ def load_config() -> Config:
         raise SystemExit(f".env incomplet : {', '.join(missing)}")
 
     ia_prompt = os.getenv("IA_PROMPT", "legacy").strip().lower()
-    if ia_prompt not in ("v1", "legacy"):
-        raise SystemExit(f"IA_PROMPT inconnu : {ia_prompt} (v1 ou legacy)")
+    if ia_prompt not in ("v1", "v2", "legacy"):
+        raise SystemExit(f"IA_PROMPT inconnu : {ia_prompt} (v2, v1 ou legacy)")
 
     return Config(
         twitch_client_id=os.environ["TWITCH_CLIENT_ID"],

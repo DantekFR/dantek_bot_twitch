@@ -429,7 +429,7 @@ def echange_commande(bot, entendu):
     o = oral.Oral(bot, oral.ConfigVoix())
     dits = []
 
-    async def transcrire(wav):
+    async def transcrire(wav, vocabulaire=""):
         return entendu, 0.1
 
     async def parler(texte, affiche=None, **contexte):

@@ -67,14 +67,14 @@ class Bot(commands.AutoBot):
         # IA au format prompt v1 (modèle entraîné) : IA_PROMPT=v1 dans .env
         self.live = LiveContext()
         self.repondeur = None
-        if config.ia_prompt == "v1" and self.storage is not None:
+        if config.ia_prompt in ("v1", "v2") and self.storage is not None:
             count, exact = load_counter(config.data_dir)
             chaine = load_chaine(config.chaine_path)
             for w in check_limits(chaine, count):
                 LOGGER.warning("chaine.toml : %s", w)
             self.repondeur = RepondeurV1(self, chaine, count, url=config.ollama_url, model=config.ollama_model,
-                                         temperature=config.ia_temperature)
-            LOGGER.info("IA prompt v1 : modèle %s, %d faits, %d emotes, tokens %s", config.ollama_model,
+                                         temperature=config.ia_temperature, version=config.ia_prompt)
+            LOGGER.info(f"IA prompt {config.ia_prompt} : " + "modèle %s, %d faits, %d emotes, tokens %s", config.ollama_model,
                         len(chaine.faits), len(chaine.emotes), "exacts" if exact else "estimés")
         else:
             LOGGER.info("IA : ancien prompt (IA_PROMPT=legacy), modèle %s", config.ollama_model)
@@ -423,7 +423,11 @@ class Bot(commands.AutoBot):
                     if sans_sens:
                         LOGGER.warning("Emotes sans sens dans chaine.toml (non données à l'IA) : %s", ", ".join(sans_sens))
                     if inconnues:
-                        LOGGER.warning("Emotes de chaine.toml absentes de la chaîne : %s", ", ".join(inconnues))
+                        # retirées du prompt : une emote qui n existe plus s afficherait en texte (dantekfHi, 16/12)
+                        for c in inconnues:
+                            self.repondeur.chaine.emotes.pop(c, None)
+                        LOGGER.warning("Emotes de chaine.toml absentes de la chaîne (retirées du prompt) : %s",
+                                       ", ".join(inconnues))
             if self.repondeur is not None:
                 await self.repondeur.garder_charge()  # 1re réponse du live sans 13 s de chargement
             # plus fréquent en v1 : le début du live sert au bloc [MAINTENANT]

@@ -32,7 +32,7 @@ def bot_factice(sondages):
 def oral_factice(bot, entendu, dits, cfg=None):
     o = oral.Oral(bot, cfg or oral.ConfigVoix())
 
-    async def transcrire(wav):
+    async def transcrire(wav, vocabulaire=""):
         return entendu.pop(0), 0.1
 
     async def parler(texte, affiche=None, **contexte):

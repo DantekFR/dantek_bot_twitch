@@ -26,7 +26,7 @@ faits = [
 # qu'un projet est fini. Heures avec « vers » : DanTek lance parfois plus tôt ou plus tard. Seulement les lives.
 [planning]
 horaire = "du lundi au vendredi, vers 10 h - 14 h"
-note = "Dernier live lundi 21/12 (le soir : coop Elemency Island). Pause du 22/12 au 10/01, retour le 11/01 au plus tard."
+note = "Dernier live lundi 21/12 (le soir : coop Elemency Island). Pause du 22/12 au 10/01, retour le 11/01 au plus tard. À la rentrée, nouvelle série solo : Baldur's Gate 3, puis Path of Exile 2."
 lives = [
     { jour = "lundi", quoi = "dev en Rust : Rustlings puis le stream kit" },
     { jour = "lundi", heure = "vers 21 h", quoi = "soirée jeux avec Zelephs, un ami streamer" },
@@ -71,6 +71,7 @@ dantekfThinking = "réflexion, je réfléchis"
 dantekfNotLikeThis = "désespoir, pas comme ça"
 dantekfBlush = "gêne, rougir"
 dantekfOMG = "choc, oh mon dieu"
+dantekfPinata = "fête, on célèbre"
 
 # Fiches de catégories écrites à la main (sinon le bloc ne contient que « Catégorie : … »).
 # La description peut rester en anglais ; elle est tronquée à 150 tokens.
