@@ -136,7 +136,17 @@ def clean_answer(raw: str, bot_name: str) -> str:
     text = re.sub(r"<\s*think\s*>.*?<\s*/\s*think\s*>", "", raw or "", flags=re.IGNORECASE | re.DOTALL)
     text = " ".join(text.split())
     text = re.sub(rf"^(?:{re.escape(bot_name)}|Bot|Assistant)\s*:\s*", "", text, flags=re.IGNORECASE)
+    text = nom_tekia(text)
     return text[:450].strip()
+
+
+# Elle s'appelle Tekia (DanTek, 19/12) : « Tek_IA », « Tek-IA », « Tek IA », « TekIA » deviennent « Tekia » ;
+# une mention « @Tek_IA » (le pseudo Twitch) reste telle quelle.
+NOM_ECRIT = re.compile(r"(?<![@\w])tek[\s_\-]?ia(?!\w)", re.IGNORECASE)
+
+
+def nom_tekia(texte: str) -> str:
+    return NOM_ECRIT.sub("Tekia", texte)
 
 
 def _cle_reponse(texte: str) -> str:
