@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from dantek_bot_twitch.ia.chaine import ConfigChaine, LiveContext
-from dantek_bot_twitch.ia.repondeur import Auteur, RepondeurV1, couper_phrase
+from dantek_bot_twitch.ia.repondeur import Auteur, RepondeurV1, couper_phrase, retirer_emotes_inconnues
 from dantek_bot_twitch.ia.tokens import estimate_tokens
 from dantek_bot_twitch.modules.storage import Database
 
@@ -83,3 +83,11 @@ async def test_prechauffe_meme_debut_que_la_vraie_question(bot):
 def test_couper_phrase():
     assert couper_phrase("Rust est un langage sûr. Il est aussi très rapide et on peut") == "Rust est un langage sûr."
     assert couper_phrase("pas de point du tout ici") == "pas de point du tout ici"
+
+
+def test_emotes_inconnues_retirees():
+    em = {"dantekfSalut": "salut", "dantekfLol": "rire"}
+    assert retirer_emotes_inconnues("et le soir les soirées jeux dantekf", em) == "et le soir les soirées jeux"
+    assert retirer_emotes_inconnues("Salut dantekfHi", em) == "Salut"
+    assert retirer_emotes_inconnues("ahah dantekfLOL", em) == "ahah"
+    assert retirer_emotes_inconnues("Salut à tous dantekfSalut", em) == "Salut à tous dantekfSalut"

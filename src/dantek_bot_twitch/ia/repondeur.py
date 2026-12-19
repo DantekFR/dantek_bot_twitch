@@ -5,6 +5,7 @@ applique les plafonds en tokens, neutralise les jetons de contrôle écrits par 
 """
 
 import logging
+import os
 import re
 import time
 from dataclasses import dataclass
@@ -70,6 +71,20 @@ def couper_phrase(text: str) -> str:
     """Réponse coupée par le plafond de tokens : on garde jusqu'à la dernière phrase complète (s'il y en a une)."""
     m = list(re.finditer(r"[.!?…](?=\s|$)", text))
     return text[:m[-1].end()].strip() if m and m[-1].end() >= 20 else text
+
+
+def retirer_emotes_inconnues(text: str, emotes: dict[str, str]) -> str:
+    """Retire les mots qui ressemblent à une emote de la chaîne mais n'en sont pas (« dantekf » seul, « dantekfHi »
+    disparue, mauvaise casse « dantekfLOL ») : sur Twitch, ils s'afficheraient en texte. 19/12 : « … soirées jeux
+    dantekf ». Le préfixe est celui commun aux emotes de la config (« dantekf »)."""
+    codes = list(emotes)
+    if not codes:
+        return text
+    prefixe = os.path.commonprefix(codes)
+    if len(prefixe) < 4:
+        return text
+    mots = [m for m in text.split(" ") if not (m.strip(".,!?;:").startswith(prefixe) and m.strip(".,!?;:") not in emotes)]
+    return " ".join(mots).strip()
 
 
 def clean_answer(raw: str, bot_name: str) -> str:
@@ -417,6 +432,7 @@ class RepondeurV1:
         answer = clean_answer((data.get("message") or {}).get("content", ""), self.chaine.bot_name)
         if data.get("done_reason") == "length":
             answer = couper_phrase(answer)
+        answer = retirer_emotes_inconnues(answer, self.chaine.emotes)
         self.derniere_latence_ms = int((time.time() - t) * 1000)
         LOGGER.info("IA %s (prompt %s) : %.1f s, prompt %s tokens relus (%.1f s), réponse %s tokens (%.1f s)",
                     self.model, self.version, time.time() - t, data.get("prompt_eval_count"),
