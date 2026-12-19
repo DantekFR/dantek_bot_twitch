@@ -245,7 +245,7 @@ class Admin:
         try:
             inputs = await rep.build_inputs(Auteur(owner, nom, {"broadcaster"}), f"@{rep.chaine.bot_name} {question}", owner)
             msgs = rep.messages(inputs)
-            reponse = await rep.ask(msgs)
+            reponse = await rep.ask(msgs, 0)   # le streamer depuis son panneau : priorité maximale
         except Exception as exc:
             LOGGER.warning("Interface : question en erreur (%s)", exc)
             return web.json_response({"erreur": f"IA injoignable ({exc.__class__.__name__})"}, status=502)

@@ -159,7 +159,7 @@ async def test_demander(tmp_path, monkeypatch):
     async def build_inputs(*a):
         return "inputs"
 
-    async def ask(msgs):
+    async def ask(msgs, priorite=2):
         return "Ce soir c'est un live dev."
     rep = SimpleNamespace(chaine=SimpleNamespace(bot_name="Dantekos_Bot"), build_inputs=build_inputs,
                           messages=lambda i: [{"role": "user", "content": "q"}], ask=ask,

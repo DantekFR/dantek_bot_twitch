@@ -40,6 +40,50 @@ HISTORY_MAX_ROWS_V2 = 3000
 # prompt (règles + historique) pour qu'il soit déjà en cache quand quelqu'un mentionne l'IA.
 PRECHAUFFE_DELAI = 4.0      # s de calme après le dernier message
 PRECHAUFFE_ECART = 20.0     # s minimum entre deux préchauffages
+
+# Trois niveaux (19/12, DanTek) : le Deck répond à une question à la fois ; quand plusieurs attendent, l'ordre est
+# oral du streamer > points de chaîne > mention gratuite dans le chat. L'historique, lui, garde TOUT, quel que soit
+# le niveau (questions refusées pendant un rush comprises).
+PRIO_ORAL, PRIO_POINTS, PRIO_CHAT = 0, 1, 2
+
+
+class Guichet:
+    """Une seule question à la fois au modèle ; à l'entrée, la plus prioritaire de celles qui attendent passe."""
+
+    def __init__(self) -> None:
+        self._cond = None
+        self.attente = {PRIO_ORAL: 0, PRIO_POINTS: 0, PRIO_CHAT: 0}
+        self.en_cours: int | None = None
+
+    def _c(self):
+        import asyncio
+
+        if self._cond is None:
+            self._cond = asyncio.Condition()
+        return self._cond
+
+    def chat_en_file(self) -> int:
+        """Questions du chat qui attendent ou sont en cours."""
+        return self.attente[PRIO_CHAT] + (1 if self.en_cours == PRIO_CHAT else 0)
+
+    def occupe(self) -> bool:
+        return self.en_cours is not None or any(self.attente.values())
+
+    async def entrer(self, prio: int) -> None:
+        c = self._c()
+        self.attente[prio] += 1
+        try:
+            async with c:
+                await c.wait_for(lambda: self.en_cours is None and all(self.attente[p] == 0 for p in self.attente if p < prio))
+                self.en_cours = prio
+        finally:
+            self.attente[prio] -= 1
+
+    async def sortir(self) -> None:
+        c = self._c()
+        async with c:
+            self.en_cours = None
+            c.notify_all()
 # Réponse identique à une réponse du bot déjà dans l'historique (« encore un stp » du 04/12) : une seule nouvelle
 # tentative, avec un peu de hasard. La température 0 donne sinon toujours la même phrase.
 TEMPERATURE_REPRISE = 0.8
@@ -137,6 +181,7 @@ class RepondeurV1:
         self._prechauffe_tache = None
         self._prechauffe_dernier = 0.0
         self._occupe = False
+        self.guichet = Guichet()
         self.bot = bot
         self.chaine = chaine
         self.count = count_tokens
@@ -358,7 +403,7 @@ class RepondeurV1:
 
         try:
             await asyncio.sleep(PRECHAUFFE_DELAI)
-            if time.time() - self._prechauffe_dernier < PRECHAUFFE_ECART or self._occupe:
+            if time.time() - self._prechauffe_dernier < PRECHAUFFE_ECART or self._occupe or self.guichet.occupe():
                 return
             self._prechauffe_dernier = time.time()
             payload = {"model": self.model, "messages": self.messages_prechauffe(channel_id), "stream": False,
@@ -378,14 +423,25 @@ class RepondeurV1:
 
     # --- Modèle ---
 
-    async def ask(self, messages: list[dict]) -> str | None:
-        answer = await self._ask(messages, self.temperature)
-        if answer and deja_repondu(answer, messages):
-            LOGGER.info("IA : réponse déjà donnée, nouvelle tentative")
-            autre = await self._ask(messages, TEMPERATURE_REPRISE)
-            if autre and not deja_repondu(autre, messages):
-                return autre
-        return answer
+    async def ask(self, messages: list[dict], priorite: int = PRIO_CHAT) -> str | None:
+        """priorite : PRIO_ORAL (le streamer), PRIO_POINTS (points de chaîne), PRIO_CHAT (mention gratuite)."""
+        await self.guichet.entrer(priorite)
+        try:
+            answer = await self._ask(messages, self.temperature)
+            if answer and deja_repondu(answer, messages):
+                LOGGER.info("IA : réponse déjà donnée, nouvelle tentative")
+                autre = await self._ask(messages, TEMPERATURE_REPRISE)
+                if autre and not deja_repondu(autre, messages):
+                    return autre
+            return answer
+        finally:
+            await self.guichet.sortir()
+
+    def cache_perdu(self, channel_id: str) -> None:
+        """Un autre prompt est passé sur le modèle (modération des points…) : le début du prompt n'est plus en cache,
+        on le remet dès que possible."""
+        self._prechauffe_dernier = 0.0
+        self.prechauffer(channel_id)
 
     async def garder_charge(self) -> None:
         """Recharge le modèle s'il n'est plus en mémoire sur le serveur Ollama (le Deck).

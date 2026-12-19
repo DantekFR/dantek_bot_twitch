@@ -224,7 +224,8 @@ class Oral:
         except Exception as exc:
             LOGGER.warning("Oral : question non gardée dans l'historique (%s)", exc)
         msgs = rep.messages(inputs)
-        reponse = await rep.ask(msgs)
+        from dantek_bot_twitch.ia.repondeur import PRIO_ORAL
+        reponse = await rep.ask(msgs, PRIO_ORAL)
         t_ia = time.time() - t1
         mesures = {"texte": texte, "reponse": reponse, "duree_s": round(duree, 2), "stt_s": round(t_stt, 2),
                    "ia_s": round(t_ia, 2)}
@@ -238,9 +239,13 @@ class Oral:
             if chat is not None:
                 envoi = f"@{nom} {reponse}"
                 envoye = await chat._send_bot_message(envoi, owner)
-                if envoye:
-                    self.bot.storage.log_chat_message_v1(owner, str(self.bot.config.bot_id), rep.chaine.bot_name,
-                                                         envoi, {"bot"}, 0, True)
+        # dite à voix haute : tout le live l'a entendue, elle entre dans l'historique de tous (envoyée dans le chat
+        # ou non). « (à voix haute) » en tête : ce n'est pas une réponse « @pseudo » réservée à l'auteur.
+        try:
+            self.bot.storage.log_chat_message_v1(owner, str(self.bot.config.bot_id), rep.chaine.bot_name,
+                                                 f"(à voix haute) @{nom} {reponse}", {"bot"}, 0, True)
+        except Exception as exc:
+            LOGGER.warning("Oral : réponse non gardée dans l'historique (%s)", exc)
         rep.journaliser(owner, owner, nom, "oral", msgs, reponse, message_id=envoye)
         self._etat("voix", reponse, ia_s=round(t_ia, 1))
         audio, t_tts = await self.tts.dire(texte_pour_la_voix(reponse))

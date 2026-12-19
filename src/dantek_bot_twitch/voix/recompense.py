@@ -155,6 +155,8 @@ class RecompenseVoix:
         except Exception as exc:
             LOGGER.warning("Modération indisponible (%s) : message refusé par prudence.", exc)
             return False
+        finally:
+            rep.cache_perdu(str(self.bot.config.owner_id))   # autre prompt passé sur le modèle
         return verdict.strip().upper().startswith("OUI")
 
     async def _traiter(self):
@@ -186,7 +188,14 @@ class RecompenseVoix:
                 message = f"@{rep.chaine.bot_name} {texte}"
                 inputs = await rep.build_inputs(Auteur(str(p.user.id), nom, roles, months), message, owner)
                 msgs = rep.messages(inputs)
-                reponse = await rep.ask(msgs)
+                # la question payée entre dans l'historique (comme une mention écrite), après le prompt qui y répond
+                try:
+                    self.bot.storage.log_chat_message_v1(owner, str(p.user.id), nom, f"(points de chaîne) {message}",
+                                                         roles, months, False)
+                except Exception as exc:
+                    LOGGER.warning("Points : question non gardée dans l'historique (%s)", exc)
+                from dantek_bot_twitch.ia.repondeur import PRIO_POINTS
+                reponse = await rep.ask(msgs, PRIO_POINTS)
                 if not reponse or not await self.oral.parler(reponse, mode="repondre", auteur=nom, question=texte):
                     LOGGER.warning("Points : pas de réponse ou voix indisponible, remboursement de %s.", nom)
                     await p.refund(token_for=owner)
@@ -196,9 +205,9 @@ class RecompenseVoix:
                 if self.dans_le_chat:
                     envoi = f"@{nom} {reponse}"
                     envoye = await self.bot.commandes._send_bot_message(envoi, owner)
-                    if envoye:
-                        self.bot.storage.log_chat_message_v1(owner, str(self.bot.config.bot_id), rep.chaine.bot_name,
-                                                             envoi, {"bot"}, 0, True)
+                # dite à voix haute : dans l'historique de tous, envoyée dans le chat ou seulement à l'écran
+                self.bot.storage.log_chat_message_v1(owner, str(self.bot.config.bot_id), rep.chaine.bot_name,
+                                                     f"(à voix haute) @{nom} {reponse}", {"bot"}, 0, True)
                 rep.journaliser(owner, str(p.user.id), nom, "points", msgs, reponse,
                                 message_id=envoye if isinstance(envoye, str) else None)
                 await p.fulfill(token_for=owner)

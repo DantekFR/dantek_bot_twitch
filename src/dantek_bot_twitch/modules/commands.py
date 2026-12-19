@@ -67,6 +67,12 @@ class ChatCommands(commands.Component):
         self._pending: set[asyncio.Task] = set()
         # anti-spam par viewer, modos et VIP compris (le streamer n'y est pas soumis)
         self.delai_corrige = Delai(float(os.getenv("CORRIGE_DELAI", "120")))
+        # Mentions gratuites de l'IA (niveau 3) : quand Tekia est déjà occupée, une question par viewer toutes les
+        # IA_DELAI_VIEWER s ; au-delà de IA_FILE_CHAT questions du chat en attente (rush), elle prévient une fois et
+        # laisse passer les suivantes sans répondre. Le message reste dans l'historique dans tous les cas.
+        self.delai_mention = Delai(float(os.getenv("IA_DELAI_VIEWER", "120")))
+        self.file_chat_max = int(os.getenv("IA_FILE_CHAT", "3"))
+        self._rush_prevenu = 0.0
         # derniers messages supprimés et viewers exclus par la modération (échanges jamais publiés)
         self._moderation_messages: dict[str, float] = {}  # identifiant -> heure (time.monotonic)
         self._moderation_viewers: dict[str, float] = {}
@@ -278,7 +284,18 @@ class ChatCommands(commands.Component):
         if not mentioned or not channel_id:
             repondeur.prechauffer(channel_id)   # prompt v2 : début du prompt mis en cache pendant le calme
             return
-        answer = await repondeur.ask(messages) if messages else None
+        if not self._mention_acceptee(repondeur, vid, roles, display):
+            return
+        if repondeur.guichet.chat_en_file() >= self.file_chat_max and "broadcaster" not in roles:
+            LOGGER.info("IA : rush du chat, question de %s laissée sans réponse (gardée dans l'historique)", display)
+            if time.monotonic() - self._rush_prevenu > 90:
+                self._rush_prevenu = time.monotonic()
+                await self._send_bot_message(
+                    "Je suis débordée, je réponds dans l'ordre ! Pour passer devant, utilise tes points de chaîne.",
+                    channel_id)
+            return
+        prio = 0 if "broadcaster" in roles else 2   # le streamer qui écrit passe avant tout le monde
+        answer = await repondeur.ask(messages, prio) if messages else None
         if not answer:
             answer = "Je n'ai rien capté, redemande-moi."
         sent_text = f"@{display} {answer}"
@@ -293,6 +310,17 @@ class ChatCommands(commands.Component):
                 repondeur.journaliser(channel_id, vid, display, "chat", messages, answer, message_id=envoye,
                                       source_message_id=source_id)
                 self._moderation_recente(channel_id, source_id, vid)
+
+    def _mention_acceptee(self, repondeur, vid: str, roles: set[str], display: str) -> bool:
+        """Limite par viewer, seulement quand Tekia est déjà occupée : au calme, on peut discuter librement."""
+        if not repondeur.guichet.occupe():
+            self.delai_mention.essayer(vid, roles)   # compte quand même la question
+            return True
+        ok, _ = self.delai_mention.essayer(vid, roles)
+        if not ok:
+            LOGGER.info("IA : %s a déjà posé une question il y a moins de %.0f s (Tekia occupée)", display,
+                        self.delai_mention.secondes)
+        return ok
 
     def _moderation_recente(self, channel_id: str, message_id: str, viewer_id: str) -> None:
         """Message supprimé, ou auteur exclu, pendant que le bot travaillait (l'événement Twitch est arrivé avant

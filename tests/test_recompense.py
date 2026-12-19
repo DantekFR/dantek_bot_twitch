@@ -29,7 +29,7 @@ def faux_bot(reponse="Salut Moustik !"):
         envoyes.append(t)
         return True
 
-    async def ask(msgs):
+    async def ask(msgs, priorite=2):
         return reponse
 
     async def build_inputs(*a):

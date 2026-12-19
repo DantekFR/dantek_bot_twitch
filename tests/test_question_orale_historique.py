@@ -20,7 +20,7 @@ class Repondeur:
     def messages(self, inputs):
         return [inputs]
 
-    async def ask(self, msgs):
+    async def ask(self, msgs, priorite=2):
         return "stay ou remain" if "reste" in msgs[0] else "nickname"
 
     def journaliser(self, *a, **k):
@@ -55,4 +55,4 @@ def test_la_question_precedente_est_dans_l_historique(tmp_path):
     (q1, avant1), (q2, avant2) = rep.vus
     assert avant1 == []                                     # la question en cours n'est pas dans son propre historique
     assert q2 == "@Dantekos_Bot Pseudo"
-    assert avant2 == ["@Dantekos_Bot Comment on dit \"reste\" en anglais ?"]
+    assert avant2 == ["@Dantekos_Bot Comment on dit \"reste\" en anglais ?", "(à voix haute) @DanTek stay ou remain"]   # la réponse dite aussi (19/12)
