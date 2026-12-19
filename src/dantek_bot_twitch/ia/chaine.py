@@ -13,7 +13,7 @@ from dantek_bot_twitch.ia.prompt_v1 import render_emotes, render_facts
 LOGGER = logging.getLogger("Chaine")
 
 FACTS_MAX_TOKENS = 600
-EMOTES_MAX_TOKENS = 300
+EMOTES_MAX_TOKENS = 400  # 19/12 : 23 émotes ; en v2 ce bloc est en cache
 DESCRIPTION_MAX_TOKENS = 150
 
 
