@@ -155,6 +155,11 @@ class Bot(commands.AutoBot):
         if relance.actif():
             self.relance = relance.Relance(self)
             self.relance.demarrer()
+        # Salut de Tekia au début du live, une fois par live (SALUT=0 pour couper)
+        self.salut = None
+        from dantek_bot_twitch.modules import salut
+        if salut.actif():
+            self.salut = salut.Salut(self)
         # Séries de visionnage partagées : Dantekos remercie à voix haute et lit le message (SERIES=0 pour couper)
         self.series = None
         from dantek_bot_twitch.modules import series
@@ -404,6 +409,11 @@ class Bot(commands.AutoBot):
         emotes_checked = False
         while True:
             await self._refresh_stream_context()
+            if getattr(self, "salut", None) is not None:
+                try:
+                    await self.salut.verifier()
+                except Exception as exc:
+                    LOGGER.warning("Salut du début de live : %s", exc)
             if self.overlay is not None and not self.overlay.badges and self.bot_chat_token:
                 badges = await fetch_badges(self.config.twitch_client_id, self.bot_chat_token, self.config.owner_id)
                 if badges:
